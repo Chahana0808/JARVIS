@@ -1,0 +1,38 @@
+[
+  {"say": "Open WhatsApp, LinkedIn and Spotify", "expect": {"intent": "open_apps", "apps": ["whatsapp", "linkedin", "spotify"]}},
+  {"say": "open chrome", "expect": {"intent": "open_apps", "apps": ["chrome"]}},
+  {"say": "open linkedin", "expect": {"intent": "open_apps", "apps": ["linkedin"]}},
+  {"say": "launch telegram and zoom", "expect": {"intent": "open_apps", "apps": ["telegram", "zoom"]}},
+  {"say": "hey can you open Word for me", "expect": {"intent": "open_apps", "apps": ["word"]}},
+  {"say": "Close Spotify", "expect": {"intent": "close_apps", "apps": ["spotify"]}},
+
+  {"say": "Search how to make a birthday card on YouTube", "expect": {"intent": "web_search", "site": "youtube", "query_contains": "birthday card"}},
+  {"say": "Open LinkedIn and search Satya Nadella", "expect": {"intent": "web_search", "site": "linkedin", "query_contains": "satya nadella"}},
+  {"say": "Google best laptops under fifty thousand", "expect": {"intent": "web_search", "site": "google", "query_contains": "laptops"}},
+  {"say": "look up Taj Mahal on Wikipedia", "expect": {"intent": "web_search", "site": "wikipedia", "query_contains": "taj mahal"}},
+  {"say": "find pizza places near me on maps", "expect": {"intent": "web_search", "site": "maps", "query_contains": "pizza"}},
+
+  {"say": "Give me the latest news on technology", "expect": {"intent": "briefing_news", "topic_contains": "tech"}},
+  {"say": "what's happening in sports today", "expect": {"intent": "briefing_news", "topic_contains": "sport"}},
+  {"say": "any news about India", "expect": {"intent": "briefing_news", "topic_contains": "india"}},
+  {"say": "What are the updates on the stock market", "expect": {"intent": "briefing_stocks"}},
+  {"say": "how is Nifty doing today", "expect": {"intent": "briefing_stocks"}},
+  {"say": "What's the weather for the next five days, can I plan a trip", "expect": {"intent": "briefing_weather"}},
+  {"say": "will it rain in Goa this weekend", "expect": {"intent": "briefing_weather", "topic_contains": "goa"}},
+
+  {"say": "Turn off Bluetooth", "expect": {"intent": "system_bluetooth", "state": "off"}},
+  {"say": "switch on bluetooth please", "expect": {"intent": "system_bluetooth", "state": "on"}},
+  {"say": "What's my battery percentage", "expect": {"intent": "system_battery"}},
+  {"say": "how much charge is left", "expect": {"intent": "system_battery"}},
+  {"say": "Turn on the screen saver", "expect": {"intent": "system_screensaver"}},
+  {"say": "Turn off all the open apps and end all tasks", "expect": {"intent": "close_all"}},
+  {"say": "close everything", "expect": {"intent": "close_all"}},
+
+  {"say": "what's my attendance", "expect": {"intent": "portal_attendance"}},
+  {"say": "what time is it", "expect": {"intent": "time_date"}},
+
+  {"say": "Good morning Jarvis", "expect": {"intent": "chat"}},
+  {"say": "tell me a joke", "expect": {"intent": "chat"}},
+  {"say": "how are you feeling today", "expect": {"intent": "chat"}},
+  {"say": "what is the capital of France", "expect": {"intent": "chat"}}
+]

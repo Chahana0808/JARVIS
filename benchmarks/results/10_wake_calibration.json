@@ -1,0 +1,82 @@
+{
+  "headset / raw": {
+    "scores": {
+      "wake_jarvis": [
+        0.82,
+        0.78,
+        0.18
+      ],
+      "wake_hey_jarvis": [
+        1.0,
+        1.0,
+        0.99
+      ],
+      "wake_negative": [
+        0.01,
+        0.0,
+        0.0
+      ]
+    },
+    "suggested_threshold": 0.05
+  },
+  "headset / levelled up": {
+    "scores": {
+      "wake_jarvis": [
+        0.98,
+        0.25,
+        0.15
+      ],
+      "wake_hey_jarvis": [
+        1.0,
+        0.99,
+        0.98
+      ],
+      "wake_negative": [
+        0.03,
+        0.0,
+        0.02
+      ]
+    },
+    "suggested_threshold": 0.05
+  },
+  "laptop / raw": {
+    "scores": {
+      "wake_jarvis": [
+        0.0,
+        0.0,
+        0.34
+      ],
+      "wake_hey_jarvis": [
+        0.53,
+        0.99,
+        1.0
+      ],
+      "wake_negative": [
+        0.33,
+        0.0,
+        0.0
+      ]
+    },
+    "suggested_threshold": 0.5
+  },
+  "laptop / levelled up": {
+    "scores": {
+      "wake_jarvis": [
+        0.0,
+        0.0,
+        0.25
+      ],
+      "wake_hey_jarvis": [
+        0.56,
+        0.98,
+        1.0
+      ],
+      "wake_negative": [
+        0.35,
+        0.0,
+        0.0
+      ]
+    },
+    "suggested_threshold": 0.5
+  }
+}

@@ -1,0 +1,157 @@
+{
+  "threshold": 0.5,
+  "voices": [
+    "bm_george",
+    "bm_lewis",
+    "bf_emma",
+    "am_adam",
+    "af_heart"
+  ],
+  "ms_per_frame": 12.36,
+  "cpu_share_of_one_core_pct": 15.4,
+  "rows": [
+    {
+      "phrase": "Hey Jarvis",
+      "group": "SHOULD wake",
+      "scores": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "voices_that_woke": 5,
+      "voices_total": 5
+    },
+    {
+      "phrase": "Jarvis",
+      "group": "SHOULD wake",
+      "scores": [
+        0.2199999988079071,
+        0.9200000166893005,
+        0.9900000095367432,
+        0.9200000166893005,
+        1.0
+      ],
+      "voices_that_woke": 4,
+      "voices_total": 5
+    },
+    {
+      "phrase": "Hey J",
+      "group": "SHOULD wake",
+      "scores": [
+        0.05000000074505806,
+        0.03999999910593033,
+        0.009999999776482582,
+        0.0,
+        0.10999999940395355
+      ],
+      "voices_that_woke": 0,
+      "voices_total": 5
+    },
+    {
+      "phrase": "J",
+      "group": "SHOULD wake",
+      "scores": [
+        0.019999999552965164,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "voices_that_woke": 0,
+      "voices_total": 5
+    },
+    {
+      "phrase": "Hey Siri",
+      "group": "should NOT wake",
+      "scores": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "voices_that_woke": 0,
+      "voices_total": 5
+    },
+    {
+      "phrase": "Okay Google",
+      "group": "should NOT wake",
+      "scores": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "voices_that_woke": 0,
+      "voices_total": 5
+    },
+    {
+      "phrase": "Hey Travis",
+      "group": "should NOT wake",
+      "scores": [
+        0.47999998927116394,
+        0.3499999940395355,
+        0.9900000095367432,
+        0.9599999785423279,
+        0.25999999046325684
+      ],
+      "voices_that_woke": 2,
+      "voices_total": 5
+    },
+    {
+      "phrase": "Hey Gary",
+      "group": "should NOT wake",
+      "scores": [
+        0.0,
+        0.0,
+        0.07999999821186066,
+        0.0,
+        0.019999999552965164
+      ],
+      "voices_that_woke": 0,
+      "voices_total": 5
+    },
+    {
+      "phrase": "Open WhatsApp and Spotify",
+      "group": "should NOT wake",
+      "scores": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "voices_that_woke": 0,
+      "voices_total": 5
+    },
+    {
+      "phrase": "What is the weather tomorrow",
+      "group": "should NOT wake",
+      "scores": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "voices_that_woke": 0,
+      "voices_total": 5
+    },
+    {
+      "phrase": "Turn off Bluetooth",
+      "group": "should NOT wake",
+      "scores": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "voices_that_woke": 0,
+      "voices_total": 5
+    }
+  ]
+}

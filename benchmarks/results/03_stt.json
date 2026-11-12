@@ -1,0 +1,86 @@
+{
+  "audio_total_s": 22.7,
+  "runs": [
+    {
+      "priority": "normal",
+      "threads": 4,
+      "beam": 1,
+      "load_s": 2.46,
+      "mean_s_per_clip": 4.94,
+      "rtf": 1.74,
+      "mean_wer": 0.0
+    },
+    {
+      "priority": "normal",
+      "threads": 4,
+      "beam": 5,
+      "load_s": 2.46,
+      "mean_s_per_clip": 5.17,
+      "rtf": 1.82,
+      "mean_wer": 0.0
+    },
+    {
+      "priority": "normal",
+      "threads": 8,
+      "beam": 1,
+      "load_s": 2.74,
+      "mean_s_per_clip": 5.0,
+      "rtf": 1.76,
+      "mean_wer": 0.0
+    },
+    {
+      "priority": "normal",
+      "threads": 8,
+      "beam": 5,
+      "load_s": 2.74,
+      "mean_s_per_clip": 5.24,
+      "rtf": 1.85,
+      "mean_wer": 0.0
+    },
+    {
+      "priority": "high",
+      "threads": 4,
+      "beam": 1,
+      "load_s": 2.88,
+      "mean_s_per_clip": 5.0,
+      "rtf": 1.76,
+      "mean_wer": 0.0
+    },
+    {
+      "priority": "high",
+      "threads": 4,
+      "beam": 5,
+      "load_s": 2.88,
+      "mean_s_per_clip": 5.08,
+      "rtf": 1.79,
+      "mean_wer": 0.0
+    },
+    {
+      "priority": "high",
+      "threads": 8,
+      "beam": 1,
+      "load_s": 2.31,
+      "mean_s_per_clip": 4.35,
+      "rtf": 1.53,
+      "mean_wer": 0.0
+    },
+    {
+      "priority": "high",
+      "threads": 8,
+      "beam": 5,
+      "load_s": 2.31,
+      "mean_s_per_clip": 5.04,
+      "rtf": 1.78,
+      "mean_wer": 0.0
+    }
+  ],
+  "fastest": {
+    "priority": "high",
+    "threads": 8,
+    "beam": 1,
+    "load_s": 2.31,
+    "mean_s_per_clip": 4.35,
+    "rtf": 1.53,
+    "mean_wer": 0.0
+  }
+}

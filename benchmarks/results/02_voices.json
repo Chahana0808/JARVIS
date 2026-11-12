@@ -1,0 +1,142 @@
+{
+  "load_s": 1.56,
+  "british_voices": [
+    "bf_alice",
+    "bf_emma",
+    "bf_isabella",
+    "bf_lily",
+    "bm_daniel",
+    "bm_fable",
+    "bm_george",
+    "bm_lewis"
+  ],
+  "mean_rtf": 1.23,
+  "runs": [
+    {
+      "voice": "bm_daniel",
+      "line": 1,
+      "synth_s": 1.06,
+      "audio_s": 2.52,
+      "rtf": 0.42
+    },
+    {
+      "voice": "bm_daniel",
+      "line": 2,
+      "synth_s": 5.63,
+      "audio_s": 5.23,
+      "rtf": 1.08
+    },
+    {
+      "voice": "bm_daniel",
+      "line": 3,
+      "synth_s": 7.6,
+      "audio_s": 6.74,
+      "rtf": 1.13
+    },
+    {
+      "voice": "bm_fable",
+      "line": 1,
+      "synth_s": 4.14,
+      "audio_s": 3.16,
+      "rtf": 1.31
+    },
+    {
+      "voice": "bm_fable",
+      "line": 2,
+      "synth_s": 6.84,
+      "audio_s": 5.89,
+      "rtf": 1.16
+    },
+    {
+      "voice": "bm_fable",
+      "line": 3,
+      "synth_s": 8.17,
+      "audio_s": 7.3,
+      "rtf": 1.12
+    },
+    {
+      "voice": "bm_george",
+      "line": 1,
+      "synth_s": 3.99,
+      "audio_s": 2.82,
+      "rtf": 1.42
+    },
+    {
+      "voice": "bm_george",
+      "line": 2,
+      "synth_s": 7.6,
+      "audio_s": 6.23,
+      "rtf": 1.22
+    },
+    {
+      "voice": "bm_george",
+      "line": 3,
+      "synth_s": 9.02,
+      "audio_s": 7.83,
+      "rtf": 1.15
+    },
+    {
+      "voice": "bm_lewis",
+      "line": 1,
+      "synth_s": 4.69,
+      "audio_s": 2.86,
+      "rtf": 1.64
+    },
+    {
+      "voice": "bm_lewis",
+      "line": 2,
+      "synth_s": 7.64,
+      "audio_s": 6.02,
+      "rtf": 1.27
+    },
+    {
+      "voice": "bm_lewis",
+      "line": 3,
+      "synth_s": 9.28,
+      "audio_s": 7.83,
+      "rtf": 1.19
+    },
+    {
+      "voice": "bf_alice",
+      "line": 1,
+      "synth_s": 3.79,
+      "audio_s": 2.62,
+      "rtf": 1.44
+    },
+    {
+      "voice": "bf_alice",
+      "line": 2,
+      "synth_s": 6.84,
+      "audio_s": 5.48,
+      "rtf": 1.25
+    },
+    {
+      "voice": "bf_alice",
+      "line": 3,
+      "synth_s": 7.8,
+      "audio_s": 7.04,
+      "rtf": 1.11
+    },
+    {
+      "voice": "bf_emma",
+      "line": 1,
+      "synth_s": 3.87,
+      "audio_s": 2.41,
+      "rtf": 1.6
+    },
+    {
+      "voice": "bf_emma",
+      "line": 2,
+      "synth_s": 6.96,
+      "audio_s": 5.18,
+      "rtf": 1.34
+    },
+    {
+      "voice": "bf_emma",
+      "line": 3,
+      "synth_s": 8.14,
+      "audio_s": 6.63,
+      "rtf": 1.23
+    }
+  ]
+}

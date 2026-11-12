@@ -1,0 +1,844 @@
+{
+  "rows": [
+    {
+      "model": "tiny.en",
+      "mic": "headset",
+      "hint": false,
+      "s_per_clip": 0.59,
+      "wer": 0.198,
+      "perfect": "6/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp LinkedIn and Spotify",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satyana Dilla.",
+          "wer": 0.333
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next 5 days? Can I plan a trip?",
+          "wer": 0.071
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "We'll drain and go other weekend.",
+          "wer": 0.857
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off blue juice.",
+          "wer": 0.667
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn off all the open apps and end-old husks.",
+          "wer": 0.2
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open whatsapp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning, Jarvis. How does my daily?",
+          "wer": 0.25
+        }
+      ]
+    },
+    {
+      "model": "tiny.en",
+      "mic": "headset",
+      "hint": true,
+      "s_per_clip": 0.45,
+      "wer": 0.109,
+      "perfect": "9/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp, LinkedIn and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next five days? Can I plan a trip?",
+          "wer": 0.0
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "We'll, uh, join in go other weekend.",
+          "wer": 0.857
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn off all the open apps and end-old husks.",
+          "wer": 0.2
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning, Jarvis. How does my daily?",
+          "wer": 0.25
+        }
+      ]
+    },
+    {
+      "model": "tiny.en",
+      "mic": "laptop",
+      "hint": false,
+      "s_per_clip": 0.42,
+      "wer": 0.111,
+      "perfect": "8/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp LinkedIn and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next 5 days? Can I plan a trip?",
+          "wer": 0.071
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "It's raining go out this weekend.",
+          "wer": 0.714
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn up all the open apps and old tasks.",
+          "wer": 0.3
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open whatsapp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning, Jarvis. How it is my day look.",
+          "wer": 0.25
+        }
+      ]
+    },
+    {
+      "model": "tiny.en",
+      "mic": "laptop",
+      "hint": true,
+      "s_per_clip": 0.42,
+      "wer": 0.105,
+      "perfect": "9/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp, LinkedIn and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next five days? Can I plan a trip?",
+          "wer": 0.0
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "It's raining go out this weekend.",
+          "wer": 0.714
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn up all the open apps and old tasks.",
+          "wer": 0.3
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning, Jarvis. How it is my day look.",
+          "wer": 0.25
+        }
+      ]
+    },
+    {
+      "model": "base.en",
+      "mic": "headset",
+      "hint": false,
+      "s_per_clip": 0.76,
+      "wer": 0.051,
+      "perfect": "9/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp LinkedIn and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next 5 days? Can I plan a trip?",
+          "wer": 0.071
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "Will a drain in Goa this weekend?",
+          "wer": 0.286
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn off all the open apps and end all tasks.",
+          "wer": 0.0
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning, Jarvis. How does my daily?",
+          "wer": 0.25
+        }
+      ]
+    },
+    {
+      "model": "base.en",
+      "mic": "headset",
+      "hint": true,
+      "s_per_clip": 0.73,
+      "wer": 0.074,
+      "perfect": "9/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp, LinkedIn, and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next 5 days? Can I plan a trip?",
+          "wer": 0.071
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "Will a drain-in go-out this weekend?",
+          "wer": 0.571
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn off all the open apps and end all tasks.",
+          "wer": 0.0
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning Jarvis, how does my daily?",
+          "wer": 0.25
+        }
+      ]
+    },
+    {
+      "model": "base.en",
+      "mic": "laptop",
+      "hint": false,
+      "s_per_clip": 0.7,
+      "wer": 0.11,
+      "perfect": "9/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp LinkedIn and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next 5 days? Can I plan a trip?",
+          "wer": 0.071
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "We're going to try and go out this weekend.",
+          "wer": 1.143
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn up all the open apps and end all tasks.",
+          "wer": 0.1
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning, Jarvis. How does my day look?",
+          "wer": 0.0
+        }
+      ]
+    },
+    {
+      "model": "base.en",
+      "mic": "laptop",
+      "hint": true,
+      "s_per_clip": 0.73,
+      "wer": 0.104,
+      "perfect": "10/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp, LinkedIn, and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next five days? Can I plan a trip?",
+          "wer": 0.0
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "We're going to try and go out this weekend.",
+          "wer": 1.143
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn up all the open apps and end all tasks.",
+          "wer": 0.1
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning Jarvis, how does my day look?",
+          "wer": 0.0
+        }
+      ]
+    },
+    {
+      "model": "small.en",
+      "mic": "headset",
+      "hint": false,
+      "s_per_clip": 2.37,
+      "wer": 0.01,
+      "perfect": "11/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp, LinkedIn and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next five days? Can I plan a trip?",
+          "wer": 0.0
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "Will it rain in Goa this weekend?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn off all the open apps and end all tasks.",
+          "wer": 0.0
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning Joris, how does my day look?",
+          "wer": 0.125
+        }
+      ]
+    },
+    {
+      "model": "small.en",
+      "mic": "headset",
+      "hint": true,
+      "s_per_clip": 2.53,
+      "wer": 0.017,
+      "perfect": "11/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp, LinkedIn, Spotify.",
+          "wer": 0.2
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Satya Nadella.",
+          "wer": 0.0
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next five days? Can I plan a trip?",
+          "wer": 0.0
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "Will it rain in Goa this weekend?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn off all the open apps and end all tasks.",
+          "wer": 0.0
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning, Jarvis. How does my day look?",
+          "wer": 0.0
+        }
+      ]
+    },
+    {
+      "model": "small.en",
+      "mic": "laptop",
+      "hint": false,
+      "s_per_clip": 2.36,
+      "wer": 0.073,
+      "perfect": "10/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp, LinkedIn and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "search how to make a birthday card on YouTube",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Sathya Nadella.",
+          "wer": 0.167
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next five days? Can I plan a trip?",
+          "wer": 0.0
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "Well, I will be joining Goa this weekend.",
+          "wer": 0.714
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn off all the open apps and end all tasks.",
+          "wer": 0.0
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning Jarvis! How does my day look?",
+          "wer": 0.0
+        }
+      ]
+    },
+    {
+      "model": "small.en",
+      "mic": "laptop",
+      "hint": true,
+      "s_per_clip": 2.4,
+      "wer": 0.062,
+      "perfect": "10/12",
+      "details": [
+        {
+          "said": "Open WhatsApp, LinkedIn and Spotify",
+          "heard": "Open WhatsApp, LinkedIn, and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Search how to make a birthday card on YouTube",
+          "heard": "Search how to make a birthday card on YouTube.",
+          "wer": 0.0
+        },
+        {
+          "said": "Open LinkedIn and search Satya Nadella",
+          "heard": "Open LinkedIn and search Sathya Nadella.",
+          "wer": 0.167
+        },
+        {
+          "said": "Give me the latest news on technology",
+          "heard": "Give me the latest news on technology.",
+          "wer": 0.0
+        },
+        {
+          "said": "What are the updates on the stock market",
+          "heard": "What are the updates on the stock market?",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the weather for the next five days, can I plan a trip",
+          "heard": "What's the weather for the next five days? Can I plan a trip?",
+          "wer": 0.0
+        },
+        {
+          "said": "Will it rain in Goa this weekend",
+          "heard": "Welcome to the join in Goa this weekend.",
+          "wer": 0.571
+        },
+        {
+          "said": "Turn off Bluetooth",
+          "heard": "Turn off Bluetooth.",
+          "wer": 0.0
+        },
+        {
+          "said": "What's the battery percentage on my laptop",
+          "heard": "What's the battery percentage on my laptop?",
+          "wer": 0.0
+        },
+        {
+          "said": "Turn off all the open apps and end all tasks",
+          "heard": "Turn off all the open apps and end all tasks.",
+          "wer": 0.0
+        },
+        {
+          "said": "Hey Jarvis, open WhatsApp and Spotify",
+          "heard": "Hey Jarvis, open WhatsApp and Spotify.",
+          "wer": 0.0
+        },
+        {
+          "said": "Good morning Jarvis, how does my day look",
+          "heard": "Good morning, Jarvis. How does my day look?",
+          "wer": 0.0
+        }
+      ]
+    }
+  ]
+}

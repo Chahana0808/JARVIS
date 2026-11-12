@@ -1,0 +1,35 @@
+# ---- Python environment and caches ----
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+cache/
+
+# ---- Big, re-downloadable files ----
+models/
+*.onnx
+*.bin
+*.gguf
+
+# ---- Not ours to republish ----
+*.zip
+design/inspiration/
+
+# ---- Secrets and personal data: NEVER commit these ----
+.env
+.env.*
+*.key
+*.pem
+data/
+*credentials*
+*session*.json
+*cookies*
+config/local*.yaml
+logs/
+
+# ---- Your voice ----
+*.wav
+*.mp3
+*.npy
+benchmarks/audio/
+benchmarks/voices/

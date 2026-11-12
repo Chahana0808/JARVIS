@@ -1,0 +1,57 @@
+{
+  "device": "Microphone Array (Senary Audio)",
+  "label": "laptop",
+  "noise_dbfs": -58.7,
+  "speech_dbfs": -24.8,
+  "steps": [
+    {
+      "step": "hey_jarvis",
+      "peak_dbfs": -4.9,
+      "rms_dbfs": -24.9,
+      "wake_score": 1.0,
+      "heard": "Hey Jarvis. Hey Jarvis. Hey Jarvis. Hey Jarvis."
+    },
+    {
+      "step": "jarvis",
+      "peak_dbfs": -4.6,
+      "rms_dbfs": -24.3,
+      "wake_score": 0.1599999964237213,
+      "heard": "Jarvis Jarvis Jarvis"
+    },
+    {
+      "step": "hey_j",
+      "peak_dbfs": -3.8,
+      "rms_dbfs": -25.0,
+      "wake_score": 0.0,
+      "heard": "Hey G. Hey G. Hey G."
+    },
+    {
+      "step": "j",
+      "peak_dbfs": -4.0,
+      "rms_dbfs": -25.4,
+      "wake_score": 0.0,
+      "heard": "J J J"
+    },
+    {
+      "step": "command",
+      "peak_dbfs": -5.9,
+      "rms_dbfs": -24.3,
+      "wake_score": 0.0,
+      "heard": "Open WhatsApp, LinkedIn and Spotify."
+    },
+    {
+      "step": "search",
+      "peak_dbfs": -4.4,
+      "rms_dbfs": -25.3,
+      "wake_score": 0.0,
+      "heard": "Search how to make a birthday card on YouTube."
+    },
+    {
+      "step": "silence",
+      "peak_dbfs": -42.1,
+      "rms_dbfs": -58.7,
+      "wake_score": 0.0,
+      "heard": ""
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "voice": "bm_george",
+  "rows": [
+    {
+      "threads": 2,
+      "synth_s": 8.59,
+      "audio_s": 6.23,
+      "rtf": 1.38,
+      "first_chunk_s": 9.43,
+      "first_chunk_audio_s": 6.23
+    },
+    {
+      "threads": 4,
+      "synth_s": 8.11,
+      "audio_s": 6.23,
+      "rtf": 1.3,
+      "first_chunk_s": 3.0,
+      "first_chunk_audio_s": 6.23
+    },
+    {
+      "threads": 6,
+      "synth_s": 2.91,
+      "audio_s": 6.23,
+      "rtf": 0.47,
+      "first_chunk_s": 5.74,
+      "first_chunk_audio_s": 6.23
+    },
+    {
+      "threads": 8,
+      "synth_s": 5.67,
+      "audio_s": 6.23,
+      "rtf": 0.91,
+      "first_chunk_s": 5.82,
+      "first_chunk_audio_s": 6.23
+    },
+    {
+      "threads": 10,
+      "synth_s": 8.16,
+      "audio_s": 6.23,
+      "rtf": 1.31,
+      "first_chunk_s": 7.87,
+      "first_chunk_audio_s": 6.23
+    },
+    {
+      "threads": 12,
+      "synth_s": 9.4,
+      "audio_s": 6.23,
+      "rtf": 1.51,
+      "first_chunk_s": 9.27,
+      "first_chunk_audio_s": 6.23
+    }
+  ],
+  "best": {
+    "threads": 6,
+    "synth_s": 2.91,
+    "audio_s": 6.23,
+    "rtf": 0.47,
+    "first_chunk_s": 5.74,
+    "first_chunk_audio_s": 6.23
+  }
+}

@@ -1,0 +1,48 @@
+# JARVIS
+
+A local-only, voice-controlled desktop assistant for Windows. See
+`JARVIS_Feasibility_and_Architecture.md` for the full plan.
+
+## Folder map
+
+| Folder / file | What it is |
+|---|---|
+| `docs/JOURNAL.md` | The project diary: what was done and decided in every phase |
+| `docs/UI_DESIGN_BRIEF.md` | How the JARVIS screen must look and move |
+| `design/inspiration/` | Your UI inspiration images. Local only, not in git |
+| `models/` | Downloaded model files (Whisper, Kokoro, wake word). Not in git. `CHECKSUMS.txt` lists their hashes |
+| `scripts/` | Phase 0 test and benchmark scripts (numbered in the order to run them) |
+| `benchmarks/` | Test inputs, plus `results/` (JSON written by the scripts) and `voices/` (sample audio) |
+| `config/` | Files you will edit: app nicknames, websites, persona (arrives in Phase 1) |
+| `logs/` | Action log (arrives in Phase 1) |
+| `.venv/` | The Python environment. Don't edit |
+| `requirements-phase0.txt` | Exact package versions installed |
+
+## Running a script
+
+Use the project's own Python, from the JARVIS folder, so you never need to "activate" anything:
+
+```powershell
+cd C:\VSCodes\Soul_Projects\JARVIS
+.\.venv\Scripts\python.exe scripts\01_check_environment.py
+```
+
+## Phase 0 scripts
+
+| Script | What it tells you |
+|---|---|
+| `01_check_environment.py` | Packages, model files and audio devices are all in place |
+| `02_voice_samples.py` | Makes sample WAVs of each British voice in `benchmarks/voices/` so you can pick one by ear |
+| `02b_`, `02c_kokoro_*.py` | Why the voice was slow, and the fix (process priority + thread count) |
+| `03_stt_speed.py` | How fast and accurate speech-to-text is |
+| `04_wakeword_test.py` | Whether "Hey Jarvis", "Jarvis", "Hey J", "J" wake it, and the CPU cost |
+| `05_llm_routing_bakeoff.py` | Can the local LLM turn 31 spoken commands into the right action? Add `--model name` to test another model |
+| `06_ram_soak.py` | Does everything fit in memory at once? |
+| `07_mic_test.py` | **You run this one**: tests your real microphone. `--label headset` or `--label laptop` |
+| `08_record_commands.py` | **You run this one**: records 21 short clips (commands and wake words) per mic, saved for repeat testing |
+| `09_stt_compare.py` | Picks the speech-recognition model on your recordings (`tiny.en`, `base.en`, `small.en`) |
+| `10_wake_calibrate.py` | Picks the wake-word sensitivity on your recordings |
+
+Results and decisions so far: `benchmarks/PHASE0_REPORT.md`.
+
+If a script prints an error, copy the last few lines and send them to me.

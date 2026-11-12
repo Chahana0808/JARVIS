@@ -1,0 +1,589 @@
+{
+  "model": "qwen3:4b-instruct-2507-q4_K_M",
+  "intent_accuracy": 1.0,
+  "full_accuracy": 1.0,
+  "median_s": 4.94,
+  "rows": [
+    {
+      "say": "Open WhatsApp, LinkedIn and Spotify",
+      "expected": {
+        "intent": "open_apps",
+        "apps": [
+          "whatsapp",
+          "linkedin",
+          "spotify"
+        ]
+      },
+      "got": {
+        "apps": [
+          "WhatsApp",
+          "LinkedIn",
+          "Spotify"
+        ],
+        "intent": "open_apps",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 19.34
+    },
+    {
+      "say": "open chrome",
+      "expected": {
+        "intent": "open_apps",
+        "apps": [
+          "chrome"
+        ]
+      },
+      "got": {
+        "apps": [
+          "chrome"
+        ],
+        "intent": "open_apps",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.08
+    },
+    {
+      "say": "open linkedin",
+      "expected": {
+        "intent": "open_apps",
+        "apps": [
+          "linkedin"
+        ]
+      },
+      "got": {
+        "apps": [
+          "linkedin"
+        ],
+        "intent": "open_apps",
+        "query": "",
+        "site": "linkedin",
+        "state": "none",
+        "topic": "none"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.84
+    },
+    {
+      "say": "launch telegram and zoom",
+      "expected": {
+        "intent": "open_apps",
+        "apps": [
+          "telegram",
+          "zoom"
+        ]
+      },
+      "got": {
+        "apps": [
+          "telegram",
+          "zoom"
+        ],
+        "intent": "open_apps",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.53
+    },
+    {
+      "say": "hey can you open Word for me",
+      "expected": {
+        "intent": "open_apps",
+        "apps": [
+          "word"
+        ]
+      },
+      "got": {
+        "apps": [
+          "Word"
+        ],
+        "intent": "open_apps",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.94
+    },
+    {
+      "say": "Close Spotify",
+      "expected": {
+        "intent": "close_apps",
+        "apps": [
+          "spotify"
+        ]
+      },
+      "got": {
+        "apps": [
+          "Spotify"
+        ],
+        "intent": "close_apps",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.2
+    },
+    {
+      "say": "Search how to make a birthday card on YouTube",
+      "expected": {
+        "intent": "web_search",
+        "site": "youtube",
+        "query_contains": "birthday card"
+      },
+      "got": {
+        "apps": [],
+        "intent": "web_search",
+        "query": "how to make a birthday card",
+        "site": "youtube",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 6.13
+    },
+    {
+      "say": "Open LinkedIn and search Satya Nadella",
+      "expected": {
+        "intent": "web_search",
+        "site": "linkedin",
+        "query_contains": "satya nadella"
+      },
+      "got": {
+        "apps": [
+          "LinkedIn"
+        ],
+        "intent": "web_search",
+        "query": "Satya Nadella",
+        "site": "linkedin",
+        "state": "none",
+        "topic": "none"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 6.92
+    },
+    {
+      "say": "Google best laptops under fifty thousand",
+      "expected": {
+        "intent": "web_search",
+        "site": "google",
+        "query_contains": "laptops"
+      },
+      "got": {
+        "apps": [],
+        "intent": "web_search",
+        "query": "best laptops under fifty thousand",
+        "site": "google",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.66
+    },
+    {
+      "say": "look up Taj Mahal on Wikipedia",
+      "expected": {
+        "intent": "web_search",
+        "site": "wikipedia",
+        "query_contains": "taj mahal"
+      },
+      "got": {
+        "apps": [],
+        "intent": "web_search",
+        "query": "Taj Mahal",
+        "site": "wikipedia",
+        "state": "none",
+        "topic": "Taj Mahal"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.72
+    },
+    {
+      "say": "find pizza places near me on maps",
+      "expected": {
+        "intent": "web_search",
+        "site": "maps",
+        "query_contains": "pizza"
+      },
+      "got": {
+        "apps": [],
+        "intent": "web_search",
+        "query": "pizza places near me",
+        "site": "maps",
+        "state": "none",
+        "topic": "none"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.1
+    },
+    {
+      "say": "Give me the latest news on technology",
+      "expected": {
+        "intent": "briefing_news",
+        "topic_contains": "tech"
+      },
+      "got": {
+        "apps": [],
+        "intent": "briefing_news",
+        "query": "technology",
+        "site": "wikipedia",
+        "state": "none",
+        "topic": "technology"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.88
+    },
+    {
+      "say": "what's happening in sports today",
+      "expected": {
+        "intent": "briefing_news",
+        "topic_contains": "sport"
+      },
+      "got": {
+        "apps": [],
+        "intent": "briefing_news",
+        "query": "sports",
+        "site": "wikipedia",
+        "state": "none",
+        "topic": "sports"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.61
+    },
+    {
+      "say": "any news about India",
+      "expected": {
+        "intent": "briefing_news",
+        "topic_contains": "india"
+      },
+      "got": {
+        "apps": [],
+        "intent": "briefing_news",
+        "query": "India",
+        "site": "wikipedia",
+        "state": "none",
+        "topic": "India"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.37
+    },
+    {
+      "say": "What are the updates on the stock market",
+      "expected": {
+        "intent": "briefing_stocks"
+      },
+      "got": {
+        "apps": [],
+        "intent": "briefing_stocks",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.46
+    },
+    {
+      "say": "how is Nifty doing today",
+      "expected": {
+        "intent": "briefing_stocks"
+      },
+      "got": {
+        "apps": [],
+        "intent": "briefing_stocks",
+        "query": "Nifty",
+        "site": "none",
+        "state": "none",
+        "topic": "Nifty"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.8
+    },
+    {
+      "say": "What's the weather for the next five days, can I plan a trip",
+      "expected": {
+        "intent": "briefing_weather"
+      },
+      "got": {
+        "apps": [],
+        "intent": "briefing_weather",
+        "query": "next five days",
+        "site": "maps",
+        "state": "none",
+        "topic": "trip planning"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 7.19
+    },
+    {
+      "say": "will it rain in Goa this weekend",
+      "expected": {
+        "intent": "briefing_weather",
+        "topic_contains": "goa"
+      },
+      "got": {
+        "apps": [],
+        "intent": "briefing_weather",
+        "query": "Goa",
+        "site": "wikipedia",
+        "state": "none",
+        "topic": "Goa"
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 6.99
+    },
+    {
+      "say": "Turn off Bluetooth",
+      "expected": {
+        "intent": "system_bluetooth",
+        "state": "off"
+      },
+      "got": {
+        "apps": [],
+        "intent": "system_bluetooth",
+        "query": "off",
+        "site": "",
+        "state": "off",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.52
+    },
+    {
+      "say": "switch on bluetooth please",
+      "expected": {
+        "intent": "system_bluetooth",
+        "state": "on"
+      },
+      "got": {
+        "apps": [],
+        "intent": "system_bluetooth",
+        "query": "on",
+        "site": "",
+        "state": "on",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.58
+    },
+    {
+      "say": "What's my battery percentage",
+      "expected": {
+        "intent": "system_battery"
+      },
+      "got": {
+        "apps": [],
+        "intent": "system_battery",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.41
+    },
+    {
+      "say": "how much charge is left",
+      "expected": {
+        "intent": "system_battery"
+      },
+      "got": {
+        "apps": [],
+        "intent": "system_battery",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.46
+    },
+    {
+      "say": "Turn on the screen saver",
+      "expected": {
+        "intent": "system_screensaver"
+      },
+      "got": {
+        "apps": [],
+        "intent": "system_screensaver",
+        "query": "on",
+        "site": "",
+        "state": "on",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.02
+    },
+    {
+      "say": "Turn off all the open apps and end all tasks",
+      "expected": {
+        "intent": "close_all"
+      },
+      "got": {
+        "apps": [],
+        "intent": "close_all",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.27
+    },
+    {
+      "say": "close everything",
+      "expected": {
+        "intent": "close_all"
+      },
+      "got": {
+        "apps": [],
+        "intent": "close_all",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 3.98
+    },
+    {
+      "say": "what's my attendance",
+      "expected": {
+        "intent": "portal_attendance"
+      },
+      "got": {
+        "apps": [],
+        "intent": "portal_attendance",
+        "query": "attendance",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 3.97
+    },
+    {
+      "say": "what time is it",
+      "expected": {
+        "intent": "time_date"
+      },
+      "got": {
+        "apps": [],
+        "intent": "time_date",
+        "query": "",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 3.74
+    },
+    {
+      "say": "Good morning Jarvis",
+      "expected": {
+        "intent": "chat"
+      },
+      "got": {
+        "apps": [],
+        "intent": "chat",
+        "query": "Good morning Jarvis",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 3.75
+    },
+    {
+      "say": "tell me a joke",
+      "expected": {
+        "intent": "chat"
+      },
+      "got": {
+        "apps": [],
+        "intent": "chat",
+        "query": "a joke",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.19
+    },
+    {
+      "say": "how are you feeling today",
+      "expected": {
+        "intent": "chat"
+      },
+      "got": {
+        "apps": [],
+        "intent": "chat",
+        "query": "how are you feeling today",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 5.2
+    },
+    {
+      "say": "what is the capital of France",
+      "expected": {
+        "intent": "chat"
+      },
+      "got": {
+        "apps": [],
+        "intent": "chat",
+        "query": "capital of France",
+        "site": "",
+        "state": "none",
+        "topic": ""
+      },
+      "intent_ok": true,
+      "all_ok": true,
+      "seconds": 4.13
+    }
+  ]
+}

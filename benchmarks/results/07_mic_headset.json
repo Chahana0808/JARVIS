@@ -1,0 +1,57 @@
+{
+  "device": "Headset (HIFI Audio)",
+  "label": "headset",
+  "noise_dbfs": -69.8,
+  "speech_dbfs": -43.5,
+  "steps": [
+    {
+      "step": "hey_jarvis",
+      "peak_dbfs": -15.6,
+      "rms_dbfs": -39.1,
+      "wake_score": 1.0,
+      "heard": "Hey Jairus. Hey Jairus. Hey Jairus."
+    },
+    {
+      "step": "jarvis",
+      "peak_dbfs": -8.6,
+      "rms_dbfs": -32.8,
+      "wake_score": 1.0,
+      "heard": "Jarvis, Jarvis, Jarvis."
+    },
+    {
+      "step": "hey_j",
+      "peak_dbfs": -17.5,
+      "rms_dbfs": -39.5,
+      "wake_score": 0.009999999776482582,
+      "heard": "Hey G. Hey G. Hey G."
+    },
+    {
+      "step": "j",
+      "peak_dbfs": -20.3,
+      "rms_dbfs": -44.0,
+      "wake_score": 0.0,
+      "heard": "J J J J"
+    },
+    {
+      "step": "command",
+      "peak_dbfs": -23.7,
+      "rms_dbfs": -42.1,
+      "wake_score": 0.0,
+      "heard": "Open LinkedIn, Spotify and Whatsapp."
+    },
+    {
+      "step": "search",
+      "peak_dbfs": -25.4,
+      "rms_dbfs": -44.9,
+      "wake_score": 0.0,
+      "heard": "Search how to make a birthday card on YouTube"
+    },
+    {
+      "step": "silence",
+      "peak_dbfs": -40.7,
+      "rms_dbfs": -69.8,
+      "wake_score": 0.0,
+      "heard": ""
+    }
+  ]
+}
