@@ -75,6 +75,15 @@ def test_names_run_together_without_commas(index):
     assert opened == [] and missing == ["whatsapp photoshop"]     # can't be cut cleanly: nothing is guessed
 
 
+def test_engine_folds_an_app_named_like_a_question_back_into_the_list():
+    # "open spotify and what's up": the second half looks like a new sentence, but it's WhatsApp.
+    from jarvis.skills.apps import find_all
+
+    index = AppIndex(apps=START_MENU, aliases=ALIASES, websites=WEBSITES)
+    assert [m.name for m in find_all("what's up", index)] == ["WhatsApp"]
+    assert find_all("calculate 5 x 5", index) == []
+
+
 def test_similarity_ordering():
     assert similarity("word", "Word") > similarity("word", "WordPad")
     assert similarity("chrome", "Google Chrome") > 80

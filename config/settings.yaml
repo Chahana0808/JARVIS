@@ -32,6 +32,7 @@ llm:
   model: "qwen3:4b-instruct-2507-q4_K_M"
   keep_alive: 5m          # the model leaves memory after this much idle time (frees about 2.9 GB)
   max_reply_tokens: 60    # keeps spoken replies short
+  max_reply_sentences: 2  # conversation replies stop after this many sentences
 
 performance:
   priority: high          # keeps JARVIS on the laptop's fast CPU cores. Use "normal" if other apps stutter

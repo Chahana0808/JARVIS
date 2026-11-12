@@ -101,6 +101,50 @@ def test_wake_word_is_removed_however_it_was_spelled(heard, rest):
     assert strip_heard_wake(heard) == rest
 
 
+# ---- things found in C's first live voice tests (2026-11-12) ----
+
+def test_open_then_a_second_command():
+    cmd = route_rules("Could you open Calculator and calculate 5 x 5 for me?")
+    assert cmd.intent == "open_apps"
+    assert cmd.args == {"names": ["calculator"], "then": "calculate 5 x 5"}
+    assert route_rules(cmd.args["then"]).intent == "maths"
+    # Ordinary lists are unaffected.
+    assert "then" not in route_rules("open whatsapp and spotify").args
+
+
+def test_a_comma_after_open_is_fine():
+    assert route_rules("Hey Jarvis, open, Photoshop.").args["names"] == ["photoshop"]
+
+
+def test_what_can_you_do_gets_the_fixed_true_answer():
+    assert route_rules("What can you do for me?").intent == "capabilities"
+    assert route_rules("help").intent == "capabilities"
+
+
+@pytest.mark.parametrize("heard, wake_like", [
+    ("Hey, Joe is", True),              # "Hey Jarvis" as Whisper heard it in the follow-up window
+    ("Hey Jarvis.", True),
+    ("Jovis", True),
+    ("Hello", True),
+    ("What's my battery?", False),      # a real command
+    ("Hey what time", False),           # short, but a real command
+    ("How are you", False),
+    ("Tell me a joke about cats", False),
+])
+def test_calling_jarvis_again_in_the_follow_up_window(heard, wake_like):
+    from jarvis.router import is_wake_like
+
+    assert is_wake_like(heard) is wake_like
+
+
+def test_misheard_wake_word_is_removed_in_the_follow_up_window():
+    assert strip_wake_words("Hey, Travis, tell me a joke.", follow_up=True) == "tell me a joke."
+    # Without a greeting first, a name is left alone.
+    assert strip_wake_words("Travis called me today", follow_up=True) == "Travis called me today"
+    # And outside the follow-up window nothing fuzzy happens at all.
+    assert strip_wake_words("Hey, Travis, tell me a joke.") == "Hey, Travis, tell me a joke."
+
+
 def test_microphone_boost():
     import numpy as np
 

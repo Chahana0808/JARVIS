@@ -15,12 +15,12 @@ From the JARVIS folder (plug the laptop in: on battery it is about three times s
 ```
 
 Stop with Ctrl+C or "Hey Jarvis, goodbye". What works today (Phase 1): open apps and
-websites by name, time, date, battery, short conversation. The voice test steps are in
-`docs/PHASE1_CHECKLIST.md`. Things you can edit without touching code:
+websites by name, time, date, battery, arithmetic, short conversation. The voice test
+steps are in `docs/PHASE1_CHECKLIST.md`. Things you can edit without touching code:
 
 | File | What you can change |
 |---|---|
-| `config/persona.yaml` | What JARVIS calls you, how often pet names appear, his ready-made lines |
+| `config/persona.yaml` | Your nicknames, how often JARVIS uses your name, and every ready-made reply |
 | `config/apps.yaml` | Nicknames for apps, and websites for "open ..." |
 | `config/settings.yaml` | Wake sensitivity, listening timings, voice, models |
 

@@ -26,7 +26,13 @@ _ROUTE_PROMPT = (
     "something: search, news, weather, settings, closing apps, messages), chat (conversation or "
     "a question). apps is an empty list unless intent is open_apps."
 )
-_SENTENCE = re.compile(r"(.+?[.!?])(?:\s+|$)", re.DOTALL)
+# A sentence counts as finished only once something follows it, so "J." in the middle
+# of "J.A.R.V.I.S." or "3." in "3.14" is not mistaken for an ending while text streams in.
+_SENTENCE = re.compile(r"(.+?[.!?][\"')\]]?)\s+", re.DOTALL)
+_ENDS_CLEANLY = re.compile(r"[.!?][\"')\]]?$")
+
+_NO_NAME = "Do not address the user by any name or nickname in this reply."
+_WITH_NAME = 'In this reply you may address the user once as "{name}", where it sounds natural.'
 
 
 class BrainOffline(Exception):
@@ -67,15 +73,21 @@ class Brain:
         except Exception as exc:
             raise BrainOffline(str(exc)) from exc
 
-    def chat(self, text: str, name: str):
-        """Yield JARVIS's reply one finished sentence at a time, as the model writes it."""
-        messages = [{"role": "system", "content": self.persona.system_prompt.format(name=name)}]
+    def chat(self, text: str, name: str | None = None):
+        """Yield JARVIS's reply one finished sentence at a time, as the model writes it.
+
+        name=None (most replies) tells the model not to use your name at all.
+        """
+        address_rule = _WITH_NAME.format(name=name) if name else _NO_NAME
+        system = self.persona.system_prompt.replace("{address_rule}", address_rule)
+        messages = [{"role": "system", "content": system}]
         for example in self.persona.examples:
             messages.append({"role": "user", "content": example["user"]})
-            messages.append({"role": "assistant", "content": example["jarvis"].format(name=name)})
+            messages.append({"role": "assistant", "content": example["jarvis"]})
         messages.extend(self.history)
         messages.append({"role": "user", "content": text})
 
+        limit = int(getattr(self.cfg, "max_reply_sentences", 2))
         spoken: list[str] = []
         buffer = ""
         try:
@@ -83,24 +95,27 @@ class Brain:
 
             stream = ollama.chat(
                 model=self.cfg.model, messages=messages, stream=True,
-                options={"temperature": 0.6, "num_ctx": 2048, "num_predict": int(self.cfg.max_reply_tokens)},
+                options={"temperature": 0.75, "num_ctx": 2048, "num_predict": int(self.cfg.max_reply_tokens)},
                 keep_alive=self.cfg.keep_alive,
             )
             for chunk in stream:
                 buffer += chunk["message"]["content"]
-                while (m := _SENTENCE.match(buffer)):
+                while len(spoken) < limit and (m := _SENTENCE.match(buffer)):
                     sentence = clean_for_speech(m.group(1))
                     buffer = buffer[m.end():]
-                    if sentence:
+                    if len(re.findall(r"[A-Za-z0-9]+", sentence)) >= 1:
                         spoken.append(sentence)
                         yield sentence
+                if len(spoken) >= limit:          # enough said: stop the model early
+                    buffer = ""
+                    break
         except Exception as exc:
             raise BrainOffline(str(exc)) from exc
 
-        # A leftover without a full stop is a sentence cut off by the length limit.
-        # Say it only if it is all we have.
+        # What is left when the model stops: a finished last sentence is spoken; a sentence
+        # cut off by the length limit is spoken only if it is all we have.
         leftover = clean_for_speech(buffer)
-        if leftover and not spoken:
+        if leftover and len(spoken) < limit and (_ENDS_CLEANLY.search(leftover) or not spoken):
             spoken.append(leftover)
             yield leftover
 

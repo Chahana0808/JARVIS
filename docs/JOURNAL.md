@@ -135,7 +135,52 @@ note at start-up when on battery. Remedies are C's choice: plug in, or pick "Bes
 in Windows power settings while on battery (not yet measured).
 
 **Not done yet in Phase 1**
-- C's live voice test (`docs/PHASE1_CHECKLIST.md`): Claude cannot hear the microphone or speakers.
 - A hotkey to talk without the wake word, and a custom "Hey J" wake word.
 - Interrupting JARVIS while he is speaking (headset).
 - The visual HUD (Phase 3); for now the state is printed in the terminal.
+
+### 2026-11-12/13 — C's first live voice tests, and the persona rework
+
+**C ran two live sessions (plugged in).** From her terminal logs:
+
+| Check | Result |
+|---|---|
+| "Hey Jarvis" then a command | Worked. Wake scores 0.56–0.97; one plain/weak wake was caught by the verification lane (0.40) |
+| Time, battery | Worked |
+| "Open calculator", "Open WhatsApp, LinkedIn and Spotify", "Open YouTube", "Open Visual Studio Code" | All worked |
+| Follow-up window without the wake word | Worked, used repeatedly |
+| "Open Photoshop" (not installed) | Correctly reported as not found |
+| "Turn off Bluetooth" | Honest "phase 4" reply |
+| Joke / conversation | Worked |
+| Speed | Speech understood in 0.5–0.7 s per command (1.1 s for the very first) |
+
+**C's feedback**
+1. Opening apps and answering work well.
+2. She did not like Lewis's voice much when heard live. **Deferred by her choice**: revisit after the core features are built.
+3. JARVIS used her name ("C" or a nickname) in every reply. It should be only sometimes, and feel human.
+4. Far more variety is needed in every kind of reply, with wit in some, not all. "At your service, C" came up too often. The time should be phrased in different ways ("10:24", "twenty past ten", "20 minutes to 10 PM"). Opening three apps can simply be "Yes, done" or "At your service".
+5. More nicknames.
+
+**What changed**
+- **Names:** reply lines are now written without a name. The persona code adds one by chance (`address_chance: 0.35`), at the start or the end of the sentence, never within two replies of the last one (`name_gap: 2`). Measured over 6,000 replies: 20% use a name, none back to back. When a name is used, 40% of the time it is a nickname. Nicknames grew from 3 to 12 (editable in `config/persona.yaml`).
+- **Variety:** every situation has many more lines (16 wake acknowledgements, 12 for one app, 11 for several, 10 for the time, and so on), about a quarter of them witty. Lines are dealt like a shuffled deck, so none repeats back to back.
+- **Time:** new spoken forms in code: "twenty past ten", "24 minutes past ten", "quarter to midnight", "almost eleven", with or without AM/PM. Midnight and noon are named (an early version said "14 minutes to twelve PM" at 11:46 PM, which is wrong).
+- **Conversation:** the language model is told not to use a name unless one was rolled for that reply, replies stop after two sentences, and its prompt now lists what JARVIS can really do. Sentence splitting no longer breaks inside "J.A.R.V.I.S." or decimals.
+- **A name never sits in front of a list of apps** ("C, WhatsApp, LinkedIn..." sounded like a fourth app).
+
+**Bugs visible in C's logs, fixed**
+- "Open Calculator and calculate 5 x 5" was treated as two apps. Now the part after "and" that starts with a verb becomes a second command, and a new arithmetic skill answers it in code ("That's 25"). Sums are never given to the language model.
+- "Hey, Joe is" (Whisper's hearing of "Hey Jarvis" during the follow-up window) was answered as conversation. A short greeting-like utterance there is now treated as calling JARVIS.
+- "Hey, Travis, tell me a joke": the misheard wake word is now removed in the follow-up window too.
+- "What can you do for me?": the model claimed it could manage her schedule. It now gets a fixed, true answer. Root cause of it not being recognised at first: the politeness filter removed "can you" from the middle of the sentence; such phrases are now removed only at the start.
+- "open, Photoshop" (a comma after "open") needed the slow second transcription; now matched directly.
+- "open what you studio called" (a mishearing of Visual Studio Code): when an app name isn't recognised, JARVIS now asks the careful speech model for a second opinion before saying it can't find it.
+- A stray ", C, for your amusement." fragment was spoken; leading punctuation is stripped and replies are capped at two sentences.
+
+**Tests:** 121 quick tests and 8 end-to-end replays, all passing.
+
+**Still open after this session**
+- The voice itself (C's choice to defer). Options later: other Kokoro voices, speed/pitch, or a different free voice engine.
+- "Turn off Bluetooth" was once heard as "Turn off the little bit" by both speech models; nothing to fix in code yet.
+- C tried "close calculator": closing apps is planned for Phase 4 with its safeguards.
+- C to re-test the new replies by ear.

@@ -34,8 +34,25 @@ The window shows what JARVIS is doing: `[wake]`, `[heard] ...`, `[understood] ..
 
 Extras worth trying:
 - Plain "Jarvis" (no "Hey"). Expected to work on the headset and be hit-or-miss on the laptop mic.
-- "Guest mode on" then a command: no pet names. "Guest mode off" restores them.
+- "Guest mode on" then a command: no nicknames. "Guest mode off" restores them.
 - Try checks 1 to 5 once on the headset and once on the laptop mic with speakers.
+
+## Second round (after the 2026-11-13 persona rework)
+
+Checks 1 to 9 passed in the first live tests. What changed since, and is worth listening for:
+
+| Try | Listen for |
+|---|---|
+| "What time is it?" five or six times in a row | A different wording each time; your name only now and then |
+| "Hey Jarvis" several times | Different greetings, not "At your service, C" every time |
+| "Open WhatsApp, LinkedIn and Spotify" a few times | Sometimes just "Yes, done" or "All yours" |
+| "Open Calculator and calculate 5 times 5" | Calculator opens, then "25" |
+| "What's 20 percent of 150?" | "30" |
+| "What can you do?" | A true list, nothing about schedules |
+| Say "Hey Jarvis" again during the follow-up window | He answers instead of chatting about it |
+
+If names still feel too frequent or too rare, change `address_chance` and `name_gap` at the
+top of `config/persona.yaml`. To add or remove a nickname or a reply, edit the same file.
 
 ## What to tell Claude afterwards
 

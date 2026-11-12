@@ -16,7 +16,7 @@ from .persona import Persona, join_names
 from .router import Command
 from .settings import load_settings
 from .skills import basics
-from .skills.apps import AppIndex, open_apps
+from .skills.apps import AppIndex, find_all, open_apps
 from .speak import Voice
 from .stt import Transcriber
 
@@ -80,9 +80,10 @@ class Jarvis:
         self.vad = load_vad()
         if not self.voice.mute:
             self.voice.warm_up()
-            self.voice.prepare_lines(self.persona.all_variants("wake_ack")
-                                     + self.persona.all_variants("didnt_catch")
-                                     + self.persona.all_variants("thinking"))
+            # Pre-make the short lines that must come out instantly.
+            self.voice.prepare_lines(self.persona.ready_lines("wake_ack")
+                                     + self.persona.ready_lines("didnt_catch")
+                                     + self.persona.ready_lines("thinking"))
 
     def _transcribe(self, audio) -> str:
         """Fast speech-to-text, remembering how long it took (shown on screen)."""
@@ -98,6 +99,9 @@ class Jarvis:
         if self.wake is not None:
             self.wake.reset()
 
+    def _unknown_apps(self, cmd: Command) -> list[str]:
+        return [n for n in cmd.args.get("names", []) if not find_all(n, self.apps)]
+
     # ------------------------------------------------------------------ understanding
     def handle(self, text: str, audio=None, follow_up: bool = False) -> bool:
         """Understand one utterance, act on it and reply.
@@ -108,11 +112,25 @@ class Jarvis:
         heard, heard_by = text, "fast"
         cmd = router.route_rules(heard, follow_up)
 
-        # Slow path 1: a second opinion from the careful speech model.
+        # An "open ..." whose app name isn't recognised may just be misheard
+        # ("what you studio called" for "Visual Studio Code"): get a second opinion.
+        if cmd is not None and cmd.intent == "open_apps" and audio is not None and self._unknown_apps(cmd):
+            self.voice.chime("thinking")
+            careful = self.stt.careful(audio)
+            second = router.route_rules(careful, follow_up)
+            if (second is not None and second.intent == "open_apps"
+                    and len(self._unknown_apps(second)) < len(self._unknown_apps(cmd))):
+                self.emit("heard", f"{careful}   (second opinion)")
+                heard, heard_by, cmd = careful, "careful", second
+                cmd.source = "careful"
+
+        # Slow path 1: no rule matched, so ask the careful speech model.
         if cmd is None and audio is not None:
             self.voice.chime("thinking")
             careful = self.stt.careful(audio)
             if router.clean(careful, follow_up):
+                if careful != heard:
+                    self.emit("heard", f"{careful}   (second opinion)")
                 heard, heard_by = careful, "careful"
                 cmd = router.route_rules(heard, follow_up)
                 if cmd:
@@ -126,8 +144,9 @@ class Jarvis:
             cmd = self._ask_brain_to_route(heard) if router.looks_actionable(heard) else Command("chat", source="llm")
 
         self.emit("understood", f"{cmd.intent} {cmd.args or ''} (via {cmd.source})")
+        then = ""
         try:
-            reply, keep_listening, result = self._execute(cmd, router.strip_wake_words(heard, follow_up))
+            reply, keep_listening, result, then = self._execute(cmd, router.strip_wake_words(heard, follow_up))
         except Exception as exc:              # a skill crashed: say so, log it, carry on
             reply, keep_listening, result = self.persona.line("error"), True, {"error": repr(exc)}
             self.say(reply)
@@ -136,6 +155,9 @@ class Jarvis:
             heard=heard, heard_by=heard_by, intent=cmd.intent, args=cmd.args, tier=cmd.tier,
             source=cmd.source, result=result, reply=reply, dry_run=self.dry_run,
             seconds=round(time.perf_counter() - started, 2))
+
+        if then:                              # "open calculator AND calculate 5 x 5": now the second half
+            return self.handle(then, follow_up=follow_up)
         return keep_listening
 
     def _ask_brain_to_route(self, text: str) -> Command:
@@ -152,12 +174,19 @@ class Jarvis:
 
     # ------------------------------------------------------------------ acting
     def _execute(self, cmd: Command, text: str):
-        """Do the thing and speak. Returns (reply, keep_listening, result_for_the_log)."""
+        """Do the thing and speak. Returns (reply, keep_listening, result_for_the_log, then).
+
+        'then' is a second command to run afterwards ("... and calculate 5 x 5"), or "".
+        """
         p = self.persona
-        keep, result = True, {}
+        keep, result, then = True, {}, ""
 
         if cmd.intent == "open_apps":
-            names = cmd.args.get("names", [])
+            names = list(cmd.args.get("names", []))
+            then = cmd.args.get("then", "")
+            if then and find_all(then, self.apps):        # "...and what's app" is an app, not a question
+                names.append(then)
+                then = ""
             opened, missing = open_apps(names, self.apps, self.dry_run)
             result = {"opened": opened, "missing": missing}
             if not names:
@@ -172,20 +201,36 @@ class Jarvis:
             else:
                 reply = p.line("not_found", missing=join_names(missing))
         elif cmd.intent == "time":
-            reply = p.line("time", time=basics.spoken_time())
+            values = basics.time_values()
+            late = values.pop("late")
+            use_late = late and p.lines.get("time_late") and p.rng.random() < 0.5
+            reply = p.line("time_late" if use_late else "time", **values)
         elif cmd.intent == "date":
-            reply = p.line("date", date=basics.spoken_date())
+            reply = p.line("date", **basics.date_values())
         elif cmd.intent == "battery":
             info = basics.battery()
             result = info or {}
-            reply = p.line("battery", **info) if info else p.line("battery_unknown")
+            if not info:
+                reply = p.line("battery_unknown")
+            else:
+                key = ("battery_low" if info["low"] else "battery_full" if info["full"]
+                       else "battery_charging" if info["charging"] else "battery_unplugged")
+                reply = p.line(key, percent=info["percent"])
+        elif cmd.intent == "maths":
+            result = dict(cmd.args)
+            if "error" in cmd.args:
+                reply = p.line("maths_zero" if cmd.args["error"] == "zero" else "maths_error")
+            else:
+                reply = p.line("maths", **cmd.args)
+        elif cmd.intent == "capabilities":
+            reply = p.line("capabilities", address=False)
         elif cmd.intent == "not_yet":
             reply = p.line("not_yet", **cmd.args)
         elif cmd.intent == "cant_yet":
-            reply = f"I can't do that yet, {p.name()}."
+            reply = p.line("cant_yet")
         elif cmd.intent == "guest_mode":
             p.guest_mode = bool(cmd.args.get("on", True))
-            reply = p.line("guest_on" if p.guest_mode else "guest_off")
+            reply = p.line("guest_on" if p.guest_mode else "guest_off", address=False)
         elif cmd.intent == "cancel":
             reply, keep = p.line("cancel"), False
         elif cmd.intent == "sleep":
@@ -196,18 +241,18 @@ class Jarvis:
         elif cmd.intent == "brain_offline":
             reply = p.line("llm_offline")
         elif cmd.intent == "chat":
-            return self._chat(text), True, {}
+            return self._chat(text), True, {}, ""
         else:
             reply = p.line("didnt_catch")
 
         self.say(reply)
-        return reply, keep, result
+        return reply, keep, result, then
 
     def _chat(self, text: str) -> str:
-        """Conversation: the language model writes, Lewis speaks sentence by sentence."""
-        name = self.persona.name()                       # one name for the whole reply
+        """Conversation: the language model writes, the voice speaks sentence by sentence."""
+        name = self.persona.maybe_name()                 # usually None: most replies carry no name
         if not self.brain.is_loaded():
-            self.say(self.persona.line("thinking", name=name))   # covers the seconds the model needs to load
+            self.say(self.persona.line("thinking", address=False))   # covers the seconds the model needs to load
         spoken: list[str] = []
         offline = []
 
@@ -289,6 +334,10 @@ class Jarvis:
                         break
                     self.vad_gain = gain_for(rec.audio)
                     self.emit("heard", f"{text}   (understood in {self.stt_seconds:.1f}s)")
+                    if router.is_wake_like(text):
+                        # You said "Hey Jarvis" again (heard as, say, "Hey, Joe is"): just answer.
+                        self.say(self.persona.line("wake_ack"))
+                        continue
                     keep = self.handle(text, rec.audio, follow_up=True)
 
                 self._after_speaking()
