@@ -73,7 +73,14 @@ class Persona:
         self.name_gap: int = int(data.get("name_gap", 0))    # replies without a name after one with a name
         self._since_name = 99                                # replies since a name was last used
         self.guest_mode: bool = bool(data.get("guest_mode", False))
-        self.lines: dict[str, list[str]] = data.get("lines", {})
+        # The same line written twice counts once, so it can't come up back to back.
+        self.lines: dict[str, list[str]] = {key: list(dict.fromkeys(options or []))
+                                            for key, options in data.get("lines", {}).items()}
+        # Spots a name you typed straight into a line ("At your service, C."), so a
+        # second name is never added on top of it.
+        names = sorted([self.user_name] + self.nicknames, key=len, reverse=True)
+        self._typed_name = re.compile(r"(?<![\w'])(?:" + "|".join(map(re.escape, names)) + r")(?![\w'])",
+                                      re.IGNORECASE)
         self.system_prompt: str = data.get("system_prompt", "You are JARVIS. Be brief.")
         self.examples: list[dict] = data.get("examples", [])
         self.rng = rng or random.Random()
@@ -138,6 +145,9 @@ class Persona:
             self._note(True)
             return self._fill(template, values)
         text = self._fill(template, values)
+        if self._typed_name.search(template):            # the line already has a name typed into it
+            self._note(True)
+            return text
         if address is None:
             address = self._roll_for_name()
         at_start = self.rng.random() < 0.5

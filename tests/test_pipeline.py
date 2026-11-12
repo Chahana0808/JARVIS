@@ -76,6 +76,22 @@ def test_ordinary_talk_does_not_wake(jarvis, mic):
     assert jarvis.last == {}
 
 
+@pytest.mark.parametrize("mic, at_least", [("headset", 3), ("laptop", 2)])
+def test_plain_jarvis_wakes_him(jarvis, mic, at_least):
+    # Before the spoken-name check, the laptop mic caught 0 or 1 of these three.
+    woke = sum(any(state == "wake" for state, _ in play(jarvis, mic, clip)) for clip in (13, 14, 15))
+    assert woke >= at_least
+
+
+@pytest.mark.parametrize("mic", ["headset", "laptop"])
+def test_commands_without_his_name_do_not_wake_him(jarvis, mic):
+    # Ten short sentences ("Open WhatsApp...", "Turn off Bluetooth"...) with no wake word.
+    # The spoken-name check listens to each one and must stay asleep.
+    events = play(jarvis, mic, *range(1, 11))
+    assert not any(state == "wake" for state, _ in events)
+    assert jarvis.last == {}
+
+
 def test_follow_up_without_wake_word(jarvis):
     events = play(jarvis, "laptop", HEY_JARVIS, BATTERY, BLUETOOTH)
     heard = understood(events)

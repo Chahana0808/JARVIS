@@ -44,7 +44,16 @@ def main():
         return
 
     from .engine import Jarvis
+    from .settings import ConfigError
 
+    try:
+        _start(args, Jarvis)
+    except ConfigError as problem:           # a typo in a config file: explain it, no wall of code
+        print(f"\nJARVIS can't start yet:\n{problem}")
+        sys.exit(1)
+
+
+def _start(args, Jarvis):
     if args.text or args.type:
         jarvis = Jarvis(dry_run=args.dry_run, mute=args.mute, log=not args.no_log)
         if args.text:

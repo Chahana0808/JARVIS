@@ -44,7 +44,49 @@ _POLITE_OPENER = re.compile(r"^(?:can you|could you|would you|will you|i want yo
 _LEADING_FILLER = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|so|uh|um|well|now|and|then|alright|all right)[\s,]+)+")
 
 # Whisper invents these when it hears only noise. Ignored in the follow-up window.
-NOISE_PHRASES = {"", "you", "thank you", "thanks", "thanks for watching", "bye", "okay", "ok", "so", "hmm", "uh", "um"}
+NOISE_PHRASES = {"", "you", "thank you", "thanks", "thanks for watching", "okay", "ok", "so", "hmm", "uh", "um"}
+_SPELLED_OUT = re.compile(r"[a-z](?:-[a-z])+")      # "J-O-S": letters, not words (seen in a live test)
+
+# --- saying goodbye ------------------------------------------------------------
+# Every phrase here means "we're done". Several can be chained: "okay bye, goodnight".
+_NIGHT = r"good ?night|night ?night|nighty night|sweet dreams|sleep well|have a (?:good|nice|great|lovely) night|i'?m (?:going|off|heading) to (?:bed|sleep)|time (?:for|to go to) bed"
+_BYE = (r"good ?bye|bye(?:[ -]bye)?|bye for now|see (?:you|ya)(?: (?:later|soon|tomorrow|around|then|in the morning|again))?|"
+        r"(?:i'?ll )?(?:talk|speak|catch|chat)(?: (?:to|with))? (?:you|ya) (?:later|soon|tomorrow|then)|"
+        r"(?:let'?s |we'?ll )?(?:catch up|talk|chat|speak) (?:later|soon|tomorrow)|catch (?:you|ya) later|laters|later|"
+        r"i'?m (?:off|leaving|going|out|heading out)(?: now)?|i'?m done for (?:now|today|the day|tonight)|"
+        r"(?:i )?(?:have to|gotta|got to|need to|should|must) (?:go|leave|run|head out)(?: now)?|"
+        r"that'?s (?:all|it) for (?:today|tonight|the day)|take care|"
+        r"have a (?:good|nice|great|lovely) (?:day|evening|one|weekend)|ciao|cheerio|ta ?ta|farewell|"
+        r"until next time|till next time|signing off|peace out|i'?m signing off")
+_NIGHT_RE = re.compile(_NIGHT)
+_BYE_RE = re.compile(f"{_NIGHT}|{_BYE}")
+_BYE_FILLER = re.compile(r"jarvis|j|for now|then|now|and|buddy|mate|my friend|thanks|thank you|ok|okay|alright|all right|well|so")
+
+
+def farewell_kind(cleaned: str) -> str | None:
+    """'night' for goodnight-type goodbyes, 'bye' for the rest, None if it isn't a goodbye.
+
+    The WHOLE sentence must be goodbye phrases (plus filler like "okay", "Jarvis"),
+    so "see you later alligator said the song" or "bye the way" don't count.
+    """
+    pieces = [p.strip() for p in re.split(r",|\band\b", cleaned) if p.strip()]
+    found, night = False, False
+    for piece in pieces:
+        rest = piece
+        while rest:                                    # peel goodbye phrases and filler off the front
+            m = _BYE_RE.match(rest)
+            if m and (m.end() == len(rest) or rest[m.end()] == " "):
+                found, night = True, night or bool(_NIGHT_RE.fullmatch(m.group(0)))
+                rest = rest[m.end():].strip()
+                continue
+            m = _BYE_FILLER.match(rest)
+            if m and (m.end() == len(rest) or rest[m.end()] == " "):
+                rest = rest[m.end():].strip()
+                continue
+            return None
+    if not found:
+        return None
+    return "night" if night else "bye"
 
 
 def _letters(word: str) -> str:
@@ -86,6 +128,41 @@ def strip_heard_wake(text: str) -> str:
     return text
 
 
+_JARVIS_SPELLINGS = ("jarvis", "jairus", "jervis", "jarvus", "jarves", "javis", "joris", "jovis", "jarvi", "jarvice")
+
+
+def spoken_wake(text: str, short_names=("j", "jay")) -> tuple[str, str] | None:
+    """Does this sentence START with JARVIS's name? Used by the spoken-name wake check.
+
+    Returns (kind, rest) or None:
+        "Jarvis, open Spotify"  -> ("strong", "open Spotify")
+        "Jarvis"                -> ("strong", "")
+        "Hey J"  /  "J"         -> ("weak", "")
+        "J, what time is it"    -> ("weak", "what time is it")
+        "Jay went to the shop"  -> None    (a short name only counts alone or before a command)
+        "I think Travis said"   -> None    (the name isn't at the start)
+    """
+    words = text.split()
+    if not words:
+        return None
+    index = 1 if _letters(words[0]) in _GREETINGS and len(words) > 1 else 0
+    greeted = index == 1
+    first = _letters(words[index])
+    rest = " ".join(words[index + 1:]).strip(" ,.!?")
+
+    if first in _JARVIS_SPELLINGS or (len(first) >= 5 and fuzz.ratio(first, "jarvis") >= 72):
+        return "strong", rest
+
+    # Short names. "G"/"Gee" is how the speech model often hears "J" after "Hey".
+    short = first in short_names or (greeted and first in ("g", "gee", "jae", "je"))
+    if not short and not greeted and first in ("hj", "heyj", "heyjay"):
+        short = True
+    if short:
+        if not rest or route_rules(rest, follow_up=True) is not None:
+            return "weak", rest
+    return None
+
+
 def is_wake_like(text: str) -> bool:
     """A short utterance that is really just someone calling JARVIS, e.g. "Hey, Joe is"
     (what Whisper made of "Hey Jarvis" during the follow-up window)."""
@@ -113,7 +190,8 @@ def clean(text: str, follow_up: bool = False) -> str:
 
 
 def is_noise(text: str) -> bool:
-    return clean(text) in NOISE_PHRASES
+    cleaned = clean(text)
+    return cleaned in NOISE_PHRASES or bool(_SPELLED_OUT.fullmatch(cleaned))
 
 
 # --- the rules -----------------------------------------------------------------
@@ -185,13 +263,20 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     if not t:
         return None
 
-    # Ending things
-    if re.fullmatch(r"(?:goodbye|good bye|bye|exit|quit)(?: jarvis)?|(?:shut ?down|exit|quit|stop) jarvis", t):
+    # Ending things. Three levels:
+    #   quit     "exit", "shut down Jarvis"     -> the program always stops
+    #   farewell "bye", "goodnight", "see you later", ... -> a goodbye; what happens next is
+    #            your choice in settings.yaml (goodbye.action: quit or sleep)
+    #   sleep    "go to sleep", "that's all"    -> stays running, waits for "Hey Jarvis"
+    if re.fullmatch(r"(?:exit|quit)(?: jarvis)?|(?:shut ?down|power off|turn off|switch off|close|exit|quit|stop|kill|terminate) jarvis", t):
         return Command("quit")
-    if re.fullmatch(r"(?:go to sleep|sleep|stop listening|that'?s all|that is all|that will be all)(?: jarvis)?", t):
+    if re.fullmatch(r"(?:go to sleep|sleep|stop listening|that'?s all|that is all|that will be all|i'?m done|that'?s it)(?: for now)?(?: jarvis)?", t):
         return Command("sleep")
     if re.fullmatch(r"(?:never ?mind|cancel|nothing|forget it|no thanks?|no thank you)", t):
         return Command("cancel")
+    kind = farewell_kind(t)
+    if kind:
+        return Command("farewell", {"kind": kind})
 
     # Guest mode (no nicknames)
     if "guest mode" in t:
@@ -221,12 +306,27 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         if pattern.search(t):
             return Command("not_yet", {"feature": feature, "phase": phase})
 
-    # Small built-ins
-    if re.search(r"\bwhat(?:'s| is)? ?(?:the )?time\b|\btime is it\b|\bcurrent time\b|\btell me the time\b", t) or t in ("time", "the time"):
+    # Small built-ins. Each has many ways of being asked; add more here when you find
+    # one that JARVIS misses. (Truly unusual wordings are caught later by the language model.)
+    if _TIME.search(t) or t in ("time", "the time", "time please", "clock"):
         return Command("time")
-    if re.search(r"\bwhat(?:'s| is)? ?(?:the |today'?s )?date\b|\bwhat day\b|\bwhich day\b|\btoday'?s date\b", t):
+    if _DATE.search(t):
         return Command("date")
-    if re.search(r"\bbattery\b|\bcharge (?:is )?left\b|\bhow much charge\b|\bpower left\b", t):
+    if _BATTERY.search(t):
         return Command("battery")
 
     return None
+
+
+_TIME = re.compile(
+    r"\bwhat(?:'s| is)? ?(?:the )?(?:current |exact )?time\b|\btime is it\b|\bcurrent time\b|\btime (?:right )?now\b|"
+    r"\b(?:tell|give) me the time\b|\b(?:got|have) the time\b|\bdo you know the time\b|"
+    r"\b(?:the |my )?clock\b|\bwhat(?:'s| is)? the hour\b|\bwhat hour\b|\bhow late is it\b|\bhow early is it\b|"
+    r"\bcheck the time\b")
+_DATE = re.compile(
+    r"\bwhat(?:'s| is)? ?(?:the |today'?s )?date\b|\bwhat day\b|\bwhich day\b|\btoday'?s date\b|\bdate today\b|"
+    r"\bwhat(?:'s| is) today\b|\bday (?:is it|today)\b|\bday of the week\b|\bwhat month\b|\bwhich month\b|"
+    r"\bwhat year\b|\bwhich year\b|\b(?:tell|give) me the date\b|\bcurrent date\b")
+_BATTERY = re.compile(
+    r"\bbattery\b|\bcharge (?:is )?(?:left|remaining)\b|\bhow much (?:charge|power|juice)\b|\b(?:power|juice) (?:is )?left\b|"
+    r"\b(?:am i|is it|are we|is my laptop|is the laptop) (?:charging|plugged in)\b|\bneed (?:a |the |my )?charger\b")

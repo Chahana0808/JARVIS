@@ -8,7 +8,14 @@ audio:
 wake:
   threshold: 0.5          # "Hey Jarvis" score needed to wake (0 to 1). Lower = more sensitive, more false alarms
   maybe_threshold: 0.15   # scores between this and 'threshold' get a quick double-check (for plain "Jarvis")
-  verify_words: [jarvis, jairus, jervis, jarvus, jarves, javis, joris]   # spellings that count as "Jarvis"
+  verify_words: [jarvis, jairus, jervis, jarvus, jarves, javis, joris, jovis]   # spellings that count as "Jarvis"
+
+  # Waking with plain "Jarvis", "J" or "Hey J" (the wake-word model itself only knows "Hey Jarvis").
+  # Short sentences that start after a pause are checked by a small speech model.
+  spoken_names: true      # false = only "Hey Jarvis" wakes him (uses a little less processor)
+  short_names: [j, jay, jai, jae]   # how "J" gets written down by the speech model. These wake him
+                          #   when said alone, or right before a command he knows ("J, what time is it")
+  spoken_max_seconds: 6   # sentences longer than this are ignored (videos, conversations)
 
 listen:
   start_timeout_s: 6      # after "Yes, C?", how long to wait for you to start speaking
@@ -33,6 +40,12 @@ llm:
   keep_alive: 5m          # the model leaves memory after this much idle time (frees about 2.9 GB)
   max_reply_tokens: 60    # keeps spoken replies short
   max_reply_sentences: 2  # conversation replies stop after this many sentences
+
+goodbye:
+  action: quit            # what "bye", "goodnight", "see you later" do after JARVIS answers:
+                          #   quit  = JARVIS shuts down completely (start him again from the terminal)
+                          #   sleep = he stays running and waits for the next "Hey Jarvis"
+                          # "Exit" / "shut down Jarvis" always quit. "Go to sleep" always just sleeps.
 
 performance:
   priority: high          # keeps JARVIS on the laptop's fast CPU cores. Use "normal" if other apps stutter

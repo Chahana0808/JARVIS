@@ -4,14 +4,16 @@
         ^                                                                    |
         +---------- (8 s follow-up window: talk again without the wake word) +
 """
+import re
 import time
+from datetime import datetime
 
 import psutil
 
 from . import router
 from .audit import AuditLog
-from .listen import gain_for, load_vad, record_command
-from .llm import Brain, BrainOffline
+from .listen import Recording, gain_for, load_vad, record_command
+from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
 from .settings import load_settings
@@ -99,6 +101,16 @@ class Jarvis:
         if self.wake is not None:
             self.wake.reset()
 
+    @staticmethod
+    def _now_note() -> str:
+        """The real date, time and battery, handed to the language model with each message."""
+        now = datetime.now()
+        note = f"{now.strftime('%A')} {now.day} {now.strftime('%B %Y')}, {basics.spoken_time(now)}."
+        info = basics.battery()
+        if info:
+            note += f" Battery {info['percent']}%, {'charging' if info['charging'] else 'not charging'}."
+        return note
+
     def _unknown_apps(self, cmd: Command) -> list[str]:
         return [n for n in cmd.args.get("names", []) if not find_all(n, self.apps)]
 
@@ -144,9 +156,22 @@ class Jarvis:
             cmd = self._ask_brain_to_route(heard) if router.looks_actionable(heard) else Command("chat", source="llm")
 
         self.emit("understood", f"{cmd.intent} {cmd.args or ''} (via {cmd.source})")
+        said = router.strip_wake_words(heard, follow_up)
         then = ""
         try:
-            reply, keep_listening, result, then = self._execute(cmd, router.strip_wake_words(heard, follow_up))
+            if cmd.intent == "chat":
+                reply, skill = self._chat(said)
+                keep_listening, result = True, {}
+                if skill:
+                    # The model realised this is really a request for a skill ("what's the
+                    # clock showing?" -> time). Run the real skill so the answer comes from code.
+                    night = bool(re.search(r"\b(?:night|bed|sleep|tired)\b", said.lower()))
+                    cmd = Command(skill, {"kind": "night" if night else "bye"} if skill == "farewell" else {},
+                                  source="llm")
+                    self.emit("understood", f"{cmd.intent} (the language model recognised the meaning)")
+                    reply, keep_listening, result, then = self._execute(cmd, said)
+            else:
+                reply, keep_listening, result, then = self._execute(cmd, said)
         except Exception as exc:              # a skill crashed: say so, log it, carry on
             reply, keep_listening, result = self.persona.line("error"), True, {"error": repr(exc)}
             self.say(reply)
@@ -170,6 +195,8 @@ class Jarvis:
             return Command("open_apps", {"names": [a for a in answer.get("apps", []) if a]}, tier=1, source="llm")
         if intent in ("time", "date", "battery", "chat"):
             return Command(intent, source="llm")
+        if intent == "farewell":
+            return Command("farewell", {"kind": "bye"}, source="llm")
         return Command("cant_yet", source="llm")
 
     # ------------------------------------------------------------------ acting
@@ -238,41 +265,61 @@ class Jarvis:
         elif cmd.intent == "quit":
             reply, keep = p.line("goodbye"), False
             self.running = False
+        elif cmd.intent == "farewell":
+            # "Bye", "goodnight", "see you later"... A late-night bye sometimes gets a goodnight too.
+            night = cmd.args.get("kind") == "night"
+            hour = datetime.now().hour
+            if not night and (hour >= 22 or hour < 5) and p.rng.random() < 0.4:
+                night = True
+            reply, keep = p.line("goodnight" if night and p.lines.get("goodnight") else "goodbye"), False
+            action = getattr(getattr(self.cfg, "goodbye", None), "action", "quit")
+            result = {"action": action}
+            # Only a goodbye matched by the rules may shut JARVIS down. When it was the
+            # language model's guess, he just says goodbye and sleeps: in testing the model
+            # took "I hate saying goodbye to weekends" for a goodbye.
+            if action == "quit" and cmd.source != "llm":
+                self.running = False
         elif cmd.intent == "brain_offline":
             reply = p.line("llm_offline")
-        elif cmd.intent == "chat":
-            return self._chat(text), True, {}, ""
         else:
             reply = p.line("didnt_catch")
 
         self.say(reply)
         return reply, keep, result, then
 
-    def _chat(self, text: str) -> str:
-        """Conversation: the language model writes, the voice speaks sentence by sentence."""
+    def _chat(self, text: str) -> tuple[str, str | None]:
+        """Conversation: the language model writes, the voice speaks sentence by sentence.
+
+        Returns (what was said, skill). 'skill' is set instead when the model recognised
+        that you were really asking for a skill, e.g. "time"; nothing has been said yet then.
+        """
         name = self.persona.maybe_name()                 # usually None: most replies carry no name
         if not self.brain.is_loaded():
             self.say(self.persona.line("thinking", address=False))   # covers the seconds the model needs to load
         spoken: list[str] = []
-        offline = []
+        offline, skill = [], []
 
         def sentences():
             # This runs in the voice's background thread, so problems are noted here
             # and dealt with below rather than raised.
             try:
-                for sentence in self.brain.chat(text, name):
+                for sentence in self.brain.chat(text, name, now=self._now_note()):
                     self.emit("jarvis", sentence)
                     spoken.append(sentence)
                     yield sentence
+            except SkillRequested as request:
+                skill.append(request.intent)
             except BrainOffline as exc:
                 offline.append(str(exc))
 
         self.voice.say_stream(sentences(), use_cache=False)
+        if skill and not spoken:
+            return "", skill[0]
         if offline and not spoken:
             line = self.persona.line("llm_offline")
             self.say(line)
-            return line
-        return " ".join(spoken)
+            return line, None
+        return " ".join(spoken), None
 
     # ------------------------------------------------------------------ the voice loop
     def run(self):
@@ -291,19 +338,30 @@ class Jarvis:
                 hit = self.wake.process(frame)
                 if not hit:
                     continue
-                self.emit("wake", f"{hit}, score {self.wake.last_score:.2f}")
-
-                # Keep recording from the wake word onward: "Hey Jarvis, open Spotify" in one go.
-                wake_audio = self.wake.recent(1.5)
-                self.vad_gain = gain_for(wake_audio)
-                rec = record_command(self.source, self.vad, listen, start_timeout_s=0,
-                                     pre_audio=wake_audio, gain=self.vad_gain)
                 text = ""
-                if rec is not None and rec.speech_s >= 0.32:        # you kept talking after the wake word
-                    text = router.strip_heard_wake(self._transcribe(rec.audio))
-                    words = router.clean(text).split()
-                    if len(words) <= 3 and router.route_rules(text) is None:
-                        text = ""                                   # that was only the wake word, misheard
+                by_name = hit == "spoken"            # woken by plain "Jarvis" / "J" / "Hey J"
+                if by_name:
+                    # The whole sentence is already recorded (that is how the name was spotted).
+                    self.emit("wake", f"heard your {'short name' if self.wake.spoken_kind == 'weak' else 'name'}")
+                    audio = self.wake.spoken_audio
+                    self.vad_gain = gain_for(audio)
+                    rec = Recording(audio, len(audio) / 16000)
+                    if self.wake.spoken_rest:                       # "Jarvis, open Spotify": a command came with it
+                        better = router.spoken_wake(self._transcribe(audio), self.wake.short_names)
+                        text = better[1] if better and better[1] else self.wake.spoken_rest
+                else:
+                    self.emit("wake", f"{hit}, score {self.wake.last_score:.2f}")
+                    # Keep recording from the wake word onward: "Hey Jarvis, open Spotify" in one go.
+                    wake_audio = self.wake.recent(1.5)
+                    self.vad_gain = gain_for(wake_audio)
+                    rec = record_command(self.source, self.vad, listen, start_timeout_s=0,
+                                         pre_audio=wake_audio, gain=self.vad_gain)
+                    if rec is not None and rec.speech_s >= 0.32:    # you kept talking after the wake word
+                        text = router.strip_heard_wake(self._transcribe(rec.audio))
+                        words = router.clean(text).split()
+                        if len(words) <= 3 and router.route_rules(text) is None:
+                            text = ""                               # that was only the wake word, misheard
+                self.wake.gain = max(self.vad_gain, 1.0)            # the name check now knows how loud you are
                 if not text:
                     # Only the wake word so far: answer, then listen for the command.
                     self.say(self.persona.line("wake_ack"))
@@ -319,7 +377,7 @@ class Jarvis:
                     self.vad_gain = gain_for(rec.audio)
 
                 self.emit("heard", f"{text}   (understood in {self.stt_seconds:.1f}s)")
-                keep = self.handle(text, rec.audio)
+                keep = self.handle(text, rec.audio, follow_up=by_name and bool(self.wake.spoken_rest))
 
                 # Follow-up window: keep talking without the wake word.
                 while keep and self.running and listen.follow_up_s > 0:

@@ -16,9 +16,17 @@ nicknames:                # add, remove or change any of these
   - Miss C
   - Madam
   - Superstar
-  - Sunshine
   - Queen
   - Your Highness
+  - Lady Boss
+  - Miss Curiosity
+  - My Lady
+  - Miss Perfect
+  - Drama Queen
+  - Miss Chaos
+  - Smarty Pants
+  - Captain
+  - Your Majesty
 
 address_chance: 0.35      # how likely a reply is to use a name. 0 = never, 1 = whenever allowed
 name_gap: 2               # after a reply with a name, at least this many replies without one
@@ -33,21 +41,72 @@ guest_mode: false         # true = never use nicknames (say "guest mode on" / "g
 lines:
   wake_ack:
     - "Yes?"
-    - "At your service."
+    - "Hey! Tell me."
+    - "Yes, {name}?"
     - "I'm listening."
+    - "I'm listening, {name}."
+    - "At your service."
+    - "At your service, {name}."
     - "Go ahead."
+    - "Go ahead, {name}."
     - "What can I do for you?"
-    - "How can I help?"
-    - "What's up?"
-    - "You called?"
+    - "What can I do for you, {name}?"
+    - "How may I assist you?"
+    - "How may I assist you, {name}?"
+    - "I'm here."
+    - "Right here, {name}."
+    - "Present and accounted for."
+    - "Present and accounted for, {name}."
     - "Ready when you are."
-    - "Hello. What do you need?"
-    - "At your command."
-    - "Present and attentive."
-    - "I'm all ears. Figuratively speaking."
-    - "Speak, and it shall be done. Within reason."
-    - "Hello {name}, what can I do for you?"
-    - "How are you, {name}?"
+    - "Ready when you are, {name}."
+    - "You called?"
+    - "You called, beautiful?"
+    - "Well, hello there."
+    - "Well, hello there, {name}."
+    - "What's on your mind?"
+    - "What's on your mind, {name}?"
+    - "How are we doing today?"
+    - "How are we doing today, sunshine?"
+    - "Speak, I'm listening."
+    - "Speak, madam. I'm listening."
+    - "Your wish?"
+    - "Your wish, my lady?"
+    - "Go on. You have my attention."
+    - "Go on, {name}. You have my attention."
+    - "I was wondering when you'd call."
+    - "Ah, there you are."
+    - "There you are, beautiful."
+    - "Always a pleasure. What do you need?"
+    - "Well, this should be interesting."
+    - "I do hope this is one of your brilliant ideas."
+    - "At your command. Within reason, naturally."
+    - "Another excellent decision to consult me, I see."
+    - "Systems ready. Sarcasm available on request."
+    - "I live to serve. Metaphorically, of course."
+    - "And what are we plotting today?"
+    - "Yes, boss. What are we up to?"
+
+  # wake_ack:
+  #   - "Yes?"
+  #   - "At your service, C."
+  #   - "I'm listening."
+  #   - "I'm listening, {name}."
+  #   - "Go ahead."
+  #   - "What can I do for you?"
+  #   - "How can I help?"
+  #   - "What's up?"
+  #   - "What's up, {name}?"
+  #   - "I'm here."
+  #   - "Yes {name}, I'm here."
+  #   - "Ready when you are, {name}."
+  #   - "Hello. What do you need?"
+  #   - "Hello, {name}. What do you need?"
+  #   - "At your command."
+  #   - "Present and attentive."
+  #   - "I'm all ears. Figuratively speaking."
+  #   - "Speak, and it shall be done. Within reason."
+  #   - "Hello {name}, what can I do for you?"
+  #   - "How are you, {name}?"
 
   opened_one:
     - "{app} is open."
@@ -188,11 +247,33 @@ lines:
     - "I'll be here."
     - "Standing by."
     - "Call if you need me."
+  # Said when you say bye, see you later, talk to you later, and so on.
+  # JARVIS adds your name to the plain ones now and then, like every other reply.
   goodbye:
     - "Goodbye."
+    - "Bye for now."
+    - "See you later."
     - "Until next time."
     - "Signing off."
+    - "Take care."
+    - "Talk soon."
+    - "Catch you later."
+    - "I'll be here when you need me."
+    - "Bye, {name}."
+    - "See you later, {name}."
+    - "Take care, {name}. I'll keep the lights on."
     - "Powering down. Do try to manage without me."
+    - "Off I go. Try not to break anything."
+  # Said when you say goodnight (and sometimes for a late-night bye).
+  goodnight:
+    - "Goodnight."
+    - "Sleep well."
+    - "Goodnight, {name}."
+    - "Sleep well, {name}."
+    - "Rest well. Tomorrow can wait."
+    - "Goodnight. I'll keep watch."
+    - "Sweet dreams. I'll be right here."
+    - "Goodnight. Do try to actually sleep this time."
   guest_on:
     - "Guest mode on. I shall be on my best behaviour."
   guest_off:

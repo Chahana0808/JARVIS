@@ -1,7 +1,12 @@
-"""The language model (runs locally through Ollama). Used for two things only:
+"""The language model (runs locally through Ollama). Used for three things:
 
   1. route(): working out an oddly-worded command the rules didn't recognise
   2. chat():  conversation, in JARVIS's personality
+  3. meaning: while chatting, the model can answer with a TAG instead of words when it
+     realises you are really asking for a skill, however you phrased it:
+         "what's the clock showing?"  -> [TIME]      "how much juice is left?" -> [BATTERY]
+         "I'm heading to bed"         -> [BYE]       "what's today?"           -> [DATE]
+     The engine then runs the real skill, so the answer is still computed by code.
 
 It is slow on this laptop (about 12 words a second), so everything that can be done
 by rules is done by rules. It never supplies facts or numbers for skills.
@@ -15,17 +20,52 @@ from .persona import clean_for_speech
 _ROUTE_SCHEMA = {
     "type": "object",
     "properties": {
-        "intent": {"type": "string", "enum": ["open_apps", "time", "date", "battery", "other_action", "chat"]},
+        "intent": {"type": "string",
+                   "enum": ["open_apps", "time", "date", "battery", "farewell", "other_action", "chat"]},
         "apps": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["intent", "apps"],
 }
 _ROUTE_PROMPT = (
-    "Classify a spoken command and answer with JSON only. intent: open_apps (apps = names of "
-    "the apps or websites to open), time, date, battery, other_action (any other request to DO "
-    "something: search, news, weather, settings, closing apps, messages), chat (conversation or "
-    "a question). apps is an empty list unless intent is open_apps."
+    "Classify a spoken command and answer with JSON only. intent: "
+    "open_apps (apps = names of the apps or websites to open); "
+    "time (the current time, what the clock says or shows); "
+    "date (today's date, day, month or year); "
+    "battery (charge or power left, charging or not); "
+    "farewell (goodbye, goodnight, leaving, done for the day); "
+    "other_action (any other request to DO something: search, news, weather, settings, closing apps, messages); "
+    "chat (conversation or a general question). "
+    "apps is an empty list unless intent is open_apps."
 )
+
+# Tags the model may answer with during chat, and the skill each one stands for.
+TAGS = {"TIME": "time", "DATE": "date", "BATTERY": "battery", "BYE": "farewell"}
+_TAG = re.compile(r"^\W*\[?\s*(TIME|DATE|BATTERY|BYE)\s*\]", re.IGNORECASE)
+_TAG_RULES = (
+    "Special rule. If the user is really asking for one of these, however it is worded, "
+    "answer with ONLY the tag and nothing else:\n"
+    "[TIME] the current time, or what the clock says\n"
+    "[DATE] today's date, day, month or year\n"
+    "[BATTERY] how much battery or charge is left, or whether it is charging\n"
+    "[BYE] saying goodbye or goodnight, or that they are leaving or going to sleep\n"
+    "Use a tag only when the user wants that information or is leaving right now. "
+    "A sentence that merely mentions time, dates or batteries gets a normal reply."
+)
+_NOW_RULE = (
+    "Each user message may begin with a note like [Now: Friday 13 November 2026, 9:05 PM. "
+    "Battery 80%, charging.]. It is the real, current date, time and battery level. "
+    "Rely on it for anything about the date, day, time or battery, and never guess these. "
+    "Never mention the note itself. "
+    "For facts about the world that you are not certain of, say you would need to look "
+    "it up rather than guessing."
+)
+_TAG_EXAMPLES = [
+    ("What does the clock say?", "[TIME]"),
+    ("How much juice have I got left?", "[BATTERY]"),
+    ("Right, I'm heading to bed.", "[BYE]"),
+    ("Time flies, doesn't it?", "It does. Usually faster when one is enjoying oneself."),
+]
+
 # A sentence counts as finished only once something follows it, so "J." in the middle
 # of "J.A.R.V.I.S." or "3." in "3.14" is not mistaken for an ending while text streams in.
 _SENTENCE = re.compile(r"(.+?[.!?][\"')\]]?)\s+", re.DOTALL)
@@ -37,6 +77,53 @@ _WITH_NAME = 'In this reply you may address the user once as "{name}", where it 
 
 class BrainOffline(Exception):
     """Ollama isn't running or the model is missing."""
+
+
+class SkillRequested(Exception):
+    """The model answered with a tag: the engine should run that skill instead of chatting."""
+
+    def __init__(self, intent: str):
+        super().__init__(intent)
+        self.intent = intent
+
+
+def sentences_from(chunks, limit: int = 2):
+    """Turn the model's stream of text pieces into whole sentences, at most `limit`.
+
+    Raises SkillRequested if the reply starts with a tag such as [TIME].
+    Returns (via StopIteration, i.e. the generator's return value) nothing; callers
+    just iterate.
+    """
+    spoken = 0
+    buffer = ""
+    checked_for_tag = False
+    for piece in chunks:
+        buffer += piece
+        if not checked_for_tag:
+            head = buffer.lstrip()
+            if head.startswith("[") and "]" not in head and len(head) < 14:
+                continue                              # "[TI" so far: wait for the rest of the tag
+            m = _TAG.match(head)
+            if m:
+                raise SkillRequested(TAGS[m.group(1).upper()])
+            if len(head) >= 3:
+                checked_for_tag = True
+        while spoken < limit and (m := _SENTENCE.match(buffer)):
+            sentence = clean_for_speech(m.group(1))
+            buffer = buffer[m.end():]
+            if re.search(r"[A-Za-z0-9]", sentence):
+                spoken += 1
+                yield sentence
+        if spoken >= limit:                           # enough said: stop the model early
+            return
+    m = _TAG.match(buffer.lstrip())
+    if m and not spoken:
+        raise SkillRequested(TAGS[m.group(1).upper()])
+    # What is left when the model stops: a finished last sentence is spoken; a sentence
+    # cut off by the length limit is spoken only if it is all we have.
+    leftover = clean_for_speech(buffer)
+    if leftover and spoken < limit and (_ENDS_CLEANLY.search(leftover) or not spoken):
+        yield leftover
 
 
 class Brain:
@@ -73,23 +160,32 @@ class Brain:
         except Exception as exc:
             raise BrainOffline(str(exc)) from exc
 
-    def chat(self, text: str, name: str | None = None):
+    def chat(self, text: str, name: str | None = None, now: str = ""):
         """Yield JARVIS's reply one finished sentence at a time, as the model writes it.
 
         name=None (most replies) tells the model not to use your name at all.
+        now  a note with the real date, time and battery level. It goes in front of your
+             message so that anything the model says about them is true, not guessed.
+             (Found in testing: without it, the model announced the wrong day of the week.)
+        Raises SkillRequested when the model recognises a skill request (see the top of this file).
         """
         address_rule = _WITH_NAME.format(name=name) if name else _NO_NAME
-        system = self.persona.system_prompt.replace("{address_rule}", address_rule)
+        system = (self.persona.system_prompt.replace("{address_rule}", address_rule)
+                  + "\n" + _TAG_RULES + "\n" + _NOW_RULE)
         messages = [{"role": "system", "content": system}]
         for example in self.persona.examples:
             messages.append({"role": "user", "content": example["user"]})
             messages.append({"role": "assistant", "content": example["jarvis"]})
+        for user, assistant in _TAG_EXAMPLES:
+            messages.append({"role": "user", "content": user})
+            messages.append({"role": "assistant", "content": assistant})
         messages.extend(self.history)
-        messages.append({"role": "user", "content": text})
+        # The note is added to this message only (not remembered in the history), and it
+        # comes last so the unchanging start of the prompt stays cached and fast.
+        messages.append({"role": "user", "content": f"[Now: {now}]\n{text}" if now else text})
 
         limit = int(getattr(self.cfg, "max_reply_sentences", 2))
         spoken: list[str] = []
-        buffer = ""
         try:
             import ollama
 
@@ -98,26 +194,13 @@ class Brain:
                 options={"temperature": 0.75, "num_ctx": 2048, "num_predict": int(self.cfg.max_reply_tokens)},
                 keep_alive=self.cfg.keep_alive,
             )
-            for chunk in stream:
-                buffer += chunk["message"]["content"]
-                while len(spoken) < limit and (m := _SENTENCE.match(buffer)):
-                    sentence = clean_for_speech(m.group(1))
-                    buffer = buffer[m.end():]
-                    if len(re.findall(r"[A-Za-z0-9]+", sentence)) >= 1:
-                        spoken.append(sentence)
-                        yield sentence
-                if len(spoken) >= limit:          # enough said: stop the model early
-                    buffer = ""
-                    break
+            for sentence in sentences_from((chunk["message"]["content"] for chunk in stream), limit):
+                spoken.append(sentence)
+                yield sentence
+        except SkillRequested:
+            raise                                     # not remembered as conversation
         except Exception as exc:
             raise BrainOffline(str(exc)) from exc
-
-        # What is left when the model stops: a finished last sentence is spoken; a sentence
-        # cut off by the length limit is spoken only if it is all we have.
-        leftover = clean_for_speech(buffer)
-        if leftover and len(spoken) < limit and (_ENDS_CLEANLY.search(leftover) or not spoken):
-            spoken.append(leftover)
-            yield leftover
 
         self.history.append({"role": "user", "content": text})
         self.history.append({"role": "assistant", "content": " ".join(spoken)})

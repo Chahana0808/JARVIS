@@ -48,14 +48,117 @@ def test_later_phase_features_are_recognised(said, feature):
     ("what day is it", "date"),
     ("What's the battery percentage on my laptop", "battery"),
     ("how much charge is left", "battery"),
-    ("goodbye Jarvis", "quit"),
     ("shut down jarvis", "quit"),
+    ("exit", "quit"),
     ("go to sleep", "sleep"),
+    ("that's all for now", "sleep"),
     ("never mind", "cancel"),
+    # More ways of asking, added after C's second live test (2026-11-13)
+    ("What is the clock showing?", "time"),
+    ("Show me what's the clock showing.", "time"),
+    ("Do you have the time?", "time"),
+    ("what's the time right now", "time"),
+    ("how late is it", "time"),
+    ("what's today?", "date"),
+    ("which month is it", "date"),
+    ("what day of the week is it", "date"),
+    ("How much battery is left in my device?", "battery"),
+    ("how much juice do I have", "battery"),
+    ("am I charging", "battery"),
 ])
 def test_built_ins(said, intent):
     cmd = route_rules(said)
     assert cmd is not None and cmd.intent == intent
+
+
+@pytest.mark.parametrize("said, kind", [
+    ("bye", "bye"),
+    ("Alright, bye Jarvis", "bye"),                 # what C said in her live test
+    ("goodbye", "bye"),
+    ("Okay, bye bye!", "bye"),
+    ("see you later", "bye"),
+    ("See you tomorrow, Jarvis.", "bye"),
+    ("talk to you later", "bye"),
+    ("I'll talk to you later", "bye"),
+    ("let's catch up later", "bye"),
+    ("catch you later", "bye"),
+    ("later", "bye"),
+    ("I have to go now", "bye"),
+    ("gotta go", "bye"),
+    ("I'm off", "bye"),
+    ("take care", "bye"),
+    ("that's all for today", "bye"),
+    ("signing off", "bye"),
+    ("thanks, bye", "bye"),
+    ("goodnight", "night"),
+    ("Good night, Jarvis", "night"),
+    ("okay bye, good night", "night"),
+    ("night night", "night"),
+    ("sweet dreams", "night"),
+    ("I'm going to bed", "night"),
+    ("Good night Jarvis, talk to you tomorrow", "night"),
+])
+def test_every_way_of_saying_goodbye(said, kind):
+    cmd = route_rules(said)
+    assert cmd is not None and cmd.intent == "farewell", said
+    assert cmd.args["kind"] == kind
+
+
+@pytest.mark.parametrize("said", [
+    "see you later alligator said the song",      # goodbye words inside a longer sentence
+    "by the way what time is it",
+    "I have to go to class at nine",
+    "I'm going to the market",
+    "later we can open spotify",
+    "good night's sleep is important",
+    "tell me a goodbye joke",
+])
+def test_sentences_that_only_mention_goodbye_words(said):
+    cmd = route_rules(said)
+    assert cmd is None or cmd.intent != "farewell", said
+
+
+def test_the_three_levels_of_stopping():
+    assert route_rules("shut down jarvis").intent == "quit"         # always stops the program
+    assert route_rules("goodnight").intent == "farewell"            # goodbye: quit or sleep, per settings
+    assert route_rules("go to sleep").intent == "sleep"             # always just sleeps
+    assert route_rules("I'm done").intent == "sleep"
+
+
+@pytest.mark.parametrize("heard, expected", [
+    ("Jarvis", ("strong", "")),
+    ("Jarvis.", ("strong", "")),
+    ("Jarvis, open Spotify.", ("strong", "open Spotify")),
+    ("Hey Jarvis", ("strong", "")),
+    ("Jovis", ("strong", "")),                       # a real mishearing
+    ("Jervis what time is it", ("strong", "what time is it")),
+    ("J", ("weak", "")),
+    ("Jay.", ("weak", "")),
+    ("Hey J", ("weak", "")),
+    ("Hey G.", ("weak", "")),                        # how Whisper heard C's "Hey J"
+    ("Hey, Jay.", ("weak", "")),
+    ("J, what time is it?", ("weak", "what time is it")),
+    ("Hey J, open Spotify", ("weak", "open Spotify")),
+    # Not a call:
+    ("Jay went to the shop", None),                  # short name, but no command follows
+    ("G.", None),                                    # a bare "G" is too risky
+    ("I think Travis said he would call me later", None),
+    ("Travis", None),
+    ("Hey, are you coming to class today", None),
+    ("Good morning Jarvis", None),                   # the name must come first
+    ("Open Spotify", None),
+    ("Okay.", None),
+    ("", None),
+])
+def test_waking_by_spoken_name(heard, expected):
+    from jarvis.router import spoken_wake
+
+    assert spoken_wake(heard) == expected
+
+
+def test_spelled_out_noise_is_ignored():
+    assert is_noise("J-O-S?")                        # seen in a live test
+    assert not is_noise("bye")                       # "bye" is a goodbye now, not noise
 
 
 def test_shutting_down_the_laptop_is_not_quitting_jarvis():

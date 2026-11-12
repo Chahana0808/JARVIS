@@ -86,6 +86,22 @@ def test_a_line_with_a_name_blank_uses_the_name_exactly_there():
     assert persona.line("hi") == "How are you, C?"
 
 
+def test_a_name_typed_into_a_line_is_never_doubled():
+    # C wrote "At your service, C." herself. No second name may be added to it.
+    data = {**DATA, "lines": {"ack": ["At your service, C."], "nick": ["Yes boss, right away."]}}
+    persona = Persona(data, rng=random.Random(8))
+    assert {persona.line("ack", address=True) for _ in range(40)} == {"At your service, C."}
+    assert {persona.line("nick", address=True) for _ in range(40)} == {"Yes boss, right away."}
+
+
+def test_a_line_written_twice_counts_once():
+    data = {**DATA, "lines": {"ack": ["What's up?", "Yes?", "What's up?", "Go ahead."]}}
+    persona = Persona(data, rng=random.Random(8))
+    assert persona.lines["ack"] == ["What's up?", "Yes?", "Go ahead."]
+    acks = [persona.line("ack", address=False) for _ in range(100)]
+    assert all(a != b for a, b in zip(acks, acks[1:]))
+
+
 def test_where_the_name_goes():
     assert add_address("It's 10:24 PM.", "C", at_start=True) == "C, it's 10:24 PM."
     assert add_address("It's 10:24 PM.", "C", at_start=False) == "It's 10:24 PM, C."
