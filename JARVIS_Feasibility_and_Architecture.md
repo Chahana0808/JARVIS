@@ -218,6 +218,8 @@ The bottleneck is **speech-to-text, not the LLM**:
 | Kokoro voice | 0.42× real time with high priority + 8 threads (a Windows efficiency-core issue made it slower than real time before the fix); needs a warm-up at startup |
 | RAM | ~3.1 GB for everything; lowest free 2.7 GB; 5.5 GB free once the LLM unloads |
 
+**Battery warning (found in Phase 1):** these speeds are with the laptop plugged in. On battery the CPU is throttled and `base.en` takes about 2.5 s, `tiny.en` 1.3 s.
+
 With `base.en`, a router-handled command should take about **2.3 s** (0.5 s wait + 0.7 s speech-to-text + ~1 s first spoken sentence; estimate). Which model is accurate enough on your voice is decided by `08_record_commands.py` + `09_stt_compare.py`. An instant cached acknowledgement ("On it, C.") masks the remaining wait.
 
 ---

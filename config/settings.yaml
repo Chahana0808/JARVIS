@@ -1,0 +1,37 @@
+# JARVIS settings. Edit a value, save, and restart JARVIS.
+# Every number here came from the Phase 0 tests on this laptop (benchmarks/PHASE0_REPORT.md).
+
+audio:
+  input_device: null      # null = Windows' default microphone. Or a number from:  python -m jarvis --list-devices
+  output_device: null     # null = Windows' default speakers/headset
+
+wake:
+  threshold: 0.5          # "Hey Jarvis" score needed to wake (0 to 1). Lower = more sensitive, more false alarms
+  maybe_threshold: 0.15   # scores between this and 'threshold' get a quick double-check (for plain "Jarvis")
+  verify_words: [jarvis, jairus, jervis, jarvus, jarves, javis, joris]   # spellings that count as "Jarvis"
+
+listen:
+  start_timeout_s: 6      # after "Yes, C?", how long to wait for you to start speaking
+  end_silence_s: 0.7      # this much silence means you have finished
+  max_seconds: 12         # longest single command
+  follow_up_s: 8          # after a reply, keep listening this long WITHOUT a wake word (0 = off)
+  vad_threshold: 0.5      # how sure the voice detector must be that a sound is speech
+
+stt:                      # speech-to-text (Whisper)
+  fast_model: base.en     # used first: 0.7 s per command
+  careful_model: small.en # re-check when the fast result makes no sense: 2.4 s, more accurate
+  verify_model: tiny.en   # the "did you really say Jarvis?" check: 0.4 s
+  threads: 8
+
+voice:
+  name: bm_lewis          # other British voices: bm_george, bm_daniel, bm_fable
+  speed: 1.0
+  threads: 8
+
+llm:
+  model: "qwen3:4b-instruct-2507-q4_K_M"
+  keep_alive: 5m          # the model leaves memory after this much idle time (frees about 2.9 GB)
+  max_reply_tokens: 60    # keeps spoken replies short
+
+performance:
+  priority: high          # keeps JARVIS on the laptop's fast CPU cores. Use "normal" if other apps stutter

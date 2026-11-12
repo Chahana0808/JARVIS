@@ -1,0 +1,297 @@
+"""The engine: the loop that listens, understands, acts and replies.
+
+    sleeping --"Hey Jarvis"--> listening --> understanding --> acting --> speaking
+        ^                                                                    |
+        +---------- (8 s follow-up window: talk again without the wake word) +
+"""
+import time
+
+import psutil
+
+from . import router
+from .audit import AuditLog
+from .listen import gain_for, load_vad, record_command
+from .llm import Brain, BrainOffline
+from .persona import Persona, join_names
+from .router import Command
+from .settings import load_settings
+from .skills import basics
+from .skills.apps import AppIndex, open_apps
+from .speak import Voice
+from .stt import Transcriber
+
+_COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
+
+
+class Jarvis:
+    def __init__(self, source=None, dry_run: bool = False, mute: bool = False, log: bool = True,
+                 cfg=None, quiet: bool = False):
+        """source   where audio comes from (None = typed text only)
+        dry_run  understand and reply, but don't really open anything
+        mute     make no sound
+        """
+        self.cfg = cfg or load_settings()
+        self.source = source
+        self.dry_run = dry_run
+        self.quiet = quiet
+        self.running = True
+        self.persona = Persona()
+        self.audit = AuditLog(enabled=log)
+        self.apps = AppIndex().load()
+        self.voice = Voice(self.cfg.voice, output_device=self.cfg.audio.output_device, mute=mute)
+        self.brain = Brain(self.cfg.llm, self.persona)
+        self.stt = Transcriber(self.cfg.stt)
+        self.wake = None
+        self.vad = None
+        self.last = {}                      # the most recent audit record (handy for tests)
+        self.stt_seconds = 0.0
+        self.vad_gain = 1.0                 # microphone boost for the voice detector (set from your voice)
+        self.events: list[tuple] = []       # everything emit() reported (tests read this; later the HUD)
+
+        if getattr(self.cfg.performance, "priority", "normal") == "high":
+            try:                            # keeps us on the fast CPU cores (Phase 0 finding)
+                psutil.Process().nice(psutil.HIGH_PRIORITY_CLASS)
+            except (psutil.Error, AttributeError):
+                pass
+
+    # ------------------------------------------------------------------ helpers
+    def emit(self, state: str, detail: str = ""):
+        """Report what JARVIS is doing. For now this prints; later the HUD listens here."""
+        self.events.append((state, detail))
+        if not self.quiet:
+            print(f"[{state}] {detail}".rstrip(), flush=True)
+
+    def say(self, text: str, use_cache: bool = True):
+        self.emit("jarvis", text)
+        self.voice.say(text, use_cache)
+
+    def start_audio(self):
+        """Load everything the voice loop needs. Takes several seconds, once."""
+        from .wake import WakeDetector
+
+        self.emit("starting", "loading speech models...")
+        battery = psutil.sensors_battery()
+        if battery is not None and not battery.power_plugged:
+            # Measured: on battery this laptop's CPU is throttled, and understanding a
+            # command takes about 2.5 s instead of 0.7 s.
+            self.emit("note", "running on battery: replies will be slower. Plug in for full speed.")
+        self.stt.warm_up()
+        self.wake = WakeDetector(self.cfg.wake, verify=self.stt.verify)
+        self.vad = load_vad()
+        if not self.voice.mute:
+            self.voice.warm_up()
+            self.voice.prepare_lines(self.persona.all_variants("wake_ack")
+                                     + self.persona.all_variants("didnt_catch")
+                                     + self.persona.all_variants("thinking"))
+
+    def _transcribe(self, audio) -> str:
+        """Fast speech-to-text, remembering how long it took (shown on screen)."""
+        started = time.perf_counter()
+        text = self.stt.fast(audio) if audio is not None else ""
+        self.stt_seconds = time.perf_counter() - started
+        return text
+
+    def _after_speaking(self):
+        """Drop whatever the microphone picked up while JARVIS was busy or talking."""
+        if self.source is not None:
+            self.source.flush()
+        if self.wake is not None:
+            self.wake.reset()
+
+    # ------------------------------------------------------------------ understanding
+    def handle(self, text: str, audio=None, follow_up: bool = False) -> bool:
+        """Understand one utterance, act on it and reply.
+
+        Returns True if the follow-up window should stay open, False to go back to sleep.
+        """
+        started = time.perf_counter()
+        heard, heard_by = text, "fast"
+        cmd = router.route_rules(heard, follow_up)
+
+        # Slow path 1: a second opinion from the careful speech model.
+        if cmd is None and audio is not None:
+            self.voice.chime("thinking")
+            careful = self.stt.careful(audio)
+            if router.clean(careful, follow_up):
+                heard, heard_by = careful, "careful"
+                cmd = router.route_rules(heard, follow_up)
+                if cmd:
+                    cmd.source = "careful"
+
+        # Slow path 2: the language model.
+        if cmd is None:
+            if not router.clean(heard, follow_up):
+                self.say(self.persona.line("didnt_catch"))
+                return True
+            cmd = self._ask_brain_to_route(heard) if router.looks_actionable(heard) else Command("chat", source="llm")
+
+        self.emit("understood", f"{cmd.intent} {cmd.args or ''} (via {cmd.source})")
+        try:
+            reply, keep_listening, result = self._execute(cmd, router.strip_wake_words(heard, follow_up))
+        except Exception as exc:              # a skill crashed: say so, log it, carry on
+            reply, keep_listening, result = self.persona.line("error"), True, {"error": repr(exc)}
+            self.say(reply)
+
+        self.last = self.audit.write(
+            heard=heard, heard_by=heard_by, intent=cmd.intent, args=cmd.args, tier=cmd.tier,
+            source=cmd.source, result=result, reply=reply, dry_run=self.dry_run,
+            seconds=round(time.perf_counter() - started, 2))
+        return keep_listening
+
+    def _ask_brain_to_route(self, text: str) -> Command:
+        try:
+            answer = self.brain.route(text)
+        except BrainOffline:
+            return Command("brain_offline", source="llm")
+        intent = answer.get("intent", "chat")
+        if intent == "open_apps":
+            return Command("open_apps", {"names": [a for a in answer.get("apps", []) if a]}, tier=1, source="llm")
+        if intent in ("time", "date", "battery", "chat"):
+            return Command(intent, source="llm")
+        return Command("cant_yet", source="llm")
+
+    # ------------------------------------------------------------------ acting
+    def _execute(self, cmd: Command, text: str):
+        """Do the thing and speak. Returns (reply, keep_listening, result_for_the_log)."""
+        p = self.persona
+        keep, result = True, {}
+
+        if cmd.intent == "open_apps":
+            names = cmd.args.get("names", [])
+            opened, missing = open_apps(names, self.apps, self.dry_run)
+            result = {"opened": opened, "missing": missing}
+            if not names:
+                reply = p.line("open_what")
+            elif opened and missing:
+                reply = p.line("opened_some", apps=join_names(opened), missing=join_names(missing))
+            elif len(opened) == 1:
+                reply = p.line("opened_one", app=opened[0])
+            elif opened:
+                reply = p.line("opened_many", apps=join_names(opened),
+                               count_phrase=_COUNT_PHRASES.get(len(opened), "All of them"))
+            else:
+                reply = p.line("not_found", missing=join_names(missing))
+        elif cmd.intent == "time":
+            reply = p.line("time", time=basics.spoken_time())
+        elif cmd.intent == "date":
+            reply = p.line("date", date=basics.spoken_date())
+        elif cmd.intent == "battery":
+            info = basics.battery()
+            result = info or {}
+            reply = p.line("battery", **info) if info else p.line("battery_unknown")
+        elif cmd.intent == "not_yet":
+            reply = p.line("not_yet", **cmd.args)
+        elif cmd.intent == "cant_yet":
+            reply = f"I can't do that yet, {p.name()}."
+        elif cmd.intent == "guest_mode":
+            p.guest_mode = bool(cmd.args.get("on", True))
+            reply = p.line("guest_on" if p.guest_mode else "guest_off")
+        elif cmd.intent == "cancel":
+            reply, keep = p.line("cancel"), False
+        elif cmd.intent == "sleep":
+            reply, keep = p.line("sleep"), False
+        elif cmd.intent == "quit":
+            reply, keep = p.line("goodbye"), False
+            self.running = False
+        elif cmd.intent == "brain_offline":
+            reply = p.line("llm_offline")
+        elif cmd.intent == "chat":
+            return self._chat(text), True, {}
+        else:
+            reply = p.line("didnt_catch")
+
+        self.say(reply)
+        return reply, keep, result
+
+    def _chat(self, text: str) -> str:
+        """Conversation: the language model writes, Lewis speaks sentence by sentence."""
+        name = self.persona.name()                       # one name for the whole reply
+        if not self.brain.is_loaded():
+            self.say(self.persona.line("thinking", name=name))   # covers the seconds the model needs to load
+        spoken: list[str] = []
+        offline = []
+
+        def sentences():
+            # This runs in the voice's background thread, so problems are noted here
+            # and dealt with below rather than raised.
+            try:
+                for sentence in self.brain.chat(text, name):
+                    self.emit("jarvis", sentence)
+                    spoken.append(sentence)
+                    yield sentence
+            except BrainOffline as exc:
+                offline.append(str(exc))
+
+        self.voice.say_stream(sentences(), use_cache=False)
+        if offline and not spoken:
+            line = self.persona.line("llm_offline")
+            self.say(line)
+            return line
+        return " ".join(spoken)
+
+    # ------------------------------------------------------------------ the voice loop
+    def run(self):
+        """Listen for the wake word forever (or until the test audio runs out)."""
+        if self.wake is None:
+            self.start_audio()
+        listen = self.cfg.listen
+        with self.source:
+            self.emit("sleeping", 'say "Hey Jarvis"')
+            while self.running:
+                frame = self.source.read()
+                if frame is None:
+                    if self.source.finished:
+                        break
+                    continue
+                hit = self.wake.process(frame)
+                if not hit:
+                    continue
+                self.emit("wake", f"{hit}, score {self.wake.last_score:.2f}")
+
+                # Keep recording from the wake word onward: "Hey Jarvis, open Spotify" in one go.
+                wake_audio = self.wake.recent(1.5)
+                self.vad_gain = gain_for(wake_audio)
+                rec = record_command(self.source, self.vad, listen, start_timeout_s=0,
+                                     pre_audio=wake_audio, gain=self.vad_gain)
+                text = ""
+                if rec is not None and rec.speech_s >= 0.32:        # you kept talking after the wake word
+                    text = router.strip_heard_wake(self._transcribe(rec.audio))
+                    words = router.clean(text).split()
+                    if len(words) <= 3 and router.route_rules(text) is None:
+                        text = ""                                   # that was only the wake word, misheard
+                if not text:
+                    # Only the wake word so far: answer, then listen for the command.
+                    self.say(self.persona.line("wake_ack"))
+                    self._after_speaking()
+                    self.emit("listening")
+                    rec = record_command(self.source, self.vad, listen, gain=self.vad_gain,
+                                         start_timeout_s=listen.start_timeout_s)
+                    text = self._transcribe(rec.audio) if rec else ""
+                    if rec is None or router.is_noise(text):
+                        self._after_speaking()
+                        self.emit("sleeping", "heard nothing")
+                        continue
+                    self.vad_gain = gain_for(rec.audio)
+
+                self.emit("heard", f"{text}   (understood in {self.stt_seconds:.1f}s)")
+                keep = self.handle(text, rec.audio)
+
+                # Follow-up window: keep talking without the wake word.
+                while keep and self.running and listen.follow_up_s > 0:
+                    self._after_speaking()
+                    self.emit("listening", f"follow-up window ({listen.follow_up_s}s)")
+                    rec = record_command(self.source, self.vad, listen, gain=self.vad_gain,
+                                         start_timeout_s=listen.follow_up_s)
+                    if rec is None:
+                        break
+                    text = self._transcribe(rec.audio)
+                    if router.is_noise(text):
+                        break
+                    self.vad_gain = gain_for(rec.audio)
+                    self.emit("heard", f"{text}   (understood in {self.stt_seconds:.1f}s)")
+                    keep = self.handle(text, rec.audio, follow_up=True)
+
+                self._after_speaking()
+                if self.running:
+                    self.emit("sleeping", 'say "Hey Jarvis"')
+        self.emit("stopped")

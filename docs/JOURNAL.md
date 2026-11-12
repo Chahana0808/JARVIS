@@ -87,4 +87,55 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 ## Phase 1: voice loop + open apps (started 2026-11-12)
 
 Goal: say "Hey Jarvis", give a command such as "Open WhatsApp, LinkedIn and Spotify",
-and hear Lewis confirm. Entries are added below as the work lands.
+and hear Lewis confirm.
+
+### 2026-11-12 — first working version (branch `phase-1-voice-loop`)
+
+**Built: the `jarvis/` package** (run with `python -m jarvis`)
+
+| File | Job |
+|---|---|
+| `audio_in.py` | Microphone in 80 ms chunks; also plays WAV files as a pretend microphone for tests |
+| `wake.py` | "Hey Jarvis" detection (threshold 0.5) plus the "maybe" lane: scores 0.15–0.5 are double-checked with `tiny.en` and wake only if the words contain "Jarvis" |
+| `listen.py` | Records one command using voice detection; auto-boosts a quiet microphone |
+| `stt.py` | Whisper: `base.en` first, `small.en` second opinion, `tiny.en` for the wake check |
+| `router.py` | Rule-based commands: open apps, time, date, battery, guest mode, sleep/goodbye; recognises later-phase requests and says so honestly |
+| `skills/apps.py` | Finds apps in the Start Menu list (and websites from `config/apps.yaml`) and opens them |
+| `skills/basics.py` | Time, date, battery |
+| `llm.py` | Local model for odd phrasings and for conversation, streamed sentence by sentence |
+| `speak.py` | Lewis's voice; ready-made lines are cached on disk; a soft chime when thinking |
+| `persona.py` | "C" and the pet names (about 1 in 4 replies), ready-made lines, guest mode |
+| `audit.py` | Writes every command to `logs/audit.jsonl` |
+| `engine.py` | The loop that ties it together, including the 8-second follow-up window |
+
+Editable settings live in `config/settings.yaml`, `config/persona.yaml`, `config/apps.yaml`.
+
+**Tests:** 70 quick tests (router, app finder, persona) and 8 end-to-end tests that replay
+C's recorded clips through the whole pipeline. All pass. Also checked for real: Calculator
+opened through JARVIS (then closed), conversation through the local model, voice synthesis.
+
+**Bugs found by replaying the recordings, and their fixes**
+- Whisper sometimes drops commas: "Open WhatsApp LinkedIn and Spotify" became one app called
+  "whatsapp linkedin". Fix: when a name isn't found, try cutting it into known app names.
+- Plain "Jarvis" was transcribed as "Jovis" (headset) or "Good job, guys" (laptop) and then
+  treated as conversation. Fix: right after a wake-up, if nothing more than about a third of a
+  second of speech follows, answer "Yes, C?" without transcribing; a short leftover that matches
+  no command is also treated as the wake word; fuzzy removal of the wake word however it is spelled.
+- The voice detector is unreliable on the quiet headset (it kept "hearing" speech in silence).
+  Fix: boost the microphone for the detector based on how loud the wake word was. A boost of 4×
+  or more gave clean results.
+- A test-only problem: gaps of perfect digital silence between test clips made the detector miss
+  the next words. Test gaps now contain a faint hiss, like a real microphone.
+
+**Important finding: battery vs mains.** The Phase 0 speeds were measured on mains power, as far
+as the checks show (the battery read "on AC" both times it was looked at that day). On battery
+the CPU is throttled: `base.en` takes about 2.5 s per command instead of 0.7 s, `tiny.en` 1.3 s
+instead of 0.35 s, and normal process priority is worse still (3.5–6.6 s). JARVIS now prints a
+note at start-up when on battery. Remedies are C's choice: plug in, or pick "Best performance"
+in Windows power settings while on battery (not yet measured).
+
+**Not done yet in Phase 1**
+- C's live voice test (`docs/PHASE1_CHECKLIST.md`): Claude cannot hear the microphone or speakers.
+- A hotkey to talk without the wake word, and a custom "Hey J" wake word.
+- Interrupting JARVIS while he is speaking (headset).
+- The visual HUD (Phase 3); for now the state is printed in the terminal.

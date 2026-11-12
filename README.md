@@ -3,6 +3,27 @@
 A local-only, voice-controlled desktop assistant for Windows. See
 `JARVIS_Feasibility_and_Architecture.md` for the full plan.
 
+## Run JARVIS
+
+From the JARVIS folder (plug the laptop in: on battery it is about three times slower):
+
+```powershell
+.\.venv\Scripts\python.exe -m jarvis              # microphone + voice. Say "Hey Jarvis"
+.\.venv\Scripts\python.exe -m jarvis --type       # type commands instead of speaking
+.\.venv\Scripts\python.exe -m jarvis --list-devices
+.\.venv\Scripts\python.exe -m pytest              # run the quick tests
+```
+
+Stop with Ctrl+C or "Hey Jarvis, goodbye". What works today (Phase 1): open apps and
+websites by name, time, date, battery, short conversation. The voice test steps are in
+`docs/PHASE1_CHECKLIST.md`. Things you can edit without touching code:
+
+| File | What you can change |
+|---|---|
+| `config/persona.yaml` | What JARVIS calls you, how often pet names appear, his ready-made lines |
+| `config/apps.yaml` | Nicknames for apps, and websites for "open ..." |
+| `config/settings.yaml` | Wake sensitivity, listening timings, voice, models |
+
 ## Folder map
 
 | Folder / file | What it is |
@@ -10,6 +31,9 @@ A local-only, voice-controlled desktop assistant for Windows. See
 | `docs/JOURNAL.md` | The project diary: what was done and decided in every phase |
 | `docs/UI_DESIGN_BRIEF.md` | How the JARVIS screen must look and move |
 | `design/inspiration/` | Your UI inspiration images. Local only, not in git |
+| `jarvis/` | The assistant itself. `jarvis/__init__.py` explains how a command flows through the files |
+| `config/` | Settings you can edit (see above) |
+| `tests/` | Automatic checks, including replays of your recorded voice |
 | `models/` | Downloaded model files (Whisper, Kokoro, wake word). Not in git. `CHECKSUMS.txt` lists their hashes |
 | `scripts/` | Phase 0 test and benchmark scripts (numbered in the order to run them) |
 | `benchmarks/` | Test inputs, plus `results/` (JSON written by the scripts) and `voices/` (sample audio) |

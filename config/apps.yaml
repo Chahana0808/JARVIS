@@ -1,0 +1,46 @@
+# App nicknames and websites for "open ..." commands. Edit freely; restart JARVIS to apply.
+#
+# JARVIS already knows every app in your Start Menu by its real name.
+# Add an entry here only when you (or the speech recognition) call it something else.
+
+# what you say (or what gets heard)  ->  the app's real Start Menu name
+aliases:
+  whats app: WhatsApp
+  what's app: WhatsApp
+  whats up: WhatsApp
+  what's up: WhatsApp
+  watsapp: WhatsApp
+  linked in: LinkedIn
+  sportify: Spotify
+  music: Spotify
+  chrome: Google Chrome
+  browser: Google Chrome
+  edge: Microsoft Edge
+  vs code: Visual Studio Code
+  vscode: Visual Studio Code
+  code: Visual Studio Code
+  files: File Explorer
+  explorer: File Explorer
+  my files: File Explorer
+  calc: Calculator
+  zoom: Zoom Workplace
+  wps: WPS Office
+  word: Word
+  excel: Excel
+
+# Sites opened in your normal browser when no installed app has that name.
+websites:
+  youtube: https://www.youtube.com
+  you tube: https://www.youtube.com
+  gmail: https://mail.google.com
+  google: https://www.google.com
+  maps: https://www.google.com/maps
+  google maps: https://www.google.com/maps
+  github: https://github.com
+  instagram: https://www.instagram.com
+  insta: https://www.instagram.com
+  chatgpt: https://chatgpt.com
+  netflix: https://www.netflix.com
+  amazon: https://www.amazon.in
+  college portal: https://dcs.gsfcuniversity.ac.in/academic/index.aspx
+  portal: https://dcs.gsfcuniversity.ac.in/academic/index.aspx
