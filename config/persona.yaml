@@ -395,6 +395,70 @@ lines:
   system_error:
     - "Windows wouldn't allow that."
     - "That didn't go through."
+  folder_opened:               # {folder}
+    - "Opening {folder}."
+    - "{folder}, coming up in File Explorer."
+    - "Here's {folder}."
+  folder_missing:              # {name}
+    - "I couldn't find a folder called {name}."
+    - "No folder called {name} that I can see. Try its usual name."
+  internet_up:                 # {detail} = the Wi-Fi name
+    - "Yes, you're online, on {detail}."
+    - "Connected. You're on {detail}."
+  internet_up_plain:
+    - "Yes, you're online."
+    - "The internet is up."
+  internet_down:
+    - "No, there's no internet connection right now."
+    - "You're offline at the moment."
+  wifi_connected:              # {ssid}, {signal}
+    - "You're connected to {ssid}, with the signal at {signal} percent."
+    - "{ssid}. Signal's at {signal} percent."
+  wifi_none:
+    - "Wi-Fi isn't connected to anything right now."
+  wifi_absent:
+    - "I can't find a Wi-Fi adapter on this laptop."
+  setting_on:                  # {label}
+    - "{label} is on."
+    - "Yes, {label} is on."
+  setting_off:                 # {label}
+    - "{label} is off."
+    - "No, {label} is off."
+  setting_unknown:             # {label}
+    - "I can't read {label} on this laptop."
+    - "Windows won't tell me about {label} from here."
+  not_allowed_screen:
+    - "I only lock the screen. Turning the display off or starting a screen saver isn't something I do."
+    - "Locking is all I do to the screen. The display and the screen saver are yours."
+  not_allowed_setting:         # {label}
+    - "I can tell you about {label}, but I don't change it."
+    - "{label} is yours to switch. I only read it."
+  busy_confirm:                # {app}, {why}
+    - "{app} {why}. Do you still want me to close it? Say yes or no."
+    - "Careful, {app} {why}. Close it anyway?"
+    - "{app} {why}, so a task may be running. Still want it closed?"
+  busy_confirm_many:           # {apps}
+    - "{apps} look busy, so tasks may be running. Do you still want me to close them? Say yes or no."
+    - "{apps} seem to be working on something. Close them anyway?"
+  busy_no:
+    - "Understood. I'll leave it running."
+    - "Very well. It stays open."
+  volume_level:                # {level}
+    - "Volume is at {level} percent."
+    - "{level} percent."
+  volume_muted:
+    - "Muted."
+    - "Sound is off."
+  volume_unmuted:
+    - "Sound is back on."
+    - "Unmuted."
+  resume_go:
+    - "Carrying on."
+    - "Picking up where I left off."
+    - "Right, as I was saying."
+  resume_nothing:
+    - "I wasn't in the middle of anything. Ask me for the news or the market and I'll start again."
+    - "Nothing paused that I can continue. Shall I read the news or the market afresh?"
   hud_opened:
     - "Screen's up."
     - "Bringing up the display."

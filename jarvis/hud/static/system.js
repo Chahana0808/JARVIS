@@ -30,6 +30,7 @@ const SystemSheets = (() => {
   /* "close these?": the list, what is being left alone, and the words to say */
   function confirm(d) {
     return `<h1>${esc(d.title || "Close these apps?")}</h1><div class="sub">Needs your word · <b>nothing closes until you say yes</b></div>
+      ${d.note ? `<div class="sys-note warn">${esc(d.note)}</div>` : ""}
       <div class="app-grid">${(d.items || []).map((n, i) => `<div class="app closing" style="animation-delay:${i * 55}ms"><span class="app-ico">${esc(glyph(n))}</span><div><b>${esc(n)}</b><small>will be asked to close</small></div></div>`).join("")}</div>
       ${(d.kept || []).length ? `<div class="sys-note">Staying open: ${esc(d.kept.join(", "))}</div>` : ""}
       <div class="say-row"><span class="say yes">say “yes”</span><span class="say no">say “no”</span></div>`;

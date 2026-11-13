@@ -8,6 +8,7 @@ Everything is on 127.0.0.1 only, so nothing outside this laptop can reach it.
 import json
 import queue
 import subprocess
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -70,7 +71,7 @@ class Hud:
         handler = type("Handler", (_Handler,), {"hud": hud})
         for port in range(self.port, self.port + 10):
             try:
-                self.server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+                self.server = _Server(("127.0.0.1", port), handler)
                 self.port = self.server.server_address[1]
                 break
             except OSError:
@@ -130,6 +131,14 @@ class Hud:
             return True
         except OSError:
             return False
+
+
+class _Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A window closing, the screen locking or the laptop sleeping drops its connection: that is not worth a traceback."""
+        if isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError, OSError)):
+            return
+        super().handle_error(request, client_address)
 
 
 class _Handler(BaseHTTPRequestHandler):

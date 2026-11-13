@@ -25,7 +25,7 @@ from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
 from .settings import CONFIG, ROOT, load_settings, load_yaml
-from .skills import basics, chrome, markets, news, timezones, travel, web
+from .skills import basics, chrome, folders, markets, news, timezones, travel, web
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .skills.briefings import BriefingError, Briefings
 from .skills.system import DryApi, SystemControl
@@ -34,7 +34,12 @@ from .stt import Transcriber
 
 _COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
 _MY_SCREEN = "The JARVIS screen"             # how system.py names JARVIS's own window (always protected)
-_SYSTEM_INTENTS = {"windows", "close_apps", "status", "screen", "bluetooth", "volume"}   # Phase 4
+_SYSTEM_INTENTS = {"windows", "close_apps", "status", "screen", "bluetooth", "volume", "setting", "open_folder",
+                   "not_allowed"}                                                       # Phase 4
+_SETTING_LABELS = {"internet": "Internet", "wifi": "Wi-Fi", "energy_saver": "Energy saver", "hotspot": "Mobile hotspot",
+                   "night_light": "Night light", "airplane": "Airplane mode"}
+_SETTING_ICONS = {"internet": "◎", "wifi": "◎", "energy_saver": "⚡", "hotspot": "◉",
+                  "night_light": "☾", "airplane": "✈"}
 _REPEATABLE = {"open_apps", "web_search", "travel", "time", "date", "battery", "maths",
                "briefing_weather", "briefing_news", "briefing_markets"}   # "do it again" can redo these
 # What the screen's glowing orb should be doing for each thing JARVIS reports.
@@ -789,23 +794,66 @@ class Jarvis:
 
         if cmd.intent == "volume":
             res = ctl.volume(a["action"], int(a.get("steps", 5)), a.get("level"))
-            if res["action"] == "set":
-                self._show_sheet({"type": "action", "title": "Volume", "value": f"{res['level']}%", "icon": "♫",
-                                  "detail": "set with the volume keys", "level": res["level"]})
-                return p.line("volume_set", level=res["level"], address=False), res
+            if res.get("level") is not None:                   # Windows told us the real level
+                muted = bool(res.get("muted"))
+                self._show_sheet({"type": "action", "title": "Volume", "value": "MUTED" if muted else f"{res['level']}%",
+                                  "icon": "♫", "tone": "off" if muted else "", "detail": "read from Windows",
+                                  "level": 0 if muted else res["level"]})
+                if res["action"] in ("mute", "unmute"):
+                    return p.line("volume_muted" if muted else "volume_unmuted", address=False), res
+                return p.line("volume_level", level=res["level"], address=False), res
             self._show_sheet({"type": "action", "title": "Volume", "value": res["action"].upper(), "icon": "♫",
-                              "detail": "mute toggled" if res["action"] == "mute" else f"{res.get('steps', 5)} steps"})
-            return p.line(f"volume_{res['action']}", address=False), res
+                              "detail": "the volume keys (Windows would not report the level)"})
+            return p.line("volume_mute" if res["action"] in ("mute", "unmute") else
+                          f"volume_{res['action']}", level=res.get("level"), address=False), res
 
-        if cmd.intent == "screen":                          # say it first: the screen may be about to go dark
-            kind = a["kind"]
-            saver = kind == "screensaver" and ctl.api.screensaver_set()
-            line = {"lock": "screen_lock", "display_off": "screen_display_off"}.get(
-                kind, "screen_saver_started" if saver else "screen_saver_none")
-            reply = p.line(line, address=False)
+        if cmd.intent == "screen":                          # say it first, then lock (the only thing done to the display)
+            reply = p.line("screen_lock", address=False)
             self.say(reply)
-            result = ctl.screen(kind)
-            return reply, {**result, "_spoken": True}
+            return reply, {**ctl.screen("lock"), "_spoken": True}
+
+        if cmd.intent == "not_allowed":
+            what = a.get("what")
+            if what == "screen":
+                return p.line("not_allowed_screen", address=False), {"declined": "screen"}
+            return p.line("not_allowed_setting", label=_SETTING_LABELS.get(what, "that"), address=False), {"declined": what}
+
+        if cmd.intent == "setting":
+            name = a["name"]
+            info = ctl.setting(name)
+            label = _SETTING_LABELS.get(name, name)
+            if name == "internet":
+                reply = (p.line("internet_up", detail=info["detail"], address=False) if info["on"] and info.get("detail")
+                         else p.line("internet_up_plain", address=False) if info["on"] else p.line("internet_down", address=False))
+                value, detail = ("ONLINE" if info["on"] else "OFFLINE"), info.get("detail") or ""
+            elif name == "wifi":
+                if info.get("absent"):
+                    reply, value, detail = p.line("wifi_absent", address=False), "NONE", "no Wi-Fi adapter"
+                elif info["on"]:
+                    reply = p.line("wifi_connected", ssid=info["detail"], signal=info.get("signal") or "?", address=False)
+                    value, detail = info["detail"], f"signal {info.get('signal')}%"
+                else:
+                    reply, value, detail = p.line("wifi_none", address=False), "NOT CONNECTED", ""
+            elif not info["known"]:
+                reply, value, detail = p.line("setting_unknown", label=label.lower(), address=False), "?", "cannot read it here"
+            else:
+                reply = p.line("setting_on" if info["on"] else "setting_off", label=label, address=False)
+                value, detail = ("ON" if info["on"] else "OFF"), "read from Windows"
+            self._show_sheet({"type": "action", "title": label, "value": value, "icon": _SETTING_ICONS.get(name, "◆"),
+                              "tone": "off" if value in ("OFF", "OFFLINE", "NOT CONNECTED", "?") else "", "detail": detail})
+            return reply, info
+
+        if cmd.intent == "open_folder":
+            found = folders.find(a["name"], (self.system.cfg.get("folders") or {}))
+            if found is None:
+                return p.line("folder_missing", name=a["name"], address=False), {"error": "no_folder"}
+            target, shown = found
+            ok = folders.open_folder(target, self.dry_run)
+            if not ok:
+                return p.line("folder_missing", name=a["name"], address=False), {"error": "open_failed"}
+            self._show_sheet({"type": "action", "title": "File Explorer", "value": shown.upper()[:28], "icon": "▤",
+                              "detail": "opened"})
+            return p.line("folder_opened", folder=shown, address=False), {"folder": shown}
         return p.line("didnt_catch"), {}
 
     def _close_request(self, a: dict):
@@ -844,9 +892,32 @@ class Jarvis:
                 reply += " " + p.line("close_confirm_kept", kept=join_names(left_alone), address=False)
             self._show_sheet({"type": "confirm", "title": "Close these apps?", "items": names,
                               "kept": [x["name"] for x in kept]})
-            self.pending = {"kind": "confirm", "tries": 0, "run": lambda: self._close_now(closable)}
+            self.pending = {"kind": "confirm", "tries": 0, "run": lambda: self._close_checked(closable)}
             return reply, {"asked": "confirm", "apps": names}
-        return self._close_now(closable)
+        return self._close_checked(closable)
+
+    def _close_checked(self, apps: list[dict]):
+        """Close what is calm now; for anything that looks busy (using the processor, running a command, not
+        responding) say what it seems to be doing and ask again, as C asked. Yes closes it, no leaves it running."""
+        p = self.persona
+        busy = self.system.busy(apps)
+        calm = [x for x in apps if x["name"] not in busy]
+        hot = [x for x in apps if x["name"] in busy]
+        if not hot:
+            return self._close_now(apps)
+        said, result = "", {"closed": [], "left": []}
+        if calm:
+            said, result = self._close_now(calm)
+            said += " "
+        names = [x["name"] for x in hot]
+        if len(hot) == 1:
+            ask = p.line("busy_confirm", app=names[0], why=busy[names[0]], address=False)
+        else:
+            ask = p.line("busy_confirm_many", apps=join_names(names), address=False)
+        self._show_sheet({"type": "confirm", "title": "Still running. Close anyway?", "items": names, "kept": [],
+                          "note": "; ".join(f"{n} {busy[n]}" for n in names)})
+        self.pending = {"kind": "confirm", "tries": 0, "no_key": "busy_no", "run": lambda: self._close_now(hot)}
+        return said + ask, {**result, "asked": "busy", "busy": busy}
 
     def _close_now(self, apps: list[dict]):
         p = self.persona
@@ -881,7 +952,7 @@ class Jarvis:
         if no:
             self.pending = None
             self._to_hud("briefing", {"type": "dismiss"})
-            reply = p.line("confirm_no", address=False)
+            reply = p.line(pending.get("no_key", "confirm_no"), address=False)
             self.say(reply)
             self.last = self.audit.write(heard=text, intent="close_apps", args={"confirmed": False}, tier=2,
                                          result={"cancelled": True}, reply=reply, dry_run=self.dry_run)

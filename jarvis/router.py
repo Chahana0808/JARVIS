@@ -225,7 +225,7 @@ _WIN_LIST = re.compile(
     r"\bwhat(?:'s| is| do i have| have i got) (?:currently |now )?(?:open|running)\b|\bwhat am i running\b|"
     r"\b(?:show|list|tell) (?:me )?(?:all )?(?:the |my )?(?:open |running )?(?:apps|windows|programs)\b")
 _WIN_FRONT = re.compile(
-    r"\b(?:which|what)\b.*\b(?:window|app|program)\b.*\b(?:front|active|focus|top|using|looking at)\b|"
+    r"\b(?:which|what)\b.*\b(?:window|app|program)\b.*\b(?:front|active|focus|top|using|looking at|up|showing|on screen|on my screen)\b|"
     r"\bwhat am i (?:looking at|doing)\b|\bwhat(?:'s| is) (?:on|in) (?:my |the )?(?:screen|front)\b")
 _PLAYING = re.compile(r"\b(?:which|what)\b.*\b(?:video|song|track|music|playing|watching|listening)\b")
 _STATUS_THING = re.compile(r"\b(?:storage|disk space|disk|hard (?:drive|disk)|ssd|drive space|ram|memory|cpu|processor)\b")
@@ -234,6 +234,52 @@ _STATUS_CUE = re.compile(r"\b(?:how much|how is|how are|how's|check|look(?:ing)?
 _STATUS_WHOLE = re.compile(r"\bsystem (?:status|info|information|health|stats)\b|\bhow(?:'s| is) (?:my |the )?(?:laptop|computer|pc|"
                            r"system|machine)\b|\b(?:laptop|computer|pc) (?:status|health|performance)\b")
 _VOLUME = re.compile(r"\b(?:volume|louder|quieter|softer|mute|unmute)\b|\bturn (?:it|that|the music|the sound) (?:up|down)\b")
+
+
+_SETTINGS = [
+    ("energy_saver", re.compile(r"\b(?:energy|battery|power) sav(?:er|ing|e)\b")),
+    ("hotspot", re.compile(r"\b(?:hot ?spot|tethering)\b")),
+    ("night_light", re.compile(r"\b(?:night ?light|blue light)\b")),
+    ("airplane", re.compile(r"\b(?:air ?plane|aeroplane|flight) mode\b")),
+    ("wifi", re.compile(r"\b(?:wi-?fi|wireless)\b")),
+    ("internet", re.compile(r"\b(?:internet|online|network)\b")),
+]
+_CHANGE = re.compile(r"\b(?:turn|switch|put|set|enable|disable|toggle|start|stop|activate|deactivate)\b")
+_ASKING = re.compile(r"^(?:is|are|am|do|does|which|what|what's|whats|check|tell me|how's|hows|can you (?:check|see|tell|read)|"
+                     r"(?:okay|ok|alright|so|and) )|\bconnected\b|\bturned on\b|\bswitched on\b|\b(?:on|off) (?:right now|now)\b")
+
+
+def _parse_setting(t: str):
+    """Questions about settings are answered (read-only). Changing them is politely declined."""
+    for name, pattern in _SETTINGS:
+        if pattern.search(t):
+            if _CHANGE.search(t) and not _ASKING.search(t.replace("turned on", "").replace("switched on", "")):
+                if name in ("wifi", "internet"):
+                    return None                                         # "turn the wifi off": handled as not yet
+                return Command("not_allowed", {"what": name})
+            if _ASKING.search(t) and not re.search(r"\b(?:news|weather|market|stock|search|open)\b", t):
+                return Command("setting", {"name": "wifi" if name == "internet" and re.search(r"\b(?:which|what|name)\b", t) else name})
+            return None
+    return None
+
+
+_FOLDER_WORDS = r"(?:pictures|photos|documents|downloads?|desktop|music|videos|movies|onedrive|this pc|my computer|recycle bin|[a-z] drive)"
+
+
+def parse_folder(t: str):
+    """"open the pictures folder", "open file explorer and open the downloads folder in it", "open my documents"."""
+    verb = r"(?:please )?(?:open|show|go to|navigate to|take me to|bring up|launch|start)(?: me)?"
+    name = r"[a-z0-9:_.' -]+?"
+    for pattern in (
+        rf"{verb} (?:the |my )?(?:file )?explorer(?: and| then)?(?: open| go to| navigate to| show)? (?:the |my )?(?P<f>{name})(?: folder| directory)?(?: in (?:it|there))?",
+        rf"{verb} (?:the |my )?(?P<f>{name})(?: folder| directory)(?: in (?:it|file explorer|explorer|the file explorer))?",
+        rf"(?:open|go to|show)(?: me)? (?:the |my )?(?P<f>{_FOLDER_WORDS})",
+    ):
+        if m := re.fullmatch(pattern, t):
+            folder = m.group("f").strip()
+            if folder and folder not in ("the", "a", "file", "explorer", "it", "that"):
+                return Command("open_folder", {"name": folder}, tier=1)
+    return None
 
 
 def parse_system(t: str):
@@ -248,15 +294,20 @@ def parse_system(t: str):
         return Command("bluetooth", {"state": None})
     if re.search(r"\block\b.*\b(?:screen|laptop|computer|pc|system|windows)\b", t):
         return Command("screen", {"kind": "lock"}, tier=1)
-    if re.search(r"\b(?:turn|switch) off (?:the |my )?(?:screen|display|monitor)\b|\b(?:screen|display) off\b", t):
-        return Command("screen", {"kind": "display_off"}, tier=1)
-    if re.search(r"\bscreen ?saver\b", t):
-        return Command("screen", {"kind": "screensaver"}, tier=1)
+    # C's rule: JARVIS only LOCKS the screen. No turning the display off, no screen saver.
+    if re.search(r"\b(?:turn|switch|put|shut) off (?:the |my )?(?:screen|display|monitor)\b|\b(?:screen|display) off\b|\bscreen ?saver\b|"
+                 r"\b(?:sleep|hibernate) (?:the )?(?:screen|display)\b", t):
+        return Command("not_allowed", {"what": "screen"})
+    # Settings JARVIS may READ (never change): internet, Wi-Fi, energy saver, hotspot, night light, airplane mode
+    if setting := _parse_setting(t):
+        return setting
     if _VOLUME.search(t) and not re.search(r"\b(?:news|weather|market)\b", t):
         if m := re.search(r"\b(?:set|put|make|change)?\s*(?:the )?volume (?:to|at)\s+(\d{1,3})\b|\bvolume (\d{1,3})\b", t):
             return Command("volume", {"action": "set", "level": int(m.group(1) or m.group(2))}, tier=1)
         steps = 3 if re.search(r"\b(?:little|bit|slightly|touch)\b", t) else 10 if re.search(r"\b(?:lot|much|way|max)\b", t) else 5
-        if re.search(r"\bunmute\b|\bmute\b", t):
+        if re.search(r"\bunmute\b", t):
+            return Command("volume", {"action": "unmute"}, tier=1)
+        if re.search(r"\bmute\b", t):
             return Command("volume", {"action": "mute"}, tier=1)
         if re.search(r"\b(?:up|louder|increase|raise|higher|more)\b", t):
             return Command("volume", {"action": "up", "steps": steps}, tier=1)
@@ -298,7 +349,8 @@ _NUMBER_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 
                  "6": 6, "7": 7}
 _NEWS_FILLER = {"the", "latest", "todays", "today's", "top", "breaking", "give", "me", "show", "tell", "any", "some",
                 "recent", "all", "my", "what", "what's", "whats", "is", "are", "are", "there", "get", "fetch", "read",
-                "new", "current", "of", "for", "and", "please", "headlines", "news", "update", "updates", "stories"}
+                "new", "current", "of", "for", "and", "please", "headlines", "news", "update", "updates", "stories",
+                "on", "in", "about", "from", "with", "at", "to", "around", "okay", "ok", "so", "then", "now"}
 _briefing_cache: dict = {}
 
 
@@ -680,6 +732,10 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         if profile:
             search["profile"] = profile
         return Command("web_search", search, tier=1)
+
+    # Folders in File Explorer: "open the pictures folder" (before "open ...", which would look for an app)
+    if folder := parse_folder(t):
+        return folder
 
     # System control (Phase 4): what is open, closing apps, laptop status, Bluetooth, locking, volume
     system = parse_system(t)

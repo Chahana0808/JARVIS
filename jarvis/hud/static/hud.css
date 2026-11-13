@@ -481,3 +481,5 @@ body.booting [data-boot] { opacity: 0; transform: translateY(14px) scale(.985); 
 .act span { font-size: 15px; letter-spacing: .06em; color: var(--text); }
 .act.off .act-ico { background: var(--dim); box-shadow: none; } .act.warn .act-ico { background: #ffb040; box-shadow: 0 0 26px #ffb040; }
 .act-bar { width: 260px; height: 6px; margin-top: 8px; background: var(--line); } .act-bar u { display: block; height: 100%; background: var(--a); box-shadow: 0 0 10px var(--a); transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+
+.sys-note.warn { border-left-color: #ffb040; background: rgba(255, 176, 64, .08); color: #ffd9a0; }

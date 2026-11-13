@@ -196,7 +196,7 @@ def test_weather_details_are_understood():
     ("search google for weather in Paris", "web_search"),
     ("search about stop my good news", "web_search"),
     ("find news about the election", "web_search"),
-    ("turn on the screen saver", "screen"),                          # the screen saver is not the JARVIS screen
+    ("turn on the screen saver", "not_allowed"),                     # the screen saver is not the JARVIS screen
     ("how long does it take to get to Mumbai", "travel"),
     ("what time is it", "time"),
 ])
@@ -626,7 +626,7 @@ def test_a_deep_dive_on_a_story_reads_the_article_and_lists_other_coverage():
     assert deep["type"] == "deepdive" and deep["lead"]["paragraphs"][0].startswith("Microsoft says the outage began")
     assert deep["lead"]["summary"].startswith("At least 74 countries") or deep["lead"]["summary"]
     assert deep["lead"]["id"] == "deep-0" and all(i["id"].startswith("deep-") for i in deep["items"])
-    assert script[0]["say"].startswith("Here's what I found on Microsoft outage disrupts email worldwide")
+    assert script[0]["say"] == "Here's that story in more detail."
     assert "BBC reports: Microsoft says the outage began on Thursday" in script[1]["say"]
     assert deep["sources"] and _words(script) <= 130
     assert all(not p["say"].endswith("…") for p in script)                          # whole sentences only

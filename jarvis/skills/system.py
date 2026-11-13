@@ -1,17 +1,19 @@
-"""System control (Phase 4): what is open, closing apps, the state of the laptop, Bluetooth, locking, volume.
+"""System control (Phase 4): what is open, closing apps, the state of the laptop, Bluetooth, volume, locking, and
+read-only questions about settings (internet, Wi-Fi, energy saver, hotspot, night light, airplane mode).
 
-Everything that touches Windows lives in `WinApi`, so the logic can be tested with a pretend one and the real one
-can be swapped in with a single line. Rules that keep this safe:
+Everything that touches Windows lives in `WinApi`, so the logic can be tested with a pretend one. Rules that keep this safe:
 
   * Windows are closed the polite way (WM_CLOSE, like pressing the x), so an app with unsaved work asks you first.
     Nothing is killed. An app that does not close is reported, not forced.
-  * A protected list (the terminal JARVIS runs in, the JARVIS screen, File Explorer, Claude, your editor) is never
-    closed by a "close everything" and asks for confirmation if named directly.
+  * Only the terminal JARVIS runs in and the JARVIS screen are protected (C's rule). Anything else can be closed, but an app
+    that looks busy (using the processor, running a command, not responding) is mentioned first and needs a second yes.
   * "Close everything" and closing a browser always list what will happen and wait for a spoken yes.
+  * JARVIS can lock the screen. He does not turn the display off, start a screen saver or change settings it is not asked about.
 """
 import base64
 import ctypes
 import re
+import socket
 import subprocess
 import sys
 import time
@@ -20,6 +22,7 @@ from pathlib import Path
 import psutil
 
 HUD_TITLE = "J.A.R.V.I.S"
+MY_SCREEN = "The JARVIS screen"
 
 # What an executable's name is called aloud (anything not listed is its file name, tidied)
 FRIENDLY = {
@@ -33,34 +36,47 @@ FRIENDLY = {
 }
 # Programs that host other programs' windows: the window's own title is the better name
 HOSTS = {"applicationframehost", "wwahost"}
-# Never closed by "close everything" (names without .exe)
+# Never closed (names without .exe): the terminal JARVIS runs in, JARVIS's own process, and the parts of Windows that
+# draw the taskbar and menus. (C's rule: everything else may be closed, with a warning when it looks busy.)
 DEFAULT_PROTECTED = {
-    "explorer", "python", "pythonw", "py", "windowsterminal", "wt", "cmd", "powershell", "pwsh", "conhost",
-    "claude", "code", "ollama", "taskmgr", "searchhost", "startmenuexperiencehost", "shellexperiencehost",
-    "textinputhost", "systemsettings", "lockapp",
+    "python", "pythonw", "py", "windowsterminal", "wt", "cmd", "powershell", "pwsh", "conhost", "openconsole",
+    "searchhost", "startmenuexperiencehost", "shellexperiencehost", "textinputhost", "lockapp",
 }
 # Closing these can lose several tabs or windows at once, so they are confirmed even when named
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera"}
+# Programs a busy app may be running underneath (a command, a build, a script): seeing one means "a task is running"
+TASK_PROGRAMS = {"node", "python", "pythonw", "powershell", "pwsh", "cmd", "bash", "git", "npm", "pip", "dotnet", "java",
+                 "cargo", "rustc", "gcc", "make", "ffmpeg", "7z", "robocopy"}
 SKIP_TITLES = {"program manager", "windows input experience", "microsoft text input application", "settings"}
 
-WM_CLOSE, WM_SYSCOMMAND = 0x0010, 0x0112
-SC_SCREENSAVE, SC_MONITORPOWER = 0xF140, 0xF170
+WM_CLOSE = 0x0010
 HWND_BROADCAST = 0xFFFF
-VK_VOLUME_MUTE, VK_VOLUME_DOWN, VK_VOLUME_UP, KEYEVENTF_KEYUP = 0xAD, 0xAE, 0xAF, 0x0002
+VK_VOLUME_MUTE, VK_VOLUME_DOWN, VK_VOLUME_UP = 0xAD, 0xAE, 0xAF
 
 
 def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", text.lower().replace(".exe", "")).strip()
 
 
+def _powershell(script: str, timeout: float = 25.0) -> str:
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
+    done = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                           "-EncodedCommand", encoded], capture_output=True, text=True, timeout=timeout,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if done.returncode != 0:
+        raise OSError((done.stderr or done.stdout or "PowerShell failed").strip()[:200])
+    return (done.stdout or "").strip()
+
+
 class WinApi:
-    """The real Windows calls (ctypes only, no extra packages). Tests replace this whole class."""
+    """The real Windows calls (ctypes, PowerShell, the registry). Tests replace this whole class."""
 
     def available(self) -> bool:
         return sys.platform == "win32"
 
+    # -------------------------------------------------- windows
     def windows(self) -> list[dict]:
-        """Visible top-level windows that are real apps, front to back: [{hwnd, title, exe}]."""
+        """Visible top-level windows that are real apps, front to back: [{hwnd, title, exe, pid}]."""
         user32, dwm = ctypes.windll.user32, ctypes.windll.dwmapi
         found: list[dict] = []
         callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
@@ -86,7 +102,7 @@ class WinApi:
                 exe = Path(psutil.Process(pid.value).name()).stem
             except (psutil.Error, OSError):
                 exe = ""
-            found.append({"hwnd": int(hwnd), "title": buffer.value, "exe": exe})
+            found.append({"hwnd": int(hwnd), "title": buffer.value, "exe": exe, "pid": int(pid.value)})
             return True
 
         user32.EnumWindows(callback_type(visit), 0)
@@ -101,81 +117,137 @@ class WinApi:
     def alive(self, hwnd: int) -> bool:
         return bool(ctypes.windll.user32.IsWindow(hwnd)) and bool(ctypes.windll.user32.IsWindowVisible(hwnd))
 
+    def hung(self, hwnd: int) -> bool:
+        return bool(ctypes.windll.user32.IsHungAppWindow(hwnd))
+
+    def probe(self, pids: list[int], seconds: float = 0.6) -> dict:
+        """How busy are these programs and everything they started? {'cpu': percent of one core, 'tasks': [program names]}"""
+        procs: dict[int, psutil.Process] = {}
+        for pid in pids:
+            try:
+                top = psutil.Process(pid)
+                for p in [top, *top.children(recursive=True)]:
+                    procs[p.pid] = p
+            except psutil.Error:
+                continue
+        for p in procs.values():
+            try:
+                p.cpu_percent(None)
+            except psutil.Error:
+                pass
+        time.sleep(seconds)
+        cpu, tasks = 0.0, set()
+        for pid, p in procs.items():
+            try:
+                cpu += p.cpu_percent(None)
+                if pid not in pids and _norm(p.name()) in TASK_PROGRAMS:
+                    tasks.add(_norm(p.name()))
+            except psutil.Error:
+                continue
+        return {"cpu": round(cpu), "tasks": sorted(tasks)}
+
+    # -------------------------------------------------- the screen
     def lock(self):
         ctypes.windll.user32.LockWorkStation()
 
-    def display_off(self):
-        ctypes.windll.user32.SendMessageTimeoutW(HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, 2, 2, 1000, None)
-
-    def screensaver_set(self) -> bool:
-        try:
-            import winreg
-
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Control Panel\Desktop") as key:
-                return bool(str(winreg.QueryValueEx(key, "SCRNSAVE.EXE")[0]).strip())
-        except OSError:
-            return False
-
-    def screensaver(self):
-        ctypes.windll.user32.SendMessageTimeoutW(ctypes.windll.user32.GetDesktopWindow(), WM_SYSCOMMAND,
-                                                 SC_SCREENSAVE, 0, 2, 1000, None)
-
-    def key(self, vk: int, times: int = 1):
-        for _ in range(times):
-            ctypes.windll.user32.keybd_event(vk, 0, 0, 0)
-            ctypes.windll.user32.keybd_event(vk, 0, KEYEVENTF_KEYUP, 0)
-            time.sleep(0.005)
-
+    # -------------------------------------------------- radios and settings (read-only unless stated)
     def bluetooth(self, state: str | None) -> str:
         """'on', 'off' or 'none' (no Bluetooth radio). With state 'on'/'off' it switches first, then reads it back."""
         return run_bluetooth(state)
 
-
-class DryApi:
-    """A pretend Windows for dry runs and tests: no windows, and nothing is closed, locked, switched or turned."""
-
-    def __init__(self):
-        self.calls: list[tuple] = []
-        self.radio = "off"
-
-    def available(self) -> bool:
-        return True
-
-    def windows(self) -> list[dict]:
-        return []
-
-    def foreground(self) -> int:
-        return 0
-
-    def close(self, hwnd: int):
-        self.calls.append(("close", hwnd))
-
-    def alive(self, hwnd: int) -> bool:
+    def internet(self) -> bool:
+        for host, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
+            try:
+                socket.create_connection((host, port), timeout=2).close()
+                return True
+            except OSError:
+                continue
         return False
 
-    def lock(self):
-        self.calls.append(("lock",))
+    def wifi(self) -> dict:
+        """{'ssid': name or None, 'signal': percent or None, 'present': a Wi-Fi adapter exists}"""
+        try:
+            out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=6,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        except (OSError, subprocess.SubprocessError):
+            return {"ssid": None, "signal": None, "present": False}
+        fields = {}
+        for line in out.splitlines():
+            key, _, value = line.partition(":")
+            if value:
+                fields.setdefault(key.strip().lower(), value.strip())
+        connected = fields.get("state", "").lower() == "connected"
+        signal = fields.get("signal", "").rstrip("%")
+        return {"ssid": fields.get("ssid") if connected else None, "signal": int(signal) if signal.isdigit() else None,
+                "present": bool(fields)}
 
-    def display_off(self):
-        self.calls.append(("display_off",))
+    def energy_saver(self) -> bool | None:
+        class Status(ctypes.Structure):
+            _fields_ = [("ac", ctypes.c_ubyte), ("flag", ctypes.c_ubyte), ("percent", ctypes.c_ubyte),
+                        ("saver", ctypes.c_ubyte), ("life", ctypes.c_ulong), ("full", ctypes.c_ulong)]
 
-    def screensaver_set(self) -> bool:
-        return False
+        status = Status()
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+            return None
+        return bool(status.saver & 1)
 
-    def screensaver(self):
-        self.calls.append(("screensaver",))
+    def airplane(self) -> bool | None:
+        try:
+            import winreg
+
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\RadioManagement") as key:
+                return bool(winreg.QueryValueEx(key, "SystemRadioState")[0])
+        except OSError:
+            return None
+
+    def night_light(self) -> bool | None:
+        """Night light, read from the settings Windows keeps for it. None when that record is absent or unrecognised."""
+        try:
+            import winreg
+
+            path = (r"Software\Microsoft\Windows\CurrentVersion\CloudStore\Store\DefaultAccount\Current"
+                    r"\default$windows.data.bluelightreduction.bluelightreductionstate\windows.data.bluelightreduction.bluelightreductionstate")
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+                data = bytes(winreg.QueryValueEx(key, "Data")[0])
+        except OSError:
+            return None
+        if len(data) > 18 and data[18] == 0x15:
+            return True
+        if len(data) > 18 and data[18] == 0x13:
+            return False
+        return None
+
+    def hotspot(self) -> str | None:
+        """'on', 'off' or None (cannot tell, for instance with no connection to share)."""
+        try:
+            out = _powershell(_HOTSPOT_SCRIPT, 20).lower().splitlines()
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return out[-1] if out and out[-1] in ("on", "off") else None
+
+    # -------------------------------------------------- sound
+    def volume(self, action: str, level: float | None = None) -> dict:
+        """Master volume through Windows' audio API. action: get | set (level 0 to 1) | mute | unmute."""
+        script = _AUDIO_SCRIPT
+        if action == "set":
+            script += f"\n[Audio]::Volume = {max(0.0, min(1.0, float(level))):.3f}"
+        elif action in ("mute", "unmute"):
+            script += f"\n[Audio]::Mute = ${'true' if action == 'mute' else 'false'}"
+        script += "\n$v = [Audio]::Volume\n$m = [Audio]::Mute\nif ($v -ne $null) { Write-Output ([string]::Format('{0:0.000} {1}', $v, $m)) }"
+        lines = _powershell(script, 25).splitlines()
+        parts = lines[-1].split() if lines else []
+        if len(parts) != 2:
+            raise OSError("Windows would not give the volume")        # (the audio service is out of reach: use the keys)
+        return {"level": round(float(parts[0]) * 100), "muted": parts[1].lower() == "true"}
 
     def key(self, vk: int, times: int = 1):
-        self.calls.append(("key", vk, times))
-
-    def bluetooth(self, state: str | None) -> str:
-        if state in ("on", "off"):
-            self.calls.append(("bluetooth", state))
-            self.radio = state
-        return self.radio
+        for _ in range(times):
+            ctypes.windll.user32.keybd_event(vk, 0, 0, 0)
+            ctypes.windll.user32.keybd_event(vk, 0, 0x0002, 0)
+            time.sleep(0.005)
 
 
-# ------------------------------------------------------------------ Bluetooth (Windows' own radio API, through PowerShell)
+# ------------------------------------------------------------------ PowerShell scripts (Windows' own APIs)
 _BT_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
@@ -197,18 +269,131 @@ if ($want -ne '') {
 Write-Output ([string]$bt.State).ToLower()
 """
 
+_HOTSPOT_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+try {
+  [Windows.Networking.Connectivity.NetworkInformation, Windows.Networking.Connectivity, ContentType = WindowsRuntime] | Out-Null
+  [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager, Windows.Networking.NetworkOperators, ContentType = WindowsRuntime] | Out-Null
+  $profile = [Windows.Networking.Connectivity.NetworkInformation]::GetInternetConnectionProfile()
+  if (-not $profile) { Write-Output 'unknown'; exit 0 }
+  $manager = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager]::CreateFromConnectionProfile($profile)
+  Write-Output ([string]$manager.TetheringOperationalState).ToLower()
+} catch { Write-Output 'unknown' }
+"""
+
+_AUDIO_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System.Runtime.InteropServices;
+[Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IAudioEndpointVolume {
+  int f(); int g(); int h(); int i();
+  int SetMasterVolumeLevelScalar(float fLevel, System.Guid pguidEventContext);
+  int j();
+  int GetMasterVolumeLevelScalar(out float pfLevel);
+  int k(); int l(); int m(); int n();
+  int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, System.Guid pguidEventContext);
+  int GetMute(out bool pbMute);
+}
+[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDevice { int Activate(ref System.Guid id, int clsCtx, int activationParams, out IAudioEndpointVolume aev); }
+[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IMMDeviceEnumerator { int f(); int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice endpoint); }
+[ComImport, Guid("BCDE0395-E52F-46C2-BA52-9E1E0E55B7E1")] class MMDeviceEnumeratorComObject { }
+public class Audio {
+  static IAudioEndpointVolume Vol() {
+    var enumerator = new MMDeviceEnumeratorComObject() as IMMDeviceEnumerator;
+    IMMDevice dev = null; Marshal.ThrowExceptionForHR(enumerator.GetDefaultAudioEndpoint(0, 1, out dev));
+    IAudioEndpointVolume epv = null; var epvid = typeof(IAudioEndpointVolume).GUID;
+    Marshal.ThrowExceptionForHR(dev.Activate(ref epvid, 23, 0, out epv)); return epv;
+  }
+  public static float Volume {
+    get { float v = -1; Marshal.ThrowExceptionForHR(Vol().GetMasterVolumeLevelScalar(out v)); return v; }
+    set { Marshal.ThrowExceptionForHR(Vol().SetMasterVolumeLevelScalar(value, System.Guid.Empty)); }
+  }
+  public static bool Mute {
+    get { bool mute; Marshal.ThrowExceptionForHR(Vol().GetMute(out mute)); return mute; }
+    set { Marshal.ThrowExceptionForHR(Vol().SetMute(value, System.Guid.Empty)); }
+  }
+}
+'@
+"""
+
 
 def run_bluetooth(state: str | None, timeout: float = 25.0) -> str:
     want = {"on": "On", "off": "Off"}.get(state or "", "")
-    script = _BT_SCRIPT.replace("__WANT__", want)
-    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
-    done = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                           "-EncodedCommand", encoded], capture_output=True, text=True, timeout=timeout,
-                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    answer = (done.stdout or "").strip().lower().splitlines()
-    if done.returncode != 0 or not answer or answer[-1] not in ("on", "off", "disabled", "none"):
-        raise OSError((done.stderr or done.stdout or "Bluetooth query failed").strip()[:200])
+    answer = _powershell(_BT_SCRIPT.replace("__WANT__", want), timeout).lower().splitlines()
+    if not answer or answer[-1] not in ("on", "off", "disabled", "none"):
+        raise OSError("Bluetooth query failed")
     return {"disabled": "off"}.get(answer[-1], answer[-1])
+
+
+class DryApi:
+    """A pretend Windows for dry runs and tests: no windows, and nothing is closed, locked, switched or turned."""
+
+    def __init__(self):
+        self.calls: list[tuple] = []
+        self.radio = "off"
+        self.sound = {"level": 30, "muted": False}
+
+    def available(self) -> bool:
+        return True
+
+    def windows(self) -> list[dict]:
+        return []
+
+    def foreground(self) -> int:
+        return 0
+
+    def close(self, hwnd: int):
+        self.calls.append(("close", hwnd))
+
+    def alive(self, hwnd: int) -> bool:
+        return False
+
+    def hung(self, hwnd: int) -> bool:
+        return False
+
+    def probe(self, pids, seconds: float = 0.6) -> dict:
+        return {"cpu": 0, "tasks": []}
+
+    def lock(self):
+        self.calls.append(("lock",))
+
+    def bluetooth(self, state: str | None) -> str:
+        if state in ("on", "off"):
+            self.calls.append(("bluetooth", state))
+            self.radio = state
+        return self.radio
+
+    def internet(self) -> bool:
+        return True
+
+    def wifi(self) -> dict:
+        return {"ssid": "HomeNet", "signal": 80, "present": True}
+
+    def energy_saver(self):
+        return False
+
+    def airplane(self):
+        return False
+
+    def night_light(self):
+        return False
+
+    def hotspot(self):
+        return "off"
+
+    def key(self, vk: int, times: int = 1):
+        self.calls.append(("key", vk, times))
+
+    def volume(self, action: str, level: float | None = None) -> dict:
+        self.calls.append(("volume", action, level))
+        if action == "set":
+            self.sound["level"] = round(max(0.0, min(1.0, level)) * 100)
+        elif action in ("mute", "unmute"):
+            self.sound["muted"] = action == "mute"
+        return dict(self.sound)
 
 
 # ------------------------------------------------------------------ the logic
@@ -220,6 +405,7 @@ class SystemControl:
         extra = {_norm(str(x)) for x in (self.cfg.get("protected") or [])}
         self.protected = {_norm(x) for x in DEFAULT_PROTECTED} | extra
         self.close_wait = float(self.cfg.get("close_wait_s", 3.0))
+        self.busy_cpu = float(self.cfg.get("busy_cpu", 20))            # percent of one processor core
 
     # -------------------------------------------------- what is open
     def _name(self, w: dict) -> str:
@@ -232,8 +418,8 @@ class SystemControl:
         return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", raw) if not raw.islower() else raw.replace("-", " ").title()
 
     def apps(self) -> list[dict]:
-        """The open apps, front-most first: [{name, exe, titles, hwnds, protected, front}]. The JARVIS screen is listed
-        but always protected."""
+        """The open apps, front-most first: [{name, exe, titles, hwnds, pids, protected, front}]. The JARVIS screen is
+        listed but always protected."""
         front = self.api.foreground()
         grouped: dict[str, dict] = {}
         for w in self.api.windows():
@@ -241,10 +427,12 @@ class SystemControl:
             exe = _norm(w["exe"]) or _norm(name)
             hud = w["title"].startswith(HUD_TITLE)
             key = "jarvis-screen" if hud else (name.lower() if _norm(w["exe"]) in HOSTS else exe)
-            app = grouped.setdefault(key, {"name": "The JARVIS screen" if hud else name, "exe": exe, "titles": [],
-                                           "hwnds": [], "protected": hud or exe in self.protected, "front": False})
+            app = grouped.setdefault(key, {"name": MY_SCREEN if hud else name, "exe": exe, "titles": [], "hwnds": [],
+                                           "pids": [], "protected": hud or exe in self.protected, "front": False})
             app["titles"].append(w["title"])
             app["hwnds"].append(w["hwnd"])
+            if w.get("pid") and w["pid"] not in app["pids"]:
+                app["pids"].append(w["pid"])
             app["front"] = app["front"] or w["hwnd"] == front
         return list(grouped.values())
 
@@ -267,7 +455,7 @@ class SystemControl:
 
     # -------------------------------------------------- closing
     def match(self, spoken: str) -> list[dict]:
-        """Open apps that the spoken name refers to ("calculator", "chrome", "spotify and zoom" is split by the caller)."""
+        """Open apps that the spoken name refers to ("calculator", "chrome", "file explorer"; the caller splits "a and b")."""
         want = _norm(spoken)
         want = re.sub(r"^(?:the |my |a )+", "", want).strip()
         want = re.sub(r"\s+(?:app|application|program|window|windows)$", "", want).strip()
@@ -275,7 +463,7 @@ class SystemControl:
             return []
         hits = []
         for app in self.apps():
-            if app["name"] == "The JARVIS screen" and "jarvis" not in want:
+            if app["name"] == MY_SCREEN and "jarvis" not in want:
                 continue                                                  # "close chrome" is never about JARVIS's own window
             forms = {_norm(app["name"]), app["exe"], *(_norm(t) for t in app["titles"])}
             if any(want == f or re.search(rf"\b{re.escape(want)}\b", f) for f in forms if f):
@@ -289,6 +477,22 @@ class SystemControl:
 
     def needs_confirmation(self, apps: list[dict], everything: bool) -> bool:
         return everything or any(a["exe"] in BROWSERS or len(a["hwnds"]) >= 4 for a in apps)
+
+    def busy(self, apps: list[dict]) -> dict[str, str]:
+        """{app name: why} for apps that look as if a task is running: not responding, using the processor, or running
+        a command underneath. It is a guess from what Windows shows, so it only ever triggers a question."""
+        out = {}
+        for app in apps:
+            if any(self.api.hung(h) for h in app["hwnds"]):
+                out[app["name"]] = "is not responding"
+                continue
+            probe = self.api.probe(app.get("pids") or [])
+            if probe["tasks"]:
+                shown = ", ".join(probe["tasks"][:2])
+                out[app["name"]] = f"is running {shown}"
+            elif probe["cpu"] >= self.busy_cpu:
+                out[app["name"]] = f"is working hard (using {probe['cpu']} percent of a processor core)"
+        return out
 
     def close(self, apps: list[dict]) -> dict:
         """Ask each app's windows to close (like the x). Returns {'closed': [names], 'left': [names]}; an app that is
@@ -318,6 +522,33 @@ class SystemControl:
             "uptime_h": round((time.time() - psutil.boot_time()) / 3600, 1),
         }
 
+    def setting(self, name: str) -> dict:
+        """Read-only questions about the laptop's settings. Returns {'name', 'known', 'on' (True/False/None), 'detail'}.
+        Nothing is ever changed here."""
+        api = self.api
+        if name == "internet":
+            up = api.internet()
+            wifi = api.wifi()
+            return {"name": name, "known": True, "on": up,
+                    "detail": wifi["ssid"] if up and wifi.get("ssid") else None, "signal": wifi.get("signal")}
+        if name in ("wifi", "network"):
+            wifi = api.wifi()
+            if not wifi.get("present"):
+                return {"name": "wifi", "known": False, "on": None, "detail": None, "absent": True}
+            return {"name": "wifi", "known": True, "on": wifi["ssid"] is not None, "detail": wifi["ssid"], "signal": wifi.get("signal")}
+        if name == "energy_saver":
+            value = api.energy_saver()
+        elif name == "airplane":
+            value = api.airplane()
+        elif name == "night_light":
+            value = api.night_light()
+        elif name == "hotspot":
+            state = api.hotspot()
+            value = None if state is None else state == "on"
+        else:
+            return {"name": name, "known": False, "on": None, "detail": None}
+        return {"name": name, "known": value is not None, "on": value, "detail": None}
+
     def bluetooth(self, state: str | None) -> dict:
         """Read (state None) or switch Bluetooth, then report what it is NOW (it is read back before anything is claimed)."""
         before = self.api.bluetooth(None)
@@ -328,27 +559,40 @@ class SystemControl:
         after = self.api.bluetooth(state)
         return {"state": after, "changed": after == state, "failed": after != state}
 
-    def screen(self, kind: str) -> dict:
-        """lock | display_off | screensaver (with no screen saver set, the display is turned off instead)."""
-        if kind == "lock":
-            self.api.lock()
-            return {"kind": "lock"}
-        if kind == "screensaver" and self.api.screensaver_set():
-            self.api.screensaver()
-            return {"kind": "screensaver"}
-        self.api.display_off()
-        return {"kind": "display_off", "no_saver": kind == "screensaver"}
+    def screen(self, kind: str = "lock") -> dict:
+        """Lock the screen. That is all JARVIS does to the display: no turning it off, no screen saver."""
+        self.api.lock()
+        return {"kind": "lock"}
 
     def volume(self, action: str, steps: int = 5, level: int | None = None) -> dict:
-        """Volume by the keyboard's own volume keys (each press is 2 percent). 'set' goes to the bottom first, then up."""
-        if action == "mute":
-            self.api.key(VK_VOLUME_MUTE)
-            return {"action": "mute"}
+        """Volume through Windows' audio API, so the real level is known and reported. 'up'/'down' move 2 percent per
+        step. If Windows will not hand over the audio controls, the keyboard's volume keys are used instead (the level
+        is then unknown)."""
+        try:
+            if action in ("mute", "unmute"):
+                return {"action": action, **self.api.volume(action)}
+            if action == "set" and level is not None:
+                return {"action": "set", **self.api.volume("set", max(0, min(100, int(level))) / 100)}
+            steps = max(1, min(25, int(steps)))
+            now = self.api.volume("get")["level"]
+            target = max(0, min(100, now + (2 * steps if action == "up" else -2 * steps)))
+            return {"action": action, "steps": steps, **self.api.volume("set", target / 100)}
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+            return self._volume_keys(action, steps, level)
+
+    def _volume_keys(self, action: str, steps: int, level: int | None) -> dict:
+        if action in ("mute", "unmute"):
+            self.api.key(VK_VOLUME_MUTE)                                  # a toggle: the key cannot say which it was
+            return {"action": action, "level": None, "muted": None, "keys": True}
         if action == "set" and level is not None:
             level = max(0, min(100, int(level)))
             self.api.key(VK_VOLUME_DOWN, 50)
             self.api.key(VK_VOLUME_UP, level // 2)
-            return {"action": "set", "level": level}
+            return {"action": "set", "level": level, "muted": False, "keys": True}
         steps = max(1, min(25, int(steps)))
         self.api.key(VK_VOLUME_UP if action == "up" else VK_VOLUME_DOWN, steps)
-        return {"action": action, "steps": steps}
+        return {"action": action, "steps": steps, "level": None, "muted": None, "keys": True}
+
+
+def runs_on_windows() -> bool:
+    return sys.platform == "win32"
