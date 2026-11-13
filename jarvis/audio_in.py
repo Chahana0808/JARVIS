@@ -5,6 +5,7 @@ numbers, 16-bit, 16 kHz). The rest of JARVIS doesn't know or care which it is, w
 is how the tests replay your recorded clips through the whole pipeline.
 """
 import queue
+import time
 from math import gcd
 
 import numpy as np
@@ -22,12 +23,13 @@ class MicSource:
         self.device = device
         self._queue: queue.Queue = queue.Queue()
         self._stream = None
+        self.frame_wall = 0.0       # when (time.monotonic()) the driver handed over the frame read() returned last
 
     def __enter__(self):
         import sounddevice as sd
 
         def on_audio(indata, frames, time_info, status):   # called by the sound driver every 80 ms
-            self._queue.put(indata[:, 0].copy())
+            self._queue.put((indata[:, 0].copy(), time.monotonic()))
 
         self._stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16",
                                       blocksize=FRAME, device=self.device, callback=on_audio)
@@ -41,7 +43,8 @@ class MicSource:
 
     def read(self, timeout: float = 1.0) -> np.ndarray | None:
         try:
-            return self._queue.get(timeout=timeout)
+            frame, self.frame_wall = self._queue.get(timeout=timeout)
+            return frame
         except queue.Empty:
             return None
 

@@ -89,8 +89,11 @@ const LABELS = {
   sleeping: ["STANDBY", "say “Hey Jarvis”"], ready: ["ONLINE", "at your service"], listening: ["LISTENING", "go ahead"],
   thinking: ["PROCESSING", "one moment"], speaking: ["SPEAKING", ""],
 };
+async function stopSpeaking() { try { await fetch("/api/stop"); } catch { /* the window may be closing */ } }
+$("#stopbtn").addEventListener("click", stopSpeaking);
 function setOrb(state, detail) {
   S.orb = state;
+  $("#stopbtn").hidden = state !== "speaking";
   $("#orb-wrap").dataset.state = state;
   const [label, fallback] = LABELS[state] || LABELS.ready;
   $("#orb-state").textContent = label;
@@ -295,6 +298,7 @@ $("#news-box").addEventListener("click", (e) => {
 
 /* ------------------------------------------------------------------ the sheet in front */
 const WIDE = new Set(["digest", "deep", "news", "markets"]);       // sheets that are a whole window, not a card
+const SYS = new Set(["windows", "confirm", "status", "action"]);   // system-control sheets (system.js)
 function closeSheet() {
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
   S.sheet = null;
@@ -310,6 +314,8 @@ function openSheet(kind, html, autoCloseMs) {
   if (ov.hidden) { ov.hidden = false; }
   const sheet = $(".sheet");
   sheet.classList.toggle("wide", WIDE.has(kind));
+  sheet.classList.toggle("sys", SYS.has(kind));
+  sheet.classList.toggle("small", kind === "action");
   sheet.classList.toggle("loading", kind === "loading");
   if (changed) { sheet.style.animation = "none"; void sheet.offsetWidth; sheet.style.animation = ""; }
   bar.style.transition = "none"; bar.style.transform = "scaleX(1)";
@@ -328,7 +334,7 @@ function idleClose(ms = 150000) {
 }
 $("#close").addEventListener("click", closeSheet);
 $(".scrim").addEventListener("click", closeSheet);
-addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") { if (S.orb === "speaking") stopSpeaking(); else closeSheet(); } });
 $(".sheet").addEventListener("mouseenter", () => {           // reading? then don't close it under the reader
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer); $(".autoclose").style.visibility = "hidden";
 });
@@ -430,6 +436,11 @@ function onEvent(ev) {
       else if (data.type === "digest") { S.topics = data.topics || S.topics; openSheet("digest", Sheets.digest(data), 0); }
       else if (data.type === "deepdive") openSheet("deep", Sheets.deep(data), 0);
       else if (data.type === "markets") openSheet("markets", marketsSheet(data), 0);
+      else if (data.type === "windows") openSheet("windows", SystemSheets.windows(data), 45000);
+      else if (data.type === "confirm") openSheet("confirm", SystemSheets.confirm(data), 60000);
+      else if (data.type === "status") openSheet("status", SystemSheets.status(data), 40000);
+      else if (data.type === "action") openSheet("action", SystemSheets.action(data), 9000);
+      else if (data.type === "dismiss") closeSheet();
       idleClose();
       break;
     case "travel":

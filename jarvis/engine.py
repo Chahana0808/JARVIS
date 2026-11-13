@@ -7,6 +7,7 @@
 import collections
 import contextlib
 import re
+import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -24,13 +25,21 @@ from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
 from .settings import CONFIG, ROOT, load_settings, load_yaml
-from .skills import basics, chrome, markets, news, timezones, travel, web
+from .skills import basics, chrome, folders, markets, news, timezones, travel, web
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .skills.briefings import BriefingError, Briefings
+from .skills.system import DryApi, SystemControl
 from .speak import Voice
 from .stt import Transcriber
 
 _COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
+_MY_SCREEN = "The JARVIS screen"             # how system.py names JARVIS's own window (always protected)
+_SYSTEM_INTENTS = {"windows", "close_apps", "status", "screen", "bluetooth", "volume", "setting", "open_folder",
+                   "not_allowed"}                                                       # Phase 4
+_SETTING_LABELS = {"internet": "Internet", "wifi": "Wi-Fi", "energy_saver": "Energy saver", "hotspot": "Mobile hotspot",
+                   "night_light": "Night light", "airplane": "Airplane mode"}
+_SETTING_ICONS = {"internet": "◎", "wifi": "◎", "energy_saver": "⚡", "hotspot": "◉",
+                  "night_light": "☾", "airplane": "✈"}
 _REPEATABLE = {"open_apps", "web_search", "travel", "time", "date", "battery", "maths",
                "briefing_weather", "briefing_news", "briefing_markets"}   # "do it again" can redo these
 # What the screen's glowing orb should be doing for each thing JARVIS reports.
@@ -67,7 +76,7 @@ class Jarvis:
         self.barge_vad = None                           # a second voice detector, for hearing "stop" while he talks
         self._barge = None
         self._barge_depth = 0
-        self.recent_said = collections.deque(maxlen=4)  # his last few passages (to tell his echo from your voice)
+        self.recent_said = collections.deque(maxlen=8)  # his last few passages (to tell his echo from your voice)
         self.context = None                            # what was just shown: weather / news / markets (for follow-ups)
         self.hud = None                                # the JARVIS screen (see start_hud); None = no screen
         # Where trips start from ("here"): your city, set under `home:` in config/settings.yaml.
@@ -75,11 +84,14 @@ class Jarvis:
         self.home_city = str(load_yaml("local_home").get("city")
                              or getattr(getattr(self.cfg, "home", None), "city", "") or "").strip()
         self.last_command = None                        # for "do it again"
+        self.resume = None                              # a briefing he was stopped in the middle of ("continue" picks it up)
         country = str(getattr(getattr(self.cfg, "home", None), "country", "") or "").strip().upper()
         self.geocode = lambda name: travel.geocode(name, country or None)   # place -> coordinates (tests replace this)
         # Weather, news and markets (config/briefings.yaml). Tests replace .briefings with offline fakes.
         self.briefings = Briefings(load_yaml("briefings"), geocode=lambda name: self.geocode(name),
                                    home_city=self.home_city)
+        # System control (config/system.yaml). A dry run never touches a window, a radio or the volume.
+        self.system = SystemControl(load_yaml("system"), api=DryApi() if dry_run else None)
         self.voice = Voice(self.cfg.voice, output_device=self.cfg.audio.output_device, mute=mute)
         self.brain = Brain(self.cfg.llm, self.persona)
         self.stt = Transcriber(self.cfg.stt)
@@ -141,7 +153,8 @@ class Jarvis:
             cfg = getattr(self.cfg, "interrupt", None)
             self._barge = BargeIn(self.source, self.barge_vad, self.stt.verify, self._on_stop, lambda: list(self.recent_said),
                                   self.voice.output_level, gain=lambda: self.vad_gain,
-                                  floor=float(getattr(cfg, "floor", 0.02)), margin=float(getattr(cfg, "margin", 2.2)))
+                                  floor=float(getattr(cfg, "floor", 0.012)), margin=float(getattr(cfg, "margin", 1.4)),
+                                  out_window=getattr(self.voice.player, "level_between", None), report=self._overheard)
             self._barge.start()
         self._barge_depth += 1
         try:
@@ -156,6 +169,20 @@ class Jarvis:
         self.voice.interrupt()
         self.emit("interrupted", f"you said “{heard.strip()}”")
 
+    def _stop_from_screen(self, **_):
+        """The Stop button (or Esc) on the JARVIS screen: the sure way to cut him off."""
+        speaking = self._barge_depth > 0 or self.voice.player.busy
+        if speaking:
+            self.voice.interrupt()
+            self.emit("interrupted", "you pressed Stop on the screen")
+        return {"stopped": bool(speaking)}
+
+    def _overheard(self, text: str, what: str):
+        """What the stop listener heard while he was talking, and what it did about it (shown in the terminal and the
+        Activity panel, so a missed or a wrongly-heard "stop" can be understood)."""
+        if text.strip():
+            self.emit("overheard", f"“{text.strip()}” → {what}")
+
     # ------------------------------------------------------------------ the screen
     def start_hud(self, open_window: bool = True, front: bool = True) -> str | None:
         """Start the JARVIS screen (a local page) and, if asked, open it in its own window and bring it
@@ -167,7 +194,7 @@ class Jarvis:
             return None
         if self.hud is None:
             self.hud = Hud(port=int(getattr(cfg, "port", 8765)), theme=str(getattr(cfg, "theme", "arc")),
-                           providers=self.briefings.providers(),
+                           providers={**self.briefings.providers(), "stop": self._stop_from_screen},
                            config={"home": self.home_city, "topics": self.briefings.topics,
                                    "user": getattr(self.persona, "user_name", "C"),
                                    "voice": str(getattr(self.cfg.voice, "name", "")),
@@ -434,6 +461,14 @@ class Jarvis:
             reply, result = self._briefing(cmd)
             if result.pop("_spoken", False):                 # a script: already read aloud, story by story
                 return reply, keep, result, then
+        elif cmd.intent == "resume":
+            reply, result = self._resume()
+            if result.pop("_spoken", False):
+                return reply, keep, result, then
+        elif cmd.intent in _SYSTEM_INTENTS:
+            reply, result = self._system(cmd)
+            if result.pop("_spoken", False):                 # said already (an action that follows its own words)
+                return reply, keep, result, then
         elif cmd.intent == "show_hud":
             shown = self.dry_run or self.start_hud(open_window=True)
             reply = p.line("hud_opened" if shown else "hud_unavailable", address=False)
@@ -676,12 +711,13 @@ class Jarvis:
             script = [{"say": p.line(intro, address=False), "focus": None}] + script
         if outro:
             script = script + [{"say": p.line(outro, address=False), "focus": None}]
-        spoken = self._speak_script(script)
+        spoken = self._speak_script(script, data)
         return spoken, {"briefing": kind, "shown": shown, "stories": len(stories), "_spoken": True}
 
-    def _speak_script(self, script: list[dict]) -> str:
+    def _speak_script(self, script: list[dict], data: dict | None = None) -> str:
         """Read a briefing aloud one passage at a time. Each passage names the story it is about, so the
-        screen can light that story up while it is being read. A spoken "stop" ends it at once."""
+        screen can light that story up while it is being read. A spoken "stop" ends it at once, and "continue"
+        picks it up again from the passage that was cut off."""
         spoken = []
 
         def begins(passage):                                 # called as each passage starts to be HEARD
@@ -696,10 +732,284 @@ class Jarvis:
             self.emit("jarvis", passage["say"])
 
         with self._barge_in():                               # one listener for the whole briefing
-            self.voice.say_script([(p["say"], p) for p in script], begins)
+            started = self.voice.say_script([(p["say"], p) for p in script], begins)
         self._to_hud("focus", {"id": None})
         self._to_hud("state", {"orb": "ready"})
+        if self.voice.interrupted and started < len(script):
+            # cut off: remember where, so "continue" can carry on (from the start of the passage that was interrupted)
+            self.resume = {"script": script, "from": max(started - 1, 0), "data": data, "at": time.monotonic()}
+        else:
+            self.resume = None
         return " ".join(spoken)
+
+    def _resume(self):
+        """"Continue with the news": read the rest of what was cut off. Returns (reply, result)."""
+        p, r = self.persona, self.resume
+        if not r or time.monotonic() - r["at"] > 900:
+            self.resume = None
+            return p.line("resume_nothing", address=False), {"error": "nothing_to_resume"}
+        rest = r["script"][r["from"]:]
+        self.resume = None
+        if r.get("data"):                                    # bring the screen back if it was closed meanwhile
+            self._show_hud_for_briefing()
+            self._to_hud("briefing", r["data"])
+        self.say(p.line("resume_go", address=False))
+        spoken = self._speak_script(rest, r.get("data"))
+        return spoken, {"resumed": True, "passages": len(rest), "_spoken": True}
+
+    # ------------------------------------------------------------------ system control (Phase 4)
+    def _app_rows(self, apps: list[dict], closing=()) -> list[dict]:
+        return [{"name": a["name"], "title": a["titles"][0] if a["titles"] else "", "windows": len(a["hwnds"]),
+                 "front": a["front"], "protected": a["protected"], "closing": a["name"] in closing} for a in apps]
+
+    def _show_sheet(self, data: dict):
+        """Put a system-control sheet on the screen (opening and raising the screen if need be)."""
+        self._show_hud_for_briefing()
+        self._to_hud("briefing", data)
+
+    def _system(self, cmd: Command):
+        """What is open, closing apps, laptop status, Bluetooth, locking, volume. Returns (reply, result for the log)."""
+        p, a, ctl = self.persona, cmd.args, self.system
+        if cmd.intent == "windows":
+            mode = a.get("mode", "list")
+            apps = ctl.apps()                              # read first: showing the screen would put it in front
+            visible = [x for x in apps if x["name"] != _MY_SCREEN]
+            playing = ctl.now_playing() if mode == "playing" else None
+            self._show_sheet({"type": "windows", "mode": mode, "apps": self._app_rows(apps), "playing": playing})
+            if mode == "playing":
+                return (p.line("now_playing", address=False, **playing) if playing else p.line("now_playing_none", address=False),
+                        {"playing": playing})
+            if mode == "front":
+                front = next((x for x in visible if x["front"]), visible[0] if visible else None)
+                if front is None:
+                    return p.line("windows_none", address=False), {"apps": []}
+                title = re.sub(r"\s*[-–—]\s*(?:Google Chrome|Microsoft.? Edge|Mozilla Firefox)$", "",
+                               front["titles"][0]).strip()
+                if title and title.lower() != front["name"].lower():
+                    return p.line("front_window_title", app=front["name"], title=title[:80], address=False), {"front": front["name"]}
+                return p.line("front_window", app=front["name"], address=False), {"front": front["name"]}
+            if not visible:
+                return p.line("windows_none", address=False), {"apps": []}
+            names = [x["name"] for x in visible]
+            if len(names) <= 6:
+                return p.line("windows_list", count=len(names), apps=join_names(names), address=False), {"apps": names}
+            return p.line("windows_more", count=len(names), apps=join_names(names[:5]), more=len(names) - 5, address=False), {"apps": names}
+
+        if cmd.intent == "close_apps":
+            return self._close_request(a)
+
+        if cmd.intent == "status":
+            data = ctl.status()
+            self._show_sheet({"type": "status", **data})
+            focus, battery = a.get("focus", "all"), data["battery"]
+            if focus == "storage":
+                d = data["disk"]
+                return p.line("status_storage", percent=d["percent"], free=d["free"], total=d["total"], address=False), data
+            if focus == "memory":
+                r = data["ram"]
+                return p.line("status_memory", percent=r["percent"], free=r["free"], total=r["total"], address=False), data
+            if focus == "cpu":
+                return p.line("status_cpu", cpu=data["cpu"], address=False), data
+            power = (f"The battery is at {battery['percent']} percent, {'charging' if battery['plugged'] else 'unplugged'}."
+                     if battery else "")
+            return p.line("status_all", cpu=data["cpu"], ram=data["ram"]["percent"], free=data["disk"]["free"],
+                          power=power, address=False).strip(), data
+
+        if cmd.intent == "bluetooth":
+            want = a.get("state")
+            try:
+                res = ctl.bluetooth(want)
+            except (OSError, subprocess.SubprocessError) as exc:
+                return p.line("bluetooth_error", address=False), {"error": repr(exc)[:120]}
+            state = res["state"]
+            if state == "none":
+                return p.line("bluetooth_none", address=False), res
+            self._show_sheet({"type": "action", "title": "Bluetooth", "value": state.upper(), "icon": "ᛒ",
+                              "tone": "" if state == "on" else "off",
+                              "detail": "read back from Windows" if want else "current state"})
+            if want is None:
+                return p.line(f"bluetooth_state_{state}", address=False), res
+            if res.get("failed"):
+                return p.line("bluetooth_failed", state=state, address=False), res
+            return p.line(f"bluetooth_already_{state}" if res.get("already") else f"bluetooth_switched_{state}", address=False), res
+
+        if cmd.intent == "volume":
+            res = ctl.volume(a["action"], int(a.get("steps", 5)), a.get("level"))
+            if res.get("level") is not None:                   # Windows told us the real level
+                muted = bool(res.get("muted"))
+                self._show_sheet({"type": "action", "title": "Volume", "value": "MUTED" if muted else f"{res['level']}%",
+                                  "icon": "♫", "tone": "off" if muted else "", "detail": "read from Windows",
+                                  "level": 0 if muted else res["level"]})
+                if res["action"] in ("mute", "unmute"):
+                    return p.line("volume_muted" if muted else "volume_unmuted", address=False), res
+                return p.line("volume_level", level=res["level"], address=False), res
+            self._show_sheet({"type": "action", "title": "Volume", "value": res["action"].upper(), "icon": "♫",
+                              "detail": "the volume keys (Windows would not report the level)"})
+            return p.line("volume_mute" if res["action"] in ("mute", "unmute") else
+                          f"volume_{res['action']}", level=res.get("level"), address=False), res
+
+        if cmd.intent == "screen":                          # say it first, then lock (the only thing done to the display)
+            reply = p.line("screen_lock", address=False)
+            self.say(reply)
+            return reply, {**ctl.screen("lock"), "_spoken": True}
+
+        if cmd.intent == "not_allowed":
+            what = a.get("what")
+            if what == "screen":
+                return p.line("not_allowed_screen", address=False), {"declined": "screen"}
+            return p.line("not_allowed_setting", label=_SETTING_LABELS.get(what, "that"), address=False), {"declined": what}
+
+        if cmd.intent == "setting":
+            name = a["name"]
+            info = ctl.setting(name)
+            label = _SETTING_LABELS.get(name, name)
+            if name == "internet":
+                reply = (p.line("internet_up", detail=info["detail"], address=False) if info["on"] and info.get("detail")
+                         else p.line("internet_up_plain", address=False) if info["on"] else p.line("internet_down", address=False))
+                value, detail = ("ONLINE" if info["on"] else "OFFLINE"), info.get("detail") or ""
+            elif name == "wifi":
+                if info.get("absent"):
+                    reply, value, detail = p.line("wifi_absent", address=False), "NONE", "no Wi-Fi adapter"
+                elif info["on"]:
+                    reply = p.line("wifi_connected", ssid=info["detail"], signal=info.get("signal") or "?", address=False)
+                    value, detail = info["detail"], f"signal {info.get('signal')}%"
+                else:
+                    reply, value, detail = p.line("wifi_none", address=False), "NOT CONNECTED", ""
+            elif not info["known"]:
+                reply, value, detail = p.line("setting_unknown", label=label.lower(), address=False), "?", "cannot read it here"
+            else:
+                reply = p.line("setting_on" if info["on"] else "setting_off", label=label, address=False)
+                value, detail = ("ON" if info["on"] else "OFF"), "read from Windows"
+            self._show_sheet({"type": "action", "title": label, "value": value, "icon": _SETTING_ICONS.get(name, "◆"),
+                              "tone": "off" if value in ("OFF", "OFFLINE", "NOT CONNECTED", "?") else "", "detail": detail})
+            return reply, info
+
+        if cmd.intent == "open_folder":
+            found = folders.find(a["name"], (self.system.cfg.get("folders") or {}))
+            if found is None:
+                return p.line("folder_missing", name=a["name"], address=False), {"error": "no_folder"}
+            target, shown = found
+            ok = folders.open_folder(target, self.dry_run)
+            if not ok:
+                return p.line("folder_missing", name=a["name"], address=False), {"error": "open_failed"}
+            self._show_sheet({"type": "action", "title": "File Explorer", "value": shown.upper()[:28], "icon": "▤",
+                              "detail": "opened"})
+            return p.line("folder_opened", folder=shown, address=False), {"folder": shown}
+        return p.line("didnt_catch"), {}
+
+    def _close_request(self, a: dict):
+        """Close one app, several, the one in front, or everything: politely, and with a spoken yes where it matters."""
+        p, ctl = self.persona, self.system
+        apps = ctl.apps()
+        mine = [x for x in apps if x["name"] != _MY_SCREEN]
+        targets, missing = [], []
+        if a.get("all"):
+            targets = apps
+        elif a.get("front"):
+            front = next((x for x in mine if x["front"]), mine[0] if mine else None)
+            targets = [front] if front else []
+        else:
+            for name in a.get("names", []):
+                hits = ctl.match(name)
+                if not hits:
+                    missing.append(name)
+                for hit in hits:
+                    if hit not in targets:
+                        targets.append(hit)
+        closable, kept = ctl.closable(targets)
+        if not targets:
+            if a.get("all"):
+                return p.line("close_all_none", address=False), {"closed": []}
+            return p.line("close_none", name=(missing or ["that"])[0], address=False), {"error": "not_open", "missing": missing}
+        if not closable:
+            return (p.line("close_protected", apps=join_names([x["name"] for x in kept]), address=False),
+                    {"error": "protected", "kept": [x["name"] for x in kept]})
+        names = [x["name"] for x in closable]
+        if ctl.needs_confirmation(closable, bool(a.get("all"))):
+            listing = join_names(names) if len(names) <= 5 else f"{len(names)} apps: {join_names(names[:4])} and others"
+            reply = p.line("close_confirm", apps=listing, address=False)
+            left_alone = [x["name"] for x in kept if x["name"] != _MY_SCREEN]
+            if left_alone:
+                reply += " " + p.line("close_confirm_kept", kept=join_names(left_alone), address=False)
+            self._show_sheet({"type": "confirm", "title": "Close these apps?", "items": names,
+                              "kept": [x["name"] for x in kept]})
+            self.pending = {"kind": "confirm", "tries": 0, "run": lambda: self._close_checked(closable)}
+            return reply, {"asked": "confirm", "apps": names}
+        return self._close_checked(closable)
+
+    def _close_checked(self, apps: list[dict]):
+        """Close what is calm now; for anything that looks busy (using the processor, running a command, not
+        responding) say what it seems to be doing and ask again, as C asked. Yes closes it, no leaves it running."""
+        p = self.persona
+        busy = self.system.busy(apps)
+        calm = [x for x in apps if x["name"] not in busy]
+        hot = [x for x in apps if x["name"] in busy]
+        if not hot:
+            return self._close_now(apps)
+        said, result = "", {"closed": [], "left": []}
+        if calm:
+            said, result = self._close_now(calm)
+            said += " "
+        names = [x["name"] for x in hot]
+        if len(hot) == 1:
+            ask = p.line("busy_confirm", app=names[0], why=busy[names[0]], address=False)
+        else:
+            ask = p.line("busy_confirm_many", apps=join_names(names), address=False)
+        self._show_sheet({"type": "confirm", "title": "Still running. Close anyway?", "items": names, "kept": [],
+                          "note": "; ".join(f"{n} {busy[n]}" for n in names)})
+        self.pending = {"kind": "confirm", "tries": 0, "no_key": "busy_no", "run": lambda: self._close_now(hot)}
+        return said + ask, {**result, "asked": "busy", "busy": busy}
+
+    def _close_now(self, apps: list[dict]):
+        p = self.persona
+        res = self.system.close(apps)
+        closed, left = res["closed"], res["left"]
+        self._show_sheet({"type": "windows", "mode": "list", "apps": self._app_rows(self.system.apps(), closing=left),
+                          "note": (f"Closed {join_names(closed)}" if closed else "") + (f". Still open: {join_names(left)}" if left else "")})
+        listing = join_names(closed) if len(closed) <= 4 else f"{len(closed)} apps"
+        if closed and left:
+            reply = p.line("close_stuck", done=listing, left=join_names(left), address=False)
+        elif left:
+            reply = p.line("close_stuck_all", left=join_names(left), address=False)
+        else:
+            reply = p.line("close_done", apps=listing, address=False)
+        return reply, {"closed": closed, "left": left}
+
+    def _answer_confirm(self, text: str, follow_up: bool) -> bool:
+        """A yes or a no to "close these apps?". A whole new command drops the question instead of being swallowed."""
+        pending, p = self.pending, self.persona
+        t = router.clean(text, follow_up)
+        yes = re.fullmatch(r"(?:(?:yes|yeah|yep|yup|sure|ok|okay|alright|please|absolutely|definitely|affirmative)[\s,]*)+"
+                           r"(?:do it|go ahead|go on|close (?:them|it|everything)|confirm|proceed)?|"
+                           r"do it|go ahead|go on|confirm(?:ed)?|proceed|close (?:them|it|everything)|that'?s right", t)
+        no = re.fullmatch(r"(?:no|nope|nah|don'?t|do not|cancel|stop|never ?mind|leave it|not now|wait|negative)\b.*", t)
+        if yes:
+            self.pending = None
+            reply, result = pending["run"]()
+            self.say(reply)
+            self.last = self.audit.write(heard=text, intent="close_apps", args={"confirmed": True}, tier=2, result=result,
+                                         reply=reply, dry_run=self.dry_run)
+            return True
+        if no:
+            self.pending = None
+            self._to_hud("briefing", {"type": "dismiss"})
+            reply = p.line(pending.get("no_key", "confirm_no"), address=False)
+            self.say(reply)
+            self.last = self.audit.write(heard=text, intent="close_apps", args={"confirmed": False}, tier=2,
+                                         result={"cancelled": True}, reply=reply, dry_run=self.dry_run)
+            return True
+        if router.route_rules(text, follow_up) is not None:
+            self.pending = None
+            self._to_hud("briefing", {"type": "dismiss"})
+            return self.handle(text, None, follow_up)         # a whole new command, not an answer
+        pending["tries"] += 1
+        if pending["tries"] >= 2:
+            self.pending = None
+            self._to_hud("briefing", {"type": "dismiss"})
+            self.say(p.line("confirm_no", address=False))
+            return False
+        self.say(p.line("confirm_unclear", address=False))
+        return True
 
     # ------------------------------------------------------------------ Chrome profiles
     def _show_profiles(self):
@@ -837,6 +1147,8 @@ class Jarvis:
         """JARVIS asked something and is waiting. Two kinds of question: which Chrome profile,
         and what to search for. A complete new command is never swallowed as an answer."""
         pending = self.pending
+        if pending.get("kind") == "confirm":
+            return self._answer_confirm(text, follow_up)
         if pending.get("kind") == "origin":
             return self._answer_origin(text, follow_up, audio)
         if pending.get("kind") != "query":

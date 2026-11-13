@@ -318,10 +318,24 @@ def story_lines(story: dict, summary_chars: int = 200, min_outlets: int = 2) -> 
     return line
 
 
+def clip_spoken(text: str, limit: int = 280) -> str:
+    """Text to be read aloud, at most about `limit` characters, ending like a sentence (never "...").
+    Whole sentences if they fit; otherwise the first sentence cut at its last comma, semicolon or dash."""
+    text = shorten(text, limit)
+    if not text.endswith("…"):
+        return text
+    body = text[:-1]
+    for mark in ("; ", ", ", " - ", " — ", ": "):
+        cut = body.rfind(mark)
+        if cut > limit * 0.4:
+            return body[:cut].rstrip(" ,;:-—") + "."
+    return body.rstrip(" ,;:-—") + "."
+
+
 def gist(story: dict, summary_chars: int = 0) -> str:
     """A story as a SHORT spoken line: its headline and, if asked for, the first whole sentence(s) of its summary
     (never a sentence cut off halfway). A story three or more outlets are running says so. The screen carries the rest."""
-    title = shorten(story["title"], 130).rstrip(".!?")
+    title = clip_spoken(story["title"], 130).rstrip(".!?")
     line = f"{title}."
     if summary_chars:
         summary = shorten(story.get("summary", ""), summary_chars)

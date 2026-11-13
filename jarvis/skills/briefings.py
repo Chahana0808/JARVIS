@@ -196,12 +196,12 @@ class Briefings:
         label = news.proper_name(subject, found) if subject else lead["title"]
         data = {"type": "deepdive", "subject": label, "lead": lead, "items": others,
                 "sources": sorted({s["source"] for s in found} | {o for s in found for o in s["also"]})}
-        script = [{"say": f"Here's what I found on {_short_label(label)}.", "focus": lead["id"]}]
+        script = [{"say": (f"Here's what I found on {_short_label(label)}." if subject else "Here's that story in more detail."), "focus": lead["id"]}]
         paragraphs = lead["paragraphs"][:2]
         if paragraphs:                                                  # the article's own opening, in whole sentences
-            first = news.shorten(paragraphs[0], int(self.news_cfg.get("deep_chars", 280)))
+            first = news.clip_spoken(paragraphs[0], int(self.news_cfg.get("deep_chars", 280)))
             if len(first) < 120 and len(paragraphs) > 1:
-                first += " " + news.shorten(paragraphs[1], 160)
+                first += " " + news.clip_spoken(paragraphs[1], 160)
             script.append({"say": f"{lead['source']} reports: {first}", "focus": lead["id"]})
         else:
             script.append({"say": news.gist(lead, int(self.news_cfg.get("deep_chars", 280))), "focus": lead["id"]})
@@ -210,7 +210,7 @@ class Briefings:
             script.append({"say": "It's also being covered by " + (", ".join(outlets[:-1]) + " and " + outlets[-1]
                                                                    if len(outlets) > 1 else outlets[0]) + ".", "focus": lead["id"]})
         if others:                                                      # the other reports: on screen, one line aloud
-            script.append({"say": f"Another report, from {others[0]['source']}: " + news.shorten(others[0]["title"], 110).rstrip(".!?") + ".",
+            script.append({"say": f"Another report, from {others[0]['source']}: " + news.clip_spoken(others[0]["title"], 110).rstrip(".!?") + ".",
                            "focus": others[0]["id"]})
         return data, script
 

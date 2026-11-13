@@ -97,7 +97,7 @@ def test_follow_up_without_wake_word(jarvis):
     heard = understood(events)
     assert len(heard) == 2
     assert heard[0].startswith("battery")
-    assert "System control" in heard[1]                 # recognised, and honestly reported as phase 4
+    assert heard[1].startswith("bluetooth")             # "Turn off Bluetooth" is a real command now (Phase 4)
 
 
 def test_plain_jarvis_on_headset_wakes_and_is_not_mistaken_for_a_command(jarvis):

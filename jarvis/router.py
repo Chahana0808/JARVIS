@@ -213,11 +213,131 @@ _NEXT_COMMAND = re.compile(
 # instead of handing them to the language model, which would make something up.
 _LATER = [
     ("The college portal", 5, re.compile(r"\b(?:attendance|marks|result|results|apply (?:for )?(?:a )?leave|leave application|portal)\b")),
-    ("System control", 4, re.compile(
-        r"\b(?:bluetooth|wi-?fi|brightness|volume|mute|unmute|screen ?saver|shut ?down|restart|reboot|"
-        r"lock (?:the |my )?(?:screen|laptop|computer|pc)|end all tasks|close (?:all|everything)|"
-        r"turn off all|close all)\b|^(?:close|kill|end|quit)\s+\w+")),
+    ("The rest of system control", 4, re.compile(
+        r"\b(?:wi-?fi|brightness|shut ?down (?:the |my )?(?:laptop|computer|pc)|restart|reboot|hibernate)\b")),
 ]
+
+# --- system control (Phase 4) -------------------------------------------------------------
+_CLOSE_VERB = r"(?:close|quit|exit|end|kill|terminate|turn (?:off|of|up)|switch off|shut(?: down)?)"
+_THINGS = r"(?:apps?|applications?|programs?|windows?|tasks?|things|everything)"
+_WIN_LIST = re.compile(
+    r"\b(?:what|which)\b.*\b(?:apps?|windows?|programs?|applications?)\b.*\b(?:open|running|opened)\b|"
+    r"\bwhat(?:'s| is| do i have| have i got) (?:currently |now )?(?:open|running)\b|\bwhat am i running\b|"
+    r"\b(?:show|list|tell) (?:me )?(?:all )?(?:the |my )?(?:open |running )?(?:apps|windows|programs)\b")
+_WIN_FRONT = re.compile(
+    r"\b(?:which|what)\b.*\b(?:window|app|program)\b.*\b(?:front|active|focus|top|using|looking at|up|showing|on screen|on my screen)\b|"
+    r"\bwhat am i (?:looking at|doing)\b|\bwhat(?:'s| is) (?:on|in) (?:my |the )?(?:screen|front)\b")
+_PLAYING = re.compile(r"\b(?:which|what)\b.*\b(?:video|song|track|music|playing|watching|listening)\b")
+_STATUS_THING = re.compile(r"\b(?:storage|disk space|disk|hard (?:drive|disk)|ssd|drive space|ram|memory|cpu|processor)\b")
+_STATUS_CUE = re.compile(r"\b(?:how much|how is|how are|how's|check|look(?:ing)? at|what(?:'s| is)|show|tell me|any|is my|usage|"
+                         r"free|left|space|status|full|using|performance)\b")
+_STATUS_WHOLE = re.compile(r"\bsystem (?:status|info|information|health|stats)\b|\bhow(?:'s| is) (?:my |the )?(?:laptop|computer|pc|"
+                           r"system|machine)\b|\b(?:laptop|computer|pc) (?:status|health|performance)\b")
+_VOLUME = re.compile(r"\b(?:volume|louder|quieter|softer|mute|unmute)\b|\bturn (?:it|that|the music|the sound) (?:up|down)\b")
+
+
+_SETTINGS = [
+    ("energy_saver", re.compile(r"\b(?:energy|battery|power) sav(?:er|ing|e)\b")),
+    ("hotspot", re.compile(r"\b(?:hot ?spot|tethering)\b")),
+    ("night_light", re.compile(r"\b(?:night ?light|blue light)\b")),
+    ("airplane", re.compile(r"\b(?:air ?plane|aeroplane|flight) mode\b")),
+    ("wifi", re.compile(r"\b(?:wi-?fi|wireless)\b")),
+    ("internet", re.compile(r"\b(?:internet|online|network)\b")),
+]
+_CHANGE = re.compile(r"\b(?:turn|switch|put|set|enable|disable|toggle|start|stop|activate|deactivate)\b")
+_ASKING = re.compile(r"^(?:is|are|am|do|does|which|what|what's|whats|check|tell me|how's|hows|can you (?:check|see|tell|read)|"
+                     r"(?:okay|ok|alright|so|and) )|\bconnected\b|\bturned on\b|\bswitched on\b|\b(?:on|off) (?:right now|now)\b")
+
+
+def _parse_setting(t: str):
+    """Questions about settings are answered (read-only). Changing them is politely declined."""
+    for name, pattern in _SETTINGS:
+        if pattern.search(t):
+            if _CHANGE.search(t) and not _ASKING.search(t.replace("turned on", "").replace("switched on", "")):
+                if name in ("wifi", "internet"):
+                    return None                                         # "turn the wifi off": handled as not yet
+                return Command("not_allowed", {"what": name})
+            if _ASKING.search(t) and not re.search(r"\b(?:news|weather|market|stock|search|open)\b", t):
+                return Command("setting", {"name": "wifi" if name == "internet" and re.search(r"\b(?:which|what|name)\b", t) else name})
+            return None
+    return None
+
+
+_FOLDER_WORDS = r"(?:pictures|photos|documents|downloads?|desktop|music|videos|movies|onedrive|this pc|my computer|recycle bin|[a-z] drive)"
+
+
+def parse_folder(t: str):
+    """"open the pictures folder", "open file explorer and open the downloads folder in it", "open my documents"."""
+    verb = r"(?:please )?(?:open|show|go to|navigate to|take me to|bring up|launch|start)(?: me)?"
+    name = r"[a-z0-9:_.' -]+?"
+    for pattern in (
+        rf"{verb} (?:the |my )?(?:file )?explorer(?: and| then)?(?: open| go to| navigate to| show)? (?:the |my )?(?P<f>{name})(?: folder| directory)?(?: in (?:it|there))?",
+        rf"{verb} (?:the |my )?(?P<f>{name})(?: folder| directory)(?: in (?:it|file explorer|explorer|the file explorer))?",
+        rf"(?:open|go to|show)(?: me)? (?:the |my )?(?P<f>{_FOLDER_WORDS})",
+    ):
+        if m := re.fullmatch(pattern, t):
+            folder = m.group("f").strip()
+            if folder and folder not in ("the", "a", "file", "explorer", "it", "that"):
+                return Command("open_folder", {"name": folder}, tier=1)
+    return None
+
+
+def parse_system(t: str):
+    """Phase 4 commands: what is open, closing apps, laptop status, Bluetooth, locking, volume. None if not one."""
+    if re.search(r"\bbluetooth\b", t) and not re.match(r"(?:please )?(?:open|launch|show)\b", t):
+        if re.search(r"\b(?:is|are|check|status|connected|state)\b", t) and not re.search(r"\b(?:turn|switch|put|enable|disable)\b", t):
+            return Command("bluetooth", {"state": None})
+        if re.search(r"\b(?:off|disable|deactivate)\b", t):
+            return Command("bluetooth", {"state": "off"}, tier=1)
+        if re.search(r"\b(?:on|enable|activate|start)\b", t):
+            return Command("bluetooth", {"state": "on"}, tier=1)
+        return Command("bluetooth", {"state": None})
+    if re.search(r"\block\b.*\b(?:screen|laptop|computer|pc|system|windows)\b", t):
+        return Command("screen", {"kind": "lock"}, tier=1)
+    # C's rule: JARVIS only LOCKS the screen. No turning the display off, no screen saver.
+    if re.search(r"\b(?:turn|switch|put|shut) off (?:the |my )?(?:screen|display|monitor)\b|\b(?:screen|display) off\b|\bscreen ?saver\b|"
+                 r"\b(?:sleep|hibernate) (?:the )?(?:screen|display)\b", t):
+        return Command("not_allowed", {"what": "screen"})
+    # Settings JARVIS may READ (never change): internet, Wi-Fi, energy saver, hotspot, night light, airplane mode
+    if setting := _parse_setting(t):
+        return setting
+    if _VOLUME.search(t) and not re.search(r"\b(?:news|weather|market)\b", t):
+        if m := re.search(r"\b(?:set|put|make|change)?\s*(?:the )?volume (?:to|at)\s+(\d{1,3})\b|\bvolume (\d{1,3})\b", t):
+            return Command("volume", {"action": "set", "level": int(m.group(1) or m.group(2))}, tier=1)
+        steps = 3 if re.search(r"\b(?:little|bit|slightly|touch)\b", t) else 10 if re.search(r"\b(?:lot|much|way|max)\b", t) else 5
+        if re.search(r"\bunmute\b", t):
+            return Command("volume", {"action": "unmute"}, tier=1)
+        if re.search(r"\bmute\b", t):
+            return Command("volume", {"action": "mute"}, tier=1)
+        if re.search(r"\b(?:up|louder|increase|raise|higher|more)\b", t):
+            return Command("volume", {"action": "up", "steps": steps}, tier=1)
+        if re.search(r"\b(?:down|quieter|softer|decrease|lower|reduce|less)\b", t):
+            return Command("volume", {"action": "down", "steps": steps}, tier=1)
+    if _PLAYING.search(t) and not re.search(r"\b(?:news|weather|market|stock)\b", t):
+        return Command("windows", {"mode": "playing"})
+    if _WIN_FRONT.search(t):
+        return Command("windows", {"mode": "front"})
+    if _WIN_LIST.search(t):
+        return Command("windows", {"mode": "list"})
+    # Closing: "close calculator", "close spotify and zoom", "close everything", "turn off all the open apps and end all tasks"
+    if re.search(rf"\b{_CLOSE_VERB}\b.*\b(?:all|every|everything)\b", t) and re.search(rf"\b{_THINGS}\b", t) \
+            or re.fullmatch(rf"(?:please )?{_CLOSE_VERB} (?:down )?everything", t):
+        return Command("close_apps", {"names": [], "all": True}, tier=2)
+    if m := re.fullmatch(rf"(?:please )?(?:close|quit|exit|end|kill|terminate|shut(?: down)?) (?P<x>.+?)(?: please)?", t):
+        target = m.group("x").strip()
+        if re.fullmatch(r"(?:this|the (?:current|front|active|top)|that)(?: (?:window|app|program|application))?|"
+                        r"(?:this|the current|the front|the active) (?:window|app|program)", target):
+            return Command("close_apps", {"names": [], "all": False, "front": True}, tier=1)
+        if not re.search(r"\b(?:jarvis|tab|tabs|door|conversation|chat|loop|deal|gap|laptop|computer|pc|machine|system|device)\b", target):
+            names = [n.strip() for n in re.split(r",|\band\b|\bthen\b|\bplus\b", target) if n.strip()]
+            if 0 < len(names) <= 4:
+                return Command("close_apps", {"names": names, "all": False}, tier=1)
+    if _STATUS_WHOLE.search(t):
+        return Command("status", {"focus": "all"})
+    if _STATUS_THING.search(t) and _STATUS_CUE.search(t):
+        focus = ("storage" if re.search(r"storage|disk|drive|ssd", t) else "memory" if re.search(r"\bram\b|memory", t) else "cpu")
+        return Command("status", {"focus": focus})
+    return None
 
 # --- briefings: weather, news, markets -------------------------------------------------
 _WEATHER_WORDS = re.compile(r"\b(?:weather|forecast|rain|raining|rainy|temperature|how hot|how cold|climate)\b")
@@ -229,7 +349,8 @@ _NUMBER_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 
                  "6": 6, "7": 7}
 _NEWS_FILLER = {"the", "latest", "todays", "today's", "top", "breaking", "give", "me", "show", "tell", "any", "some",
                 "recent", "all", "my", "what", "what's", "whats", "is", "are", "are", "there", "get", "fetch", "read",
-                "new", "current", "of", "for", "and", "please", "headlines", "news", "update", "updates", "stories"}
+                "new", "current", "of", "for", "and", "please", "headlines", "news", "update", "updates", "stories",
+                "on", "in", "about", "from", "with", "at", "to", "around", "okay", "ok", "so", "then", "now"}
 _briefing_cache: dict = {}
 
 
@@ -542,6 +663,14 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     if re.fullmatch(r"(?:please )?(?:(?:do|try|run) (?:it|that|the last one) again|again|repeat(?: that| it| the last (?:one|command))?|"
                     r"(?:one )?more time|once more|same again|try again)", t):
         return Command("repeat")
+    # "continue", "continue with the news", "carry on", "where were we": pick up what he was stopped in the middle of
+    if re.fullmatch(r"(?:(?:ok|okay|so|and|now|alright|please)[\s,]+)*(?:please )?(?:(?:continue|carry on|keep going|go on|go ahead|resume|"
+                    r"finish|keep reading|keep talking|read on)(?: please)?(?: (?:with|reading|talking|the|my|that|it|where you left off|"
+                    r"from where you (?:left off|stopped)|what you were (?:saying|reading)))*(?: (?:news|market|markets|stocks?|"
+                    r"weather|briefing|story|stories|headlines|summary|analysis|report))?|where were we|what were you saying|"
+                    r"(?:pick|carry|go|start) (?:up|on|back) (?:from )?where you (?:left off|stopped)|continue (?:from )?where you (?:left off|stopped))"
+                    r"(?: please)?", t):
+        return Command("resume")
     # "my home is Vadodara": remembered as the starting point for trips
     if m := re.fullmatch(r"(?:set )?my (?:home|home ?town|home city|city) (?:is|to) (?P<c>[a-z .'-]+)|"
                          r"i live in (?P<c2>[a-z .'-]+)|set (?:my )?home (?:city )?to (?P<c3>[a-z .'-]+)", t):
@@ -611,6 +740,15 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         if profile:
             search["profile"] = profile
         return Command("web_search", search, tier=1)
+
+    # Folders in File Explorer: "open the pictures folder" (before "open ...", which would look for an app)
+    if folder := parse_folder(t):
+        return folder
+
+    # System control (Phase 4): what is open, closing apps, laptop status, Bluetooth, locking, volume
+    system = parse_system(t)
+    if system:
+        return system
 
     # Open apps and websites: "open whatsapp, linkedin and spotify"
     m = _OPEN.match(t)

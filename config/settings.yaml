@@ -56,11 +56,13 @@ hud:                      # the JARVIS screen: an animated page in its own windo
   port: 8765
   theme: arc              # arc (cyan-blue) or violet (neon purple). You can also switch on the screen itself.
 
-interrupt:                # saying "stop" while JARVIS is talking cuts him off at once
+interrupt:                # saying "stop" while JARVIS is talking cuts him off at once. It also hears "that's enough",
+                          # "I'm done", "thank you Jarvis" and the like (see jarvis/interrupt.py)
   enabled: true           # (uses a little extra processor while he speaks)
-  floor: 0.02             # how loud (0 to 1) your voice must be, at the least, to be noticed over the room
-  margin: 2.2             # how much louder than his own echo your voice must be. Raise it if his voice
-                          # from the speakers cuts him off by itself; lower it if "stop" is often missed
+  floor: 0.012            # how loud (0 to 1) your voice must be, at the least, to be noticed over the room
+  margin: 1.4             # how much louder than his own echo (arriving about a fifth of a second late) your voice must
+                          # be. Raise it if his voice from the speakers cuts him off by itself; lower it if "stop" is
+                          # often missed. The terminal shows [overheard] lines with what was heard and what was done
 
 goodbye:
   action: quit          # what "bye", "goodnight", "see you later" do after JARVIS answers:

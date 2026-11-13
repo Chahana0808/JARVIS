@@ -217,7 +217,7 @@ lines:
     - "Understood."
     - "As you wish."
     - "Quite."
-    - "Say the word if you'd like the rest."
+    - "Say 'continue' if you'd like the rest."
   news_intro:                  # opens the news digest
     - "Here's where things stand."
     - "Here's the news, in brief."
@@ -277,6 +277,188 @@ lines:
   markets_offline:
     - "I couldn't reach the market data just now."
     - "The market feed isn't answering. Ask me again in a moment."
+  windows_list:                # {count}, {apps}
+    - "You have {count} open: {apps}."
+    - "Open right now: {apps}."
+    - "I can see {apps}."
+  windows_more:                # {count}, {apps}, {more}
+    - "You have {count} open. The front ones are {apps}, and {more} more."
+    - "{count} apps are open: {apps}, and {more} others."
+  windows_none:
+    - "Nothing else is open, as far as I can see."
+    - "Just me. Nothing else is open."
+  front_window:                # {app}
+    - "You're in {app}."
+    - "{app} is in front."
+    - "That's {app} in front of you."
+  front_window_title:          # {app}, {title}
+    - "{app} is in front, showing {title}."
+    - "You're in {app}, on {title}."
+  now_playing:                 # {service}, {title}
+    - "On {service}: {title}."
+    - "That's {title}, on {service}."
+    - "{service} has {title} on."
+  now_playing_none:
+    - "I can't see anything playing. I read window titles, so a video has to be open in a browser tab, and Spotify's title shows the track."
+    - "Nothing playing that I can tell. I only see window titles, so the tab or app needs to be open."
+  close_done:                  # {apps}
+    - "Closed {apps}."
+    - "{apps} closed."
+    - "Done. {apps} closed."
+  close_stuck:                 # {done}, {left}
+    - "Closed {done}. {left} is still open, probably asking you to save something."
+    - "{done} closed. {left} didn't close; it may be waiting on you."
+  close_stuck_all:             # {left}
+    - "{left} didn't close; it may be asking you to save something. I don't force-close things."
+    - "Still open: {left}. It may be waiting for you to save. I won't force it."
+  close_none:                  # {name}
+    - "I can't see {name} open."
+    - "{name} doesn't seem to be open."
+  close_protected:             # {apps}
+    - "I'll leave {apps} alone. Closing that would cut me off."
+    - "Not {apps}. That's what I run on."
+  close_all_none:
+    - "There's nothing else to close."
+    - "Everything that can be closed is closed."
+  close_confirm:               # {apps}
+    - "That would close {apps}. Say yes to go ahead."
+    - "I'd be closing {apps}. Shall I? Say yes or no."
+    - "Close {apps}? Say yes to confirm."
+  close_confirm_kept:          # {kept}
+    - "I'm leaving {kept} alone."
+    - "{kept} stays open."
+  confirm_no:
+    - "Very well. Everything stays open."
+    - "Understood. I've left it all as it was."
+  confirm_unclear:
+    - "A yes or a no, please."
+    - "Yes to go ahead, or no to leave it."
+  status_storage:              # {percent}, {free}, {total}
+    - "Storage is {percent} percent used, with {free} gigabytes free of {total}."
+    - "You have {free} gigabytes free out of {total}. That's {percent} percent used."
+  status_memory:               # {percent}, {free}, {total}
+    - "Memory is {percent} percent used, with {free} gigabytes free of {total}."
+    - "{free} gigabytes of memory are free. {percent} percent is in use."
+  status_cpu:                  # {cpu}
+    - "The processor is at {cpu} percent."
+    - "Processor load is {cpu} percent right now."
+  status_all:                  # {cpu}, {ram}, {free}, {power}
+    - "The processor is at {cpu} percent, memory is {ram} percent used, and you have {free} gigabytes of storage free. {power}"
+    - "CPU {cpu} percent, memory {ram} percent, {free} gigabytes of storage free. {power}"
+  bluetooth_state_on:
+    - "Bluetooth is on."
+    - "It's on."
+  bluetooth_state_off:
+    - "Bluetooth is off."
+    - "It's off."
+  bluetooth_none:
+    - "I can't find a Bluetooth radio on this laptop."
+  bluetooth_switched_on:
+    - "Bluetooth is on."
+    - "Done. Bluetooth is on."
+  bluetooth_switched_off:
+    - "Bluetooth is off."
+    - "Done. Bluetooth is off."
+  bluetooth_already_on:
+    - "It was already on."
+    - "Bluetooth is already on."
+  bluetooth_already_off:
+    - "It was already off."
+    - "Bluetooth is already off."
+  bluetooth_failed:            # {state}
+    - "Windows didn't take that. Bluetooth is still {state}."
+    - "I asked, but Bluetooth is still {state}."
+  bluetooth_error:
+    - "I couldn't reach the Bluetooth switch just now."
+  screen_lock:
+    - "Locking the screen."
+    - "Locking up."
+  screen_display_off:
+    - "Display off. Touch a key to wake it."
+    - "Screen off. Any key brings it back."
+  screen_saver_started:
+    - "Starting the screen saver."
+  screen_saver_none:
+    - "No screen saver is set, so I've turned the display off instead."
+  volume_up:
+    - "Louder."
+    - "Turned it up."
+  volume_down:
+    - "Quieter."
+    - "Turned it down."
+  volume_set:                  # {level}
+    - "Volume at about {level} percent."
+    - "Set to about {level} percent."
+  volume_mute:
+    - "Mute toggled."
+    - "Sound switched, muted or unmuted."
+  system_error:
+    - "Windows wouldn't allow that."
+    - "That didn't go through."
+  folder_opened:               # {folder}
+    - "Opening {folder}."
+    - "{folder}, coming up in File Explorer."
+    - "Here's {folder}."
+  folder_missing:              # {name}
+    - "I couldn't find a folder called {name}."
+    - "No folder called {name} that I can see. Try its usual name."
+  internet_up:                 # {detail} = the Wi-Fi name
+    - "Yes, you're online, on {detail}."
+    - "Connected. You're on {detail}."
+  internet_up_plain:
+    - "Yes, you're online."
+    - "The internet is up."
+  internet_down:
+    - "No, there's no internet connection right now."
+    - "You're offline at the moment."
+  wifi_connected:              # {ssid}, {signal}
+    - "You're connected to {ssid}, with the signal at {signal} percent."
+    - "{ssid}. Signal's at {signal} percent."
+  wifi_none:
+    - "Wi-Fi isn't connected to anything right now."
+  wifi_absent:
+    - "I can't find a Wi-Fi adapter on this laptop."
+  setting_on:                  # {label}
+    - "{label} is on."
+    - "Yes, {label} is on."
+  setting_off:                 # {label}
+    - "{label} is off."
+    - "No, {label} is off."
+  setting_unknown:             # {label}
+    - "I can't read {label} on this laptop."
+    - "Windows won't tell me about {label} from here."
+  not_allowed_screen:
+    - "I only lock the screen. Turning the display off or starting a screen saver isn't something I do."
+    - "Locking is all I do to the screen. The display and the screen saver are yours."
+  not_allowed_setting:         # {label}
+    - "I can tell you about {label}, but I don't change it."
+    - "{label} is yours to switch. I only read it."
+  busy_confirm:                # {app}, {why}
+    - "{app} {why}. Do you still want me to close it? Say yes or no."
+    - "Careful, {app} {why}. Close it anyway?"
+    - "{app} {why}, so a task may be running. Still want it closed?"
+  busy_confirm_many:           # {apps}
+    - "{apps} look busy, so tasks may be running. Do you still want me to close them? Say yes or no."
+    - "{apps} seem to be working on something. Close them anyway?"
+  busy_no:
+    - "Understood. I'll leave it running."
+    - "Very well. It stays open."
+  volume_level:                # {level}
+    - "Volume is at {level} percent."
+    - "{level} percent."
+  volume_muted:
+    - "Muted."
+    - "Sound is off."
+  volume_unmuted:
+    - "Sound is back on."
+    - "Unmuted."
+  resume_go:
+    - "Carrying on."
+    - "Picking up where I left off."
+    - "Right, as I was saying."
+  resume_nothing:
+    - "I wasn't in the middle of anything. Ask me for the news or the market and I'll start again."
+    - "Nothing paused that I can continue. Shall I read the news or the market afresh?"
   hud_opened:
     - "Screen's up."
     - "Bringing up the display."
