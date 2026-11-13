@@ -112,7 +112,7 @@ def test_which_profile_was_meant(profiles, spoken, expected):
 
 def test_what_jarvis_says_when_asking(profiles):
     assert chrome.spoken_options(profiles, ALIASES) == "Personal, Work or College"      # "uni" is the same profile as "college"
-    assert chrome.spoken_options(profiles, {}) == "Chahana, Gsfcuniversity.ac.in, Rohan or Meera"
+    assert chrome.spoken_options(profiles, {}) == "Chahana, Gsfcuniversity.ac.in, Rohan, Meera or Work"      # up to five options are listed
 
 
 # ------------------------------------------------------------------ the whole conversation
