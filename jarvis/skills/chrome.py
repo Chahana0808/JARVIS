@@ -91,7 +91,7 @@ def match(spoken: str, profiles: list[Profile], aliases: dict | None = None) -> 
     return []
 
 
-def spoken_options(profiles: list[Profile], aliases: dict | None = None, limit: int = 4) -> str:
+def spoken_options(profiles: list[Profile], aliases: dict | None = None, limit: int = 5) -> str:
     """What to say when asking which profile: your nicknames if you set any, else the names."""
     nicknames, seen = [], set()
     for key in (aliases or {}):               # one nickname per profile: "personal" and "main" are one choice
@@ -100,7 +100,7 @@ def spoken_options(profiles: list[Profile], aliases: dict | None = None, limit: 
             seen.add(found[0].dir)
             nicknames.append(key)
     names = nicknames or list(dict.fromkeys(p.name for p in profiles))
-    names = [n[:1].upper() + n[1:] if n.islower() else n for n in names[:limit]]
+    names = [" ".join(w[:1].upper() + w[1:] for w in n.split()) if n.islower() else n for n in names[:limit]]
     if len(names) <= 1:
         return "".join(names)
     return ", ".join(names[:-1]) + " or " + names[-1]
