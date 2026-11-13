@@ -125,6 +125,7 @@ def jarvis(profiles):
     j.apps = AppIndex(apps=[{"name": "WhatsApp", "id": "wa"}, {"name": "Spotify", "id": "sp"}], aliases={},
                       websites={"youtube": "https://www.youtube.com", "gmail": "https://mail.google.com"})
     j.profiles, j.chrome_aliases, j.chrome_cfg = profiles, ALIASES, {"default_profile": "ask"}
+    j.profile_order = chrome.ordered(profiles, [], ALIASES)
     j.persona.rng = random.Random(1)
     return j
 
@@ -139,7 +140,7 @@ def test_without_a_profile_jarvis_asks_and_then_searches(jarvis):
     keep = jarvis.handle("search how to bake bread on youtube")
     assert keep is True and jarvis.pending is not None
     assert jarvis.last["result"]["asked"] == "profile"
-    assert any("Personal" in detail for state, detail in jarvis.events if state == "jarvis")   # the options were said
+    assert any(state == "profiles" for state, _ in jarvis.events)     # the numbered list was shown on screen
     jarvis.handle("college")
     assert jarvis.pending is None
     assert jarvis.last["intent"] == "profile_choice" and jarvis.last["result"]["profile"] == "gsfcuniversity.ac.in"

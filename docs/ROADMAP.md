@@ -64,3 +64,21 @@ or another free voice engine.
 - Understands: "search how to bake bread on YouTube", "open LinkedIn and search Satya Nadella",
   "Google best laptops", "play despacito", "look up Taj Mahal on Wikipedia".
 - Opening a website ("open YouTube") also goes through Chrome and the profile question.
+
+## Profile choice, as changed after C's third live test (2026-11-13)
+- JARVIS now only asks "Which profile?" aloud. The numbered list of profiles is printed on
+  screen (and will appear on the HUD), and C answers "first", "second one", "number five",
+  "the sixth", or a name or nickname. The numbering follows the `order:` list in
+  `config/local_chrome.yaml`, so her five most-used profiles are 1 to 5.
+- If the fast speech model mishears the answer, the more careful one gets a second try
+  before he asks again.
+- "Open Chrome" asks for a profile too, and "open Chrome on my extra profile" uses it.
+
+## Open question: a cloud brain (asked 2026-11-13)
+C asked whether the slow answers are a system limit, and whether the DeepSeek API is safe.
+- Slow answers are the laptop plus the local model: about 12 words a second on a 15 W
+  processor, and the model takes several seconds to load the first time. Commands handled by
+  rules are instant.
+- DeepSeek: its published privacy policy says data is stored in China, prompts are collected,
+  they are used to train and improve models, and no zero-retention option is described.
+  See the journal for details. Decision pending with C.

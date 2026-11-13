@@ -19,6 +19,36 @@ from ..settings import load_yaml
 
 _FILLER = re.compile(r"\b(?:my|the|a|chrome|google|profile|account|one|please)\b")
 
+# Choosing by position: "first", "second one", "number five", "5th", "the sixth profile"
+_NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+            "ten": 10, "first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7,
+            "eighth": 8, "ninth": 9, "tenth": 10}
+_NUMBER_FILLER = {"the", "number", "no", "option", "profile", "account", "chrome", "please", "my", "a", "choice",
+                  "item", "pick", "use", "open", "it", "on", "in", "that", "st", "nd", "rd", "th"}
+
+
+def ordinal(spoken: str) -> int | None:
+    """'second one' -> 2, 'number five' -> 5, '5th' -> 5, 'the first profile' -> 1.
+    None when the words are not just a number (so a profile NAME is never mistaken for one)."""
+    values, leftover = [], []
+    for token in re.findall(r"[a-z]+|\d+", spoken.lower()):
+        if token in _NUMBER_FILLER:
+            continue
+        if token.isdigit():
+            values.append((int(token), token))
+        elif token in _NUMBERS:
+            values.append((_NUMBERS[token], token))
+        else:
+            leftover.append(token)
+    if leftover or not values:
+        return None
+    if len(values) == 1:
+        return values[0][0]
+    if len(values) == 2:                      # "fifth one", "sixth one": the "one" is just a filler word
+        others = [v for v, word in values if word != "one"]
+        return others[0] if len(others) == 1 else None
+    return None
+
 
 @dataclass
 class Profile:
@@ -54,6 +84,7 @@ def load_chrome_settings() -> dict:
     settings["aliases"] = {**(settings.get("aliases") or {}), **(local.get("aliases") or {})}
     if local.get("default_profile"):
         settings["default_profile"] = local["default_profile"]
+    settings["order"] = local.get("order") or settings.get("order") or []
     return settings
 
 
@@ -62,8 +93,27 @@ def _key(text: str) -> str:
     return re.sub(r"\s+", " ", _FILLER.sub(" ", re.sub(r"[^a-z0-9@. ]", " ", text))).strip()
 
 
-def match(spoken: str, profiles: list[Profile], aliases: dict | None = None) -> list[Profile]:
-    """Which profile(s) did you mean? One result = clear. Several = ask again. None = unknown."""
+def ordered(profiles: list[Profile], order: list | None = None, aliases: dict | None = None) -> list[Profile]:
+    """The numbering shown on screen and used for "second one": the profiles named in your
+    `order:` list first (by name or nickname), then any others in Chrome's own order."""
+    result: list[Profile] = []
+    for entry in order or []:
+        found = match(str(entry), profiles, aliases)
+        if found and found[0] not in result:
+            result.append(found[0])
+    return result + [p for p in profiles if p not in result]
+
+
+def match(spoken: str, profiles: list[Profile], aliases: dict | None = None,
+          numbered: list[Profile] | None = None) -> list[Profile]:
+    """Which profile(s) did you mean? One result = clear. Several = ask again. None = unknown.
+
+    numbered: the on-screen list. If given, "first", "second one", "number 5" pick by position.
+    """
+    if numbered:
+        position = ordinal(spoken)
+        if position is not None:
+            return [numbered[position - 1]] if 1 <= position <= len(numbered) else []
     raw = spoken.lower().strip(" .,!?")
     folder = [p for p in profiles if p.dir.lower() == raw]       # "profile 9" names the folder exactly
     if folder:
@@ -73,6 +123,10 @@ def match(spoken: str, profiles: list[Profile], aliases: dict | None = None) -> 
         return []
     aliases = {_key(k): v for k, v in (aliases or {}).items()}
     wanted = aliases.get(q)                       # a nickname you set up: "personal" -> "Profile 15"
+    if not wanted and len(q) >= 4 and aliases:    # a near miss of a nickname: "person" -> "personal"
+        close = sorted(((fuzz.ratio(q, key), key) for key in aliases if key), reverse=True)
+        if close and close[0][0] >= 82 and (len(close) == 1 or close[1][0] < close[0][0]):
+            wanted = aliases[close[0][1]]
     if wanted:
         w = _key(str(wanted))
         hits = [p for p in profiles if p.dir.lower() == str(wanted).lower() or _key(p.name) == w]

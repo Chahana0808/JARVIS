@@ -25,7 +25,7 @@ _FIRST_SENTENCE = re.compile(r"^(.*?)([.!?])(?=\s|$)", re.DOTALL)
 
 # Blanks that hold proper names. A line starting with one keeps its capital letter
 # when your name is put in front ("C, WhatsApp is open", never "C, whatsApp is open").
-_PROPER_BLANKS = ("{app}", "{apps}", "{missing}", "{feature}", "{date}", "{weekday}", "{month}", "{name}")
+_PROPER_BLANKS = ("{app}", "{apps}", "{missing}", "{feature}", "{date}", "{weekday}", "{month}", "{name}", "{site}")
 _I_WORDS = ("i", "i'm", "i'd", "i'll", "i've")
 
 

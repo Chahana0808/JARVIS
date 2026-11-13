@@ -53,8 +53,8 @@ _TAG_RULES = (
 )
 _NOW_RULE = (
     "Each user message may begin with a note like [Now: Friday 13 November 2026, 9:05 PM. "
-    "Battery 80%, charging.]. It is the real, current date, time and battery level. "
-    "Rely on it for anything about the date, day, time or battery, and never guess these. "
+    "]. It is the real, current date and time. "
+    "Rely on it for the date, day or time and never guess them, but never bring them up unless asked. "
     "Never mention the note itself. "
     "For facts about the world that you are not certain of, say you would need to look "
     "it up rather than guessing."

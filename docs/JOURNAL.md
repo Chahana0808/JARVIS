@@ -226,3 +226,29 @@ a few wake replies with her name typed in): kept as is.
 - C's live test of "Jarvis", "J", "Hey J", searches and the profile question.
 - Whether the guessed profile nicknames are right.
 - The voice (deferred by C). Phase 3 (visual briefings) is next.
+
+### 2026-11-13 (later) — third live test: profile choice by number
+
+**What C's live test showed** (plugged in; Phase 2 on her real Chrome list): app opening, goodnight,
+and the new "short name" wake all worked. The weak point was **speech recognition of short answers**.
+Asked "which profile?", the fast model heard "Person", "We're smooth", "First, we're providing
+them", "Force none, profile" and "Je hu do wu". Reading five names aloud every time was also too long.
+
+**Changes**
+- JARVIS now only asks "Which profile?" (several wordings). The **numbered list is printed on screen**; C answers
+  "first", "second one", "number five", "5th", "the sixth", or a name or nickname. Numbers are understood in code
+  (`ordinal()` in `skills/chrome.py`), so no number aliases are needed in the private file.
+- Numbering comes from a new `order:` list in `config/local_chrome.yaml` (her five most-used first, then the rest).
+- A near miss of a nickname now matches ("person" for "personal").
+- A misheard answer gets a second opinion from the careful speech model before he asks again.
+- "Open Chrome" (the app) now asks for a profile too; "open Chrome on extra account" uses that profile.
+- The chat model no longer volunteers the battery level in unrelated answers (it said "Battery at 44%" after "You're welcome").
+- A site name keeps its capitals when a name is added ("C, YouTube, searching...").
+- Tests: 298 quick tests pass. Real-profile checks were dry runs: nothing was opened in her Chrome.
+
+**C's questions about the language model** (details in `docs/ROADMAP.md`)
+- Why are model-based answers slow? The laptop and the local model (see Phase 0 numbers); not a bug.
+- DeepSeek via API: its policy (read 2026-11-13) says data is stored in the People's Republic of China,
+  prompts are collected and used to "train and improve" models, retention is not limited to a stated period,
+  and no zero-data-retention option is described. A secure connection (HTTPS) protects the data in transit only;
+  it does not control what the provider does with it afterwards. No cloud service was added. Decision pending.

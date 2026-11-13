@@ -164,18 +164,20 @@ lines:
     - "Search for what?"
     - "What shall I look up?"
   # {options} = personal, college or work   (your nicknames, or your Chrome profile names)
+  # The numbered list of profiles is shown on screen; only the question is spoken.
   ask_profile:
-    - "Which profile? {options}?"
-    - "Which Chrome profile should I use? {options}?"
-    - "Which profile, {options}?"
-    - "Which one: {options}?"
+    - "Which Chrome profile should I open it on?"
+    - "Which profile?"
+    - "On which profile?"
+    - "Which Chrome profile do you want?"
+    - "Which profile shall I use?"
   profile_unknown:
-    - "I don't know that profile. {options}?"
-    - "Which one? I have {options}."
-    - "Not sure which that is. {options}?"
-  profile_several:             # {options} = the names that matched
-    - "That matches {options}. Which one?"
-    - "I have more than one: {options}. Which?"
+    - "I didn't catch that. Say the profile's number or name."
+    - "Sorry, which one? You can say its number."
+    - "Not sure which that is. Try its number."
+  profile_several:
+    - "That matches more than one. Say the number."
+    - "More than one of those. Which number?"
 
   # {time}            = 10:24 PM
   # {time_words}      = twenty past ten / 24 minutes past ten / quarter to midnight / almost eleven
