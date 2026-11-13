@@ -218,6 +218,31 @@ lines:
     - "As you wish."
     - "Quite."
     - "Say the word if you'd like the rest."
+  news_intro:                  # opens the news digest
+    - "Here's where things stand."
+    - "Here's the news, in brief."
+    - "The headlines, in short."
+    - "Here's what the world has been up to."
+  news_outro:                  # closes the news digest (the detail is on the screen)
+    - "That's the gist. The rest is on screen; say 'tell me more about the second one' for any story."
+    - "All of it is on screen. Pick a story and I'll dig in."
+    - "The full list is up on the screen. Ask me to go deeper on anything."
+  screen_outro:                # closes a one-topic news summary
+    - "The detail is on your screen."
+    - "The rest is up on the screen."
+    - "More on the screen, if you want to read on."
+  deep_outro:                  # closes a deep dive
+    - "The rest of the coverage is on screen."
+    - "The full coverage is up on the screen, if you'd like to read on."
+    - "Every report is on screen, with the sources."
+  markets_intro:               # opens the market summary
+    - "Here's the market picture."
+    - "Here's how the market looks."
+    - "Let me read the market for you."
+  markets_outro:               # closes the market summary
+    - "Every chart and its full analysis is on screen. That's a technical read, not financial advice."
+    - "The charts and the full read are on screen. As ever, a technical read and not advice."
+    - "The detail is on screen. This is a technical read of recent prices, not financial advice."
   news_wait:                   # said while the headlines are being collected (a few seconds)
     - "Let me read the wires."
     - "One moment while I collect the headlines."

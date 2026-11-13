@@ -173,7 +173,7 @@ def _rsi_words(value: float | None) -> str:
     if value is None:
         return ""
     if value >= 70:
-        return f"The RSI is {value:.0f}, which is stretched on the upside, so a pause or pullback would not be a surprise."
+        return f"The RSI is {value:.0f}, which is stretched on the upside, so a breather or pullback would not be a surprise."
     if value <= 30:
         return f"The RSI is {value:.0f}, which is stretched on the downside, so a bounce is possible."
     if value >= 55:
@@ -229,11 +229,11 @@ def mood(indices: list[dict], stocks: list[dict]) -> tuple[str, str]:
     today_up = sum(1 for q in leaders if q["up"])
     breadth = (sum(1 for q in stocks if q["up"]), len(stocks)) if stocks else None
     if ups == len(leaders) and today_up == len(leaders):
-        level, line = "positive", "The broad picture is positive: the main indices are rising and trading above their averages."
+        level, line = "positive", "The broad picture is positive: the main indices are rising and above their averages."
     elif downs == len(leaders):
-        level, line = "negative", "The broad picture is weak: the main indices are trading below their averages."
+        level, line = "negative", "The broad picture is weak: the main indices are below their averages."
     elif ups == len(leaders) and today_up < len(leaders):
-        level, line = "cautious", "The trend is still up, but today's move is lower, so this looks like a pause rather than a reversal, for now."
+        level, line = "cautious", "The trend is still up, but today is lower, so this looks like a breather, not a reversal."
     else:
         level, line = "mixed", "The picture is mixed: the indices are not pointing the same way."
     if breadth:
@@ -241,18 +241,69 @@ def mood(indices: list[dict], stocks: list[dict]) -> tuple[str, str]:
     return level, line
 
 
+def _verdict(q: dict) -> str:
+    """What a chart adds up to, in one short sentence: the trend, and whether it looks stretched or oversold."""
+    trend, rsi = q.get("trend"), q.get("rsi")
+    base = {"up": "The trend is up", "down": "The trend is down", "mixed": "The picture is mixed"}.get(trend or "")
+    if rsi is not None and rsi >= 70:
+        return (f"{base}, but it" if base else "It") + " looks stretched, so a breather would not be a surprise."
+    if rsi is not None and rsi <= 30:
+        return (f"{base}, though it" if base else "It") + " looks oversold, so a bounce is possible."
+    if base:
+        extra = (" and momentum is healthy" if trend == "up" and rsi is not None and rsi >= 55
+                 else " and momentum is soft" if trend == "down" and rsi is not None and rsi <= 45 else "")
+        return f"{base}{extra}."
+    return ""
+
+
+def headline(q: dict, detail: int = 1) -> str:
+    """A short spoken read of one chart (the screen has the full analysis). detail 0: one sentence (price, today, the
+    month); 1: plus what it adds up to (trend and momentum); 2: plus the level to watch. Written to avoid words the
+    "stop" listener acts on (pause, quiet, enough...), since JARVIS's own voice reaches his microphone."""
+    today = _move(q["pct"], "flat")
+    line = f"{q['name']} is at {_money(q)}, " + (f"{today} today" if today != "flat" else "flat today")
+    month = q.get("ret20")
+    if month is not None and abs(month) >= 0.05:
+        opposite = q["pct"] is not None and abs(q["pct"]) >= 0.05 and (month > 0) != (q["pct"] > 0)
+        line += f"{', though' if opposite else ', and'} {_move(month)} over the month"
+    line += "."
+    if detail < 1:
+        return line
+    verdict = _verdict(q)
+    if verdict:
+        line += " " + verdict
+    if detail >= 2:
+        trend = q.get("trend")
+        high, low, s20 = q.get("high20"), q.get("low20"), q.get("sma20")
+        if high and s20 and trend == "up":
+            line += f" A close above {_num(high)} would extend the move; a slip below {_num(s20)} would weaken it."
+        elif low and s20 and trend == "down":
+            line += f" A recovery above {_num(s20)} would be the first sign of strength; a close below {_num(low)} would extend the fall."
+        elif high and low:
+            line += f" It has been moving between {_num(low)} and {_num(high)}, and a move outside that range would set the next direction."
+    return line
+
+
 def overview(indices: list[dict], stocks: list[dict]) -> list[dict]:
-    """The spoken market read as passages: [{'say', 'focus'}], each naming the chart it is about."""
-    script = []
+    """The spoken market summary as passages [{'say', 'focus'}]: the overall mood, one short read per index, and the
+    strongest and weakest share on the list. Brief on purpose: every chart and its full analysis are on the screen."""
+    level, line = mood(indices, stocks)
+    script = [{"say": line, "focus": None}] if line else []
+    seen = ""
     for q in indices:
-        script.append({"say": narrate(q), "focus": q["symbol"]})
+        said = headline(q, 1)
+        verdict = _verdict(q)
+        if verdict and verdict == seen:                    # the second index says the same: don't repeat it word for word
+            said = headline(q, 0) + " It tells the same story."
+        seen = verdict or seen
+        script.append({"say": said, "focus": q["symbol"]})
     if stocks:
         ranked = sorted(stocks, key=lambda q: q["pct"], reverse=True)
         best, worst = ranked[0], ranked[-1]
-        script.append({"say": f"On your watchlist, {best['name']} is the strongest today, {_move(best['pct'], 'flat')}, and "
-                              f"{worst['name']} is the weakest, {_move(worst['pct'], 'flat')}.", "focus": None})
-        for q in ranked:
-            script.append({"say": narrate(q, brief=True), "focus": q["symbol"]})
-    level, line = mood(indices, stocks)
-    script.append({"say": f"{line} That is a technical read of recent prices, not financial advice.", "focus": None})
+        lead = (f"{best['name']} is the strongest today, {_move(best['pct'])}" if best["pct"] > 0.05 else
+                f"{best['name']} held up best, {_move(best['pct'], 'flat on the day')}")
+        tail = (f"{worst['name']} the weakest, {_move(worst['pct'])}" if worst["pct"] < -0.05 else
+                f"{worst['name']} the slowest, {_move(worst['pct'], 'flat')}")
+        script.append({"say": f"On your watchlist, {lead}, and {tail}." if best is not worst else
+                              f"On your watchlist, {best['name']} is {_move(best['pct'], 'flat')} today.", "focus": best["symbol"]})
     return script

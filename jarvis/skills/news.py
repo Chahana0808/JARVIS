@@ -107,14 +107,27 @@ def age_words(hours: float) -> str:
     return f"{int(hours // 24)} d ago"
 
 
+_ABBREVIATIONS = re.compile(r"(?:\b(?:U\.S|U\.K|U\.N|E\.U|Mr|Mrs|Ms|Dr|Prof|St|Inc|Ltd|Co|Corp|vs|No|Rs|Jr|Sr|approx|etc)|\b[A-Z])\.$")
+
+
+def _sentences(text: str) -> list[str]:
+    """Split into sentences without breaking after "U.S.", "Dr.", "Inc." or an initial ("S. Jaishankar")."""
+    out: list[str] = []
+    for part in re.split(r"(?<=[.!?])\s+", text):
+        if out and _ABBREVIATIONS.search(out[-1]):
+            out[-1] += " " + part
+        else:
+            out.append(part)
+    return out
+
+
 def shorten(text: str, limit: int = 240) -> str:
     """Whole sentences up to `limit` characters (a long first sentence is cut at a word instead)."""
     text = _plain(text)
     if len(text) <= limit:
         return text
-    sentences = re.split(r"(?<=[.!?])\s+", text)
     out = ""
-    for s in sentences:
+    for s in _sentences(text):
         if out and len(out) + len(s) + 1 > limit:
             break
         out = f"{out} {s}".strip()
@@ -302,6 +315,21 @@ def story_lines(story: dict, summary_chars: int = 200, min_outlets: int = 2) -> 
     if len(story.get("also") or []) + 1 >= min_outlets:
         outlets = story["also"][:3]
         line += f" Also covered by {', '.join(outlets[:-1]) + ' and ' + outlets[-1] if len(outlets) > 1 else outlets[0]}."
+    return line
+
+
+def gist(story: dict, summary_chars: int = 0) -> str:
+    """A story as a SHORT spoken line: its headline and, if asked for, the first whole sentence(s) of its summary
+    (never a sentence cut off halfway). A story three or more outlets are running says so. The screen carries the rest."""
+    title = shorten(story["title"], 130).rstrip(".!?")
+    line = f"{title}."
+    if summary_chars:
+        summary = shorten(story.get("summary", ""), summary_chars)
+        if summary and not summary.endswith("…") and not summary.lower().startswith(title.lower()[:30]):
+            line += f" {summary if summary.endswith(('.', '!', '?')) else summary + '.'}"
+    outlets = len(story.get("also") or []) + 1
+    if outlets >= 3:
+        line += f" {outlets} outlets are covering it."
     return line
 
 

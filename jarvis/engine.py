@@ -668,6 +668,14 @@ class Jarvis:
         if isinstance(script, str):                          # weather: one short answer, said by the caller
             intro = p.line("briefing_intro", address=False) + " " if p.rng.random() < 0.4 else ""
             return intro + script, {"briefing": kind, "shown": shown}
+        # A short spoken summary, framed so it neither starts nor ends abruptly: the screen carries the detail
+        intro, outro = {"digest": ("news_intro", "news_outro"), "news": (None, "screen_outro"),
+                        "deepdive": (None, "deep_outro"), "markets": ("markets_intro", "markets_outro")}.get(
+                            data["type"], (None, None))
+        if intro:
+            script = [{"say": p.line(intro, address=False), "focus": None}] + script
+        if outro:
+            script = script + [{"say": p.line(outro, address=False), "focus": None}]
         spoken = self._speak_script(script)
         return spoken, {"briefing": kind, "shown": shown, "stories": len(stories), "_spoken": True}
 
@@ -683,6 +691,8 @@ class Jarvis:
                 self._to_hud("focus", {"id": passage["focus"]})
                 if self.context:
                     self.context["focus"] = passage["focus"]
+            elif "focus" in passage:                         # an introduction or closing line: nothing lit up
+                self._to_hud("focus", {"id": None})
             self.emit("jarvis", passage["say"])
 
         with self._barge_in():                               # one listener for the whole briefing

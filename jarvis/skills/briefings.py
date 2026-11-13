@@ -13,6 +13,16 @@ from . import article, markets, news, travel, weather
 
 
 _TOPIC_NAMES = {"india": "India", "world": "the world", "politics": "politics"}
+# How each section of the digest is introduced when read aloud (varied, so it doesn't sound like a list)
+_DIGEST_LEAD = {"world": "Around the world:", "india": "In India:", "politics": "In politics:",
+                "technology": "In technology:", "business": "In business:", "sports": "In sport:"}
+
+
+def _digest_lead(topic: str, position: int, total: int) -> str:
+    lead = _DIGEST_LEAD.get(topic) or f"In {_topic_name(topic)}:"
+    if total >= 3 and position == total - 1:                         # the last one: "And in sport: ..."
+        lead = "And " + lead[0].lower() + lead[1:]
+    return lead
 
 
 def _topic_name(topic: str | None) -> str:
@@ -130,7 +140,8 @@ class Briefings:
         data = {"type": "news", "topic": topic or "top stories", "topics": self.topics, "items": items}
         n = int(self.news_cfg.get("spoken", 3))
         script = [{"say": f"Latest in {_topic_name(topic)}." if topic else "Here are the top stories.", "focus": None}]
-        script += [{"say": news.story_lines(s), "focus": s["id"]} for s in items[:n]]
+        chars = int(self.news_cfg.get("spoken_summary_chars", 130))
+        script += [{"say": news.gist(s, chars), "focus": s["id"]} for s in items[:n]]
         return data, script
 
     def news_digest(self):
@@ -144,11 +155,15 @@ class Briefings:
         if not sections:
             raise BriefingError("offline", "empty feeds")
         data = {"type": "digest", "sections": sections, "topics": self.topics}
+        # Aloud: the lead story of each section, headline only. The screen carries every story and its explanation;
+        # "tell me more about the second one" goes deeper into any of them.
+        aloud = max(int(self.news_cfg.get("digest_spoken", 1)), 1)
+        chars = int(self.news_cfg.get("digest_summary_chars", 0))
         script = []
-        for section in sections:
-            for i, story in enumerate(section["items"]):
-                lead = f"In {_topic_name(section['topic'])}: " if i == 0 else ""
-                script.append({"say": lead + news.story_lines(story, 170), "focus": story["id"]})
+        for position, section in enumerate(sections):
+            lead = _digest_lead(section["topic"], position, len(sections))
+            for i, story in enumerate(section["items"][:aloud]):
+                script.append({"say": (lead + " " if i == 0 else "") + news.gist(story, chars), "focus": story["id"]})
         return data, script
 
     def news_deep(self, subject: str | None = None, story: dict | None = None):
@@ -183,17 +198,20 @@ class Briefings:
                 "sources": sorted({s["source"] for s in found} | {o for s in found for o in s["also"]})}
         script = [{"say": f"Here's what I found on {_short_label(label)}.", "focus": lead["id"]}]
         paragraphs = lead["paragraphs"][:2]
-        if paragraphs:
-            script.append({"say": f"{lead['source']} reports: {news.shorten(paragraphs[0], 300)}", "focus": lead["id"]})
-            script += [{"say": news.shorten(p, 300), "focus": lead["id"]} for p in paragraphs[1:2]]
+        if paragraphs:                                                  # the article's own opening, in whole sentences
+            first = news.shorten(paragraphs[0], int(self.news_cfg.get("deep_chars", 280)))
+            if len(first) < 120 and len(paragraphs) > 1:
+                first += " " + news.shorten(paragraphs[1], 160)
+            script.append({"say": f"{lead['source']} reports: {first}", "focus": lead["id"]})
         else:
-            script.append({"say": news.story_lines(lead), "focus": lead["id"]})
+            script.append({"say": news.gist(lead, int(self.news_cfg.get("deep_chars", 280))), "focus": lead["id"]})
         if lead["also"]:
-            outlets = lead["also"][:4]
+            outlets = lead["also"][:3]
             script.append({"say": "It's also being covered by " + (", ".join(outlets[:-1]) + " and " + outlets[-1]
                                                                    if len(outlets) > 1 else outlets[0]) + ".", "focus": lead["id"]})
-        for other in others[:3]:
-            script.append({"say": f"{other['source']}: " + news.story_lines(other, 200), "focus": other["id"]})
+        if others:                                                      # the other reports: on screen, one line aloud
+            script.append({"say": f"Another report, from {others[0]['source']}: " + news.shorten(others[0]["title"], 110).rstrip(".!?") + ".",
+                           "focus": others[0]["id"]})
         return data, script
 
     # ------------------------------------------------------------------ markets
@@ -231,11 +249,11 @@ class Briefings:
         data = {"type": "markets", "asked": bool(asked), "indices": shown_indices, "stocks": shown_stocks,
                 "mood": level, "summary": line}
         if asked:
-            script = [{"say": markets.narrate(q), "focus": q["symbol"]} for q in shown_indices + shown_stocks]
-            tail = "That is a technical read of recent prices, not financial advice."
+            shown = shown_indices + shown_stocks
+            detail = 2 if len(shown) == 1 else 1 if len(shown) <= 3 else 0
+            script = [{"say": markets.headline(q, detail), "focus": q["symbol"]} for q in shown]
             if missing:
-                tail = f"I couldn't find {' or '.join(m.title() for m in missing)}. " + tail
-            script.append({"say": tail, "focus": None})
+                script.append({"say": f"I couldn't find {' or '.join(m.title() for m in missing)}.", "focus": None})
         else:
             script = markets.overview(shown_indices, shown_stocks)
         return data, script

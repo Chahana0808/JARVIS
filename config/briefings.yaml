@@ -7,7 +7,12 @@ news:
   spoken: 3                                              # stories read aloud for one topic
   # "What's the news?" gives a digest: the top stories of each of these, in this order.
   digest: [world, india, politics, technology, business, sports]
-  digest_per_topic: 2
+  digest_per_topic: 2                                    # stories per section ON THE SCREEN
+  # What is read ALOUD is a short summary; the screen carries the rest.
+  digest_spoken: 1                                       # stories per section read aloud in the digest (headline only)
+  digest_summary_chars: 0                                # 0 = headline only; e.g. 110 adds the first sentence of each story's summary
+  spoken_summary_chars: 150                              # for one topic: how much of each story's explanation is read
+  deep_chars: 280                                        # for a deep dive: how much of the article's opening is read
   # Stories come from the publishers' own feeds (newest first, each with a short summary). To use other
   # feeds for a topic, list them here, for example:
   #   feeds:

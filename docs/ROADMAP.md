@@ -28,7 +28,8 @@ downloads, or actions that change things).
 | "Tell me more about this / about IBM" | Done: deep dive that reads the article itself plus other outlets' coverage; "the second one", "this one" and plain subjects all work |
 | Screen should follow what he says, with loaders and transitions | Done: loading animation, the story being read lights up, live caption |
 | Markets: all the graphs and a proper analysis in a new window | Done: charts with 20-day average, 1M/3M/6M, hover, day and 52-week ranges, RSI, trend, and a spoken and written technical read for each, plus the mood of the market |
-| Say "stop" and he stops at once | Built, **untested on her speakers**: tune `interrupt.margin` if needed |
+| Say "stop" and he stops at once | Built, but **not reliable on her speakers** (her second test, 2026-11-13 night). Cause found; fix planned and parked at her request (see the journal, "night" entry). Replies are now short, so it is needed less |
+| Replies too long; "the full picture, factual, analytical, visual, and summarised without feeling abrupt" | Done (2026-11-13 night): the screen carries everything; he speaks a 40 to 50 second summary with an opening and a closing line |
 | Download fonts | Done: Orbitron and Rajdhani (SIL OFL), bundled offline |
 | "Okay, can I plan a trip?" after the weather went to chat | Done: follow-up that reuses the last place |
 | "How about Apple?" | Done: unknown companies are looked up (Yahoo search) and analysed like the rest |

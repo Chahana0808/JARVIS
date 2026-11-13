@@ -513,12 +513,40 @@ def test_the_mood_of_the_market():
     assert markets.mood([], []) == ("mixed", "")
 
 
-def test_the_overview_names_each_chart_and_ends_with_the_caution():
+def test_the_overview_is_short_and_names_each_chart():
     indices = markets.board(["^NSEI", "^BSESN"], {"^NSEI": "Nifty 50", "^BSESN": "Sensex"}, fake_markets)
     stocks = markets.board(["RELIANCE.NS", "TCS.NS"], {"RELIANCE.NS": "Reliance", "TCS.NS": "TCS"}, fake_markets)
     script = markets.overview(indices, stocks)
-    assert [p["focus"] for p in script] == ["^NSEI", "^BSESN", None, "RELIANCE.NS", "TCS.NS", None]
-    assert "strongest today" in script[2]["say"] and script[-1]["say"].endswith("not financial advice.")
+    assert [p["focus"] for p in script][:3] == [None, "^NSEI", "^BSESN"] and len(script) == 4
+    assert script[0]["say"] == markets.mood(indices, stocks)[1]                 # the mood leads
+    assert "strongest today" in script[3]["say"] and "weakest" in script[3]["say"]
+    assert _words(script) <= 110                                                # ~40 seconds, not four minutes
+
+
+def _words(script) -> int:
+    return sum(len(p["say"].split()) for p in script)
+
+
+def test_a_chart_is_read_in_one_to_three_short_sentences():
+    q = markets.quote("RELIANCE.NS", {"RELIANCE.NS": "Reliance"}, fake_markets)
+    one, two, three = (markets.headline(q, d) for d in (0, 1, 2))
+    assert one.startswith("Reliance is at ") and one.endswith(".") and ". " not in one and "over the month" in one
+    assert len(one) < len(two) < len(three)
+    assert "The trend is up" in two and "breather" in two                        # stretched on the upside (RSI)
+    assert "A close above" in three
+    down = markets.headline(markets.quote("TCS.NS", {"TCS.NS": "TCS"}, fake_markets), 1)
+    assert "The trend is down" in down and "bounce" in down
+    assert len(three.split()) <= 70
+
+
+def test_nothing_he_says_about_markets_contains_a_word_that_means_stop():
+    from jarvis.interrupt import STOP_WORDS
+
+    indices = markets.board(["^NSEI", "^BSESN"], {"^NSEI": "Nifty 50", "^BSESN": "Sensex"}, fake_markets)
+    stocks = markets.board(["RELIANCE.NS", "TCS.NS"], {"RELIANCE.NS": "Reliance", "TCS.NS": "TCS"}, fake_markets)
+    for q in indices + stocks:
+        for d in (0, 1, 2):
+            assert not set(re.findall(r"[a-z']+", markets.headline(q, d).lower())) & STOP_WORDS
 
 
 # ------------------------------------------------------------------ briefings (screen data + spoken words)
@@ -560,15 +588,34 @@ def test_a_topic_briefing_has_stories_and_a_script_that_points_at_each():
     assert data["items"][0]["title"] == "Microsoft cloud outage enters second day" and data["items"][0]["summary"]
     assert script[0] == {"say": "Latest in technology.", "focus": None}
     assert [p["focus"] for p in script[1:]] == ["technology-0", "technology-1"]            # two are read aloud
-    assert "Engineers are restoring services region by region." in script[1]["say"] and "Also covered by BBC." in script[1]["say"]
+    assert "Engineers are restoring services region by region." in script[1]["say"]
+    assert _words(script) <= 110
 
 
 def test_the_digest_covers_every_section_and_says_which():
     data, script = make_briefings().news_digest()
     assert data["type"] == "digest" and [s["topic"] for s in data["sections"]][:3] == ["world", "india", "politics"]
-    assert script[0]["say"].startswith("In the world: ") and script[0]["focus"] == "world-0"
+    assert script[0]["say"].startswith("Around the world: ") and script[0]["focus"] == "world-0"
     assert any(p["say"].startswith("In India: ") for p in script) and any(p["say"].startswith("In politics: ") for p in script)
+    assert script[-1]["say"].startswith("And in sport: ")                          # the last section says so
     assert all(p["focus"] for p in script)
+
+
+def test_the_digest_reads_only_the_lead_story_of_each_section_but_shows_them_all():
+    data, script = make_briefings().news_digest()
+    shown = sum(len(s["items"]) for s in data["sections"])
+    assert len(script) == len(data["sections"]) < shown                            # one aloud per section, two on screen
+    assert _words(script) <= 140                                                   # under a minute of speech
+
+
+def test_spoken_stories_are_headlines_not_essays():
+    story = {"title": "Chip startup raises funds", "summary": "The round was led by two firms. More follows.", "also": ["BBC", "Mint"]}
+    assert news.gist(story) == "Chip startup raises funds. 3 outlets are covering it."
+    assert news.gist(story, 60) == "Chip startup raises funds. The round was led by two firms. More follows. 3 outlets are covering it."
+    story["also"] = ["BBC"]
+    assert news.gist(story, 60) == "Chip startup raises funds. The round was led by two firms. More follows."
+    cut = {"title": "T", "summary": "One long sentence without any stops that keeps going and going and going", "also": []}
+    assert news.gist(cut, 30) == "T."                                              # a sentence cut off halfway is not read
 
 
 def test_a_deep_dive_on_a_story_reads_the_article_and_lists_other_coverage():
@@ -581,7 +628,8 @@ def test_a_deep_dive_on_a_story_reads_the_article_and_lists_other_coverage():
     assert deep["lead"]["id"] == "deep-0" and all(i["id"].startswith("deep-") for i in deep["items"])
     assert script[0]["say"].startswith("Here's what I found on Microsoft outage disrupts email worldwide")
     assert "BBC reports: Microsoft says the outage began on Thursday" in script[1]["say"]
-    assert deep["sources"]
+    assert deep["sources"] and _words(script) <= 130
+    assert all(not p["say"].endswith("…") for p in script)                          # whole sentences only
 
 
 def test_a_deep_dive_on_a_subject_uses_the_search_and_names_it_properly():
@@ -604,14 +652,14 @@ def test_markets_briefing_overview():
     assert [q["name"] for q in data["indices"]] == ["Nifty 50", "Sensex"] and [q["name"] for q in data["stocks"]] == ["Reliance", "TCS"]
     assert data["mood"] in ("positive", "cautious", "mixed", "negative") and data["summary"]
     assert all(q["analysis"] for q in data["indices"] + data["stocks"])
-    assert script[0]["focus"] == "^NSEI" and script[-1]["say"].endswith("not financial advice.")
+    assert script[0]["focus"] is None and script[1]["focus"] == "^NSEI" and _words(script) <= 110
 
 
 def test_markets_briefing_for_named_shares_and_unknown_companies():
     b = make_briefings()
     data, script = b.markets(["TCS.NS"], ["apple"])
     assert data["asked"] and [q["symbol"] for q in data["stocks"]] == ["TCS.NS", "AAPL"] and data["stocks"][1]["name"] == "Apple Inc."
-    assert [p["focus"] for p in script] == ["TCS.NS", "AAPL", None]
+    assert [p["focus"] for p in script] == ["TCS.NS", "AAPL"]
     data, script = b.markets(["TCS.NS"], ["zzzz"])
     assert "I couldn't find Zzzz." in script[-1]["say"]
     with pytest.raises(BriefingError) as err:
@@ -710,14 +758,18 @@ def test_a_topic_is_read_story_by_story_and_each_is_lit_up(jarvis):
     assert jarvis.hud.of("briefing")[0]["type"] == "news" and jarvis.last["result"]["stories"] == 3
 
 
-def test_the_news_digest_is_a_long_read_with_a_waiting_line(jarvis):
+def test_the_news_digest_is_a_short_framed_summary_with_a_waiting_line(jarvis):
     jarvis.handle("what's the news")
     lines = said(jarvis)
     assert lines[0] in jarvis.persona.lines["news_wait"]                      # "one moment while I collect the headlines"
-    assert any(line.startswith("In the world:") for line in lines) and any(line.startswith("In politics:") for line in lines)
+    assert lines[1] in jarvis.persona.lines["news_intro"] and lines[-1] in jarvis.persona.lines["news_outro"]
+    stories = lines[2:-1]
+    assert any(line.startswith("Around the world:") for line in stories) and any(line.startswith("In politics:") for line in stories)
+    assert sum(len(line.split()) for line in lines[1:]) <= 170                # about a minute, not several
     assert jarvis.hud.of("loading")[0] == {"what": "the news"} and jarvis.hud.of("briefing")[0]["type"] == "digest"
-    assert len([d for d in jarvis.hud.of("focus") if d["id"]]) == len(lines) - 1
-    assert jarvis.context["kind"] == "digest" and len(jarvis.context["stories"]) >= 8
+    assert len([d for d in jarvis.hud.of("focus") if d["id"]]) == len(stories)
+    assert jarvis.hud.of("focus")[-1] == {"id": None}
+    assert jarvis.context["kind"] == "digest" and len(jarvis.context["stories"]) >= 8     # every story is still on screen
 
 
 def test_tell_me_more_about_the_second_one_goes_deep_on_that_story(jarvis):
@@ -756,8 +808,12 @@ def test_a_subject_is_explained_in_depth(jarvis):
 def test_markets_are_read_chart_by_chart(jarvis):
     jarvis.handle("how is the stock market doing")
     assert jarvis.hud.of("briefing")[0]["type"] == "markets"
-    assert [d["id"] for d in jarvis.hud.of("focus") if d["id"]] == ["^NSEI", "^BSESN", "RELIANCE.NS", "TCS.NS"]
-    assert said(jarvis)[0].startswith("Nifty 50 is at") and said(jarvis)[-1].endswith("not financial advice.")
+    assert [d["id"] for d in jarvis.hud.of("focus") if d["id"]] == ["^NSEI", "^BSESN", "RELIANCE.NS"]
+    lines = said(jarvis)
+    assert lines[0] in jarvis.persona.lines["markets_intro"] and lines[-1] in jarvis.persona.lines["markets_outro"]
+    assert any(line.startswith("Nifty 50 is at") for line in lines)
+    assert all("advice" in line for line in jarvis.persona.lines["markets_outro"])         # the caution is never dropped
+    assert sum(len(line.split()) for line in lines) <= 140
 
 
 def test_how_about_apple_after_the_markets_looks_it_up(jarvis):
@@ -996,3 +1052,26 @@ def test_showing_the_screen_opens_a_window_once_and_otherwise_brings_it_forward(
     hud.open_window = lambda profile_dir=None: False
     monkeypatch.setattr(window, "find_window", lambda title=window.TITLE: None)
     assert hud.show() is False                                                  # no Chrome: it says so
+
+
+def test_sentences_are_not_split_after_abbreviations():
+    text = "Huang has resigned, which could matter for national security as the U.S. responds. Dr. Rao said more would follow. Done."
+    assert news.shorten(text, 110) == "Huang has resigned, which could matter for national security as the U.S. responds."
+    assert news.shorten("Talks with S. Jaishankar began early. They ended late in the evening, officials said.", 50) \
+        == "Talks with S. Jaishankar began early."
+
+
+def test_the_watchlist_line_is_honest_when_nothing_is_rising():
+    stocks = [{"name": "Reliance", "symbol": "R", "pct": 0.0, "trend": "mixed", "up": False},
+              {"name": "TCS", "symbol": "T", "pct": -1.4, "trend": "mixed", "up": False}]
+    said = markets.overview([], stocks)[-1]["say"]
+    assert said == "On your watchlist, Reliance held up best, flat on the day, and TCS the weakest, down 1.4 percent."
+    up = [{"name": "A", "symbol": "A", "pct": 2.0, "trend": "up", "up": True}, {"name": "B", "symbol": "B", "pct": 0.5, "trend": "up", "up": True}]
+    assert markets.overview([], up)[-1]["say"] == "On your watchlist, A is the strongest today, up 2.0 percent, and B the slowest, up 0.5 percent."
+
+
+def test_a_second_index_with_the_same_verdict_does_not_repeat_it():
+    indices = markets.board(["^NSEI", "^BSESN"], {"^NSEI": "Nifty 50", "^BSESN": "Sensex"}, fake_markets)
+    first, second = [p["say"] for p in markets.overview(indices, [])[-2:]]
+    if markets._verdict(indices[0]) == markets._verdict(indices[1]):
+        assert second.endswith("It tells the same story.") and first.count("breather") <= 1

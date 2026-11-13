@@ -399,3 +399,49 @@ Then a long list of wants (table below). I took the call to do them **before Pha
 **Verification:** 573 quick tests and 12 replays of her recorded clips pass; live feeds checked for the digest, a topic, two deep dives (a headline and a subject), the market read, a company lookup ("Apple") and a failed lookup; the screen looked at in the browser pane with sample and live data (digest with a story lit up, deep dive, loader, market charts with hover and range tabs, single-stock window).
 
 **Next:** her second live test (`docs/PHASE3_CHECKLIST.md`), then Phase 4 (system control; Calculator keypresses; window titles).
+
+### 2026-11-13 (night) — C's second live look: replies too long, "stop" not heard
+
+**What she said (live, plus the screenshot):** the screen is good ("css looks nice"). Two problems: "stop" is not working, and the
+news and market replies are "really long". She wants *the full picture, presented factually, analytically and visually*: the screen
+carries the data and JARVIS **summarises** it, but a summary must not feel abrupt. She then told me to **leave the stop work for now**
+(I had spent about 35 minutes on it) and do the shortening first; the proper test comes after Phase 4.
+
+**Spoken replies shortened** (the screen is unchanged and still shows everything):
+
+| Reply | Before | Now |
+|---|---|---|
+| Market summary | Two paragraphs per index plus the watchlist: about 600 words, 4 minutes (her audit log: 58 s for just two charts before she stopped it) | Mood of the market, one short read per index (price, today, the month, what it adds up to), best and worst share: about 100 words, 40 s |
+| One or three named shares | Full paragraph each | 1 share: three short sentences, with the level to watch; 2 to 3 shares: two sentences each; more: one |
+| News digest | 2 stories per section with explanations (3+ minutes) | The lead story of each section, headline only ("Around the world: ...", "In India: ...", "And in sport: ..."): about 95 words, 36 s. Two stories per section stay on screen |
+| One topic | 3 stories with long summaries | 3 stories, headline plus the first whole sentence of the explanation (about 85 words) |
+| Deep dive | Opening paragraphs of three articles | Lead article's opening (whole sentences), who else covers it, one other report: about 60 words |
+
+* **Not abrupt:** every briefing now has an opening line and a closing line chosen from varied persona lines (`news_intro`, `news_outro`,
+  `screen_outro`, `deep_outro`, `markets_intro`, `markets_outro`): "That's the gist. The rest is on screen; say 'tell me more about the
+  second one' for any story." The market closing always carries "a technical read, not financial advice".
+* **Never cut halfway:** `news.shorten` now keeps whole sentences and no longer splits after "U.S.", "Dr.", "Inc." or an initial
+  (a live story was cut after "as the U.S."). A summary that would be cut is simply not read.
+* `news.gist`, `markets.headline`, `markets._verdict` are new; the second index with the same verdict says "It tells the same story";
+  the watchlist line is honest when nothing is rising ("Reliance held up best, flat on the day").
+* All lengths are settings in `config/briefings.yaml` (`digest_spoken`, `digest_summary_chars`, `spoken_summary_chars`, `deep_chars`).
+* Her audit log showed the full sentences were also being logged; `reply` there is what was actually spoken before a stop.
+
+**Why "stop" failed (found, not yet fixed — parked at her request):**
+1. Her audit log shows `interrupted: true` on three replies (20:32, 20:33, 20:34), all in long market replies. His own market script
+   said "a **pause** or pullback would not be a surprise", and "pause" is in the stop-word list: his own voice, coming back through the
+   microphone, probably stopped him. (The shortened scripts avoid every stop word; a test now enforces it.)
+2. A real "stop" was probably ignored because the loudness gate demanded her voice be 2.2 times louder than his echo, and every false
+   alarm raised that further.
+3. Not the cause: CPU load (measured: the small Whisper model takes 0.4 s idle and 0.6 s while he is speaking).
+* Tried and **dropped**: waveform echo cancellation (an adaptive filter in numpy). In simulation it removed 12 to 18 dB of echo after
+  about 5 s when perfectly aligned, but collapsed with +-10 ms alignment error, and this machine's sound driver (MME) gives no
+  timestamps, so alignment cannot be guaranteed. The microphone also returned silence to my test process (even with loud playback),
+  so echo could not be measured here.
+* Plan when she says go: (a) ambiguous stop words ("pause", "quiet", "wait") that he has just said himself are ignored; (b) the echo
+  gate learns the delay as well as the level (his echo arrives 0.2 s late) and the margin drops from 2.2 to about 1.4; (c) a **Stop
+  button and Esc key on the screen** as a sure fallback; (d) the listener logs what it heard and why it acted or ignored it
+  (`logs/`), shown in the Activity panel; (e) a 30-second `--stop-check` she can run to hear and see whether it works on her speakers.
+
+**Tests:** 580 quick tests pass (new: whole-sentence splitting, word budgets for every briefing, no stop words in his market lines,
+framed digest and market replies).
