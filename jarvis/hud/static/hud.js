@@ -89,8 +89,11 @@ const LABELS = {
   sleeping: ["STANDBY", "say “Hey Jarvis”"], ready: ["ONLINE", "at your service"], listening: ["LISTENING", "go ahead"],
   thinking: ["PROCESSING", "one moment"], speaking: ["SPEAKING", ""],
 };
+async function stopSpeaking() { try { await fetch("/api/stop"); } catch { /* the window may be closing */ } }
+$("#stopbtn").addEventListener("click", stopSpeaking);
 function setOrb(state, detail) {
   S.orb = state;
+  $("#stopbtn").hidden = state !== "speaking";
   $("#orb-wrap").dataset.state = state;
   const [label, fallback] = LABELS[state] || LABELS.ready;
   $("#orb-state").textContent = label;
@@ -331,7 +334,7 @@ function idleClose(ms = 150000) {
 }
 $("#close").addEventListener("click", closeSheet);
 $(".scrim").addEventListener("click", closeSheet);
-addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+addEventListener("keydown", (e) => { if (e.key === "Escape") { if (S.orb === "speaking") stopSpeaking(); else closeSheet(); } });
 $(".sheet").addEventListener("mouseenter", () => {           // reading? then don't close it under the reader
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer); $(".autoclose").style.visibility = "hidden";
 });

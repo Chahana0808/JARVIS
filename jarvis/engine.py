@@ -76,7 +76,7 @@ class Jarvis:
         self.barge_vad = None                           # a second voice detector, for hearing "stop" while he talks
         self._barge = None
         self._barge_depth = 0
-        self.recent_said = collections.deque(maxlen=4)  # his last few passages (to tell his echo from your voice)
+        self.recent_said = collections.deque(maxlen=8)  # his last few passages (to tell his echo from your voice)
         self.context = None                            # what was just shown: weather / news / markets (for follow-ups)
         self.hud = None                                # the JARVIS screen (see start_hud); None = no screen
         # Where trips start from ("here"): your city, set under `home:` in config/settings.yaml.
@@ -84,6 +84,7 @@ class Jarvis:
         self.home_city = str(load_yaml("local_home").get("city")
                              or getattr(getattr(self.cfg, "home", None), "city", "") or "").strip()
         self.last_command = None                        # for "do it again"
+        self.resume = None                              # a briefing he was stopped in the middle of ("continue" picks it up)
         country = str(getattr(getattr(self.cfg, "home", None), "country", "") or "").strip().upper()
         self.geocode = lambda name: travel.geocode(name, country or None)   # place -> coordinates (tests replace this)
         # Weather, news and markets (config/briefings.yaml). Tests replace .briefings with offline fakes.
@@ -152,7 +153,8 @@ class Jarvis:
             cfg = getattr(self.cfg, "interrupt", None)
             self._barge = BargeIn(self.source, self.barge_vad, self.stt.verify, self._on_stop, lambda: list(self.recent_said),
                                   self.voice.output_level, gain=lambda: self.vad_gain,
-                                  floor=float(getattr(cfg, "floor", 0.02)), margin=float(getattr(cfg, "margin", 2.2)))
+                                  floor=float(getattr(cfg, "floor", 0.012)), margin=float(getattr(cfg, "margin", 1.4)),
+                                  out_window=getattr(self.voice.player, "level_between", None), report=self._overheard)
             self._barge.start()
         self._barge_depth += 1
         try:
@@ -167,6 +169,20 @@ class Jarvis:
         self.voice.interrupt()
         self.emit("interrupted", f"you said “{heard.strip()}”")
 
+    def _stop_from_screen(self, **_):
+        """The Stop button (or Esc) on the JARVIS screen: the sure way to cut him off."""
+        speaking = self._barge_depth > 0 or self.voice.player.busy
+        if speaking:
+            self.voice.interrupt()
+            self.emit("interrupted", "you pressed Stop on the screen")
+        return {"stopped": bool(speaking)}
+
+    def _overheard(self, text: str, what: str):
+        """What the stop listener heard while he was talking, and what it did about it (shown in the terminal and the
+        Activity panel, so a missed or a wrongly-heard "stop" can be understood)."""
+        if text.strip():
+            self.emit("overheard", f"“{text.strip()}” → {what}")
+
     # ------------------------------------------------------------------ the screen
     def start_hud(self, open_window: bool = True, front: bool = True) -> str | None:
         """Start the JARVIS screen (a local page) and, if asked, open it in its own window and bring it
@@ -178,7 +194,7 @@ class Jarvis:
             return None
         if self.hud is None:
             self.hud = Hud(port=int(getattr(cfg, "port", 8765)), theme=str(getattr(cfg, "theme", "arc")),
-                           providers=self.briefings.providers(),
+                           providers={**self.briefings.providers(), "stop": self._stop_from_screen},
                            config={"home": self.home_city, "topics": self.briefings.topics,
                                    "user": getattr(self.persona, "user_name", "C"),
                                    "voice": str(getattr(self.cfg.voice, "name", "")),
@@ -445,6 +461,10 @@ class Jarvis:
             reply, result = self._briefing(cmd)
             if result.pop("_spoken", False):                 # a script: already read aloud, story by story
                 return reply, keep, result, then
+        elif cmd.intent == "resume":
+            reply, result = self._resume()
+            if result.pop("_spoken", False):
+                return reply, keep, result, then
         elif cmd.intent in _SYSTEM_INTENTS:
             reply, result = self._system(cmd)
             if result.pop("_spoken", False):                 # said already (an action that follows its own words)
@@ -691,12 +711,13 @@ class Jarvis:
             script = [{"say": p.line(intro, address=False), "focus": None}] + script
         if outro:
             script = script + [{"say": p.line(outro, address=False), "focus": None}]
-        spoken = self._speak_script(script)
+        spoken = self._speak_script(script, data)
         return spoken, {"briefing": kind, "shown": shown, "stories": len(stories), "_spoken": True}
 
-    def _speak_script(self, script: list[dict]) -> str:
+    def _speak_script(self, script: list[dict], data: dict | None = None) -> str:
         """Read a briefing aloud one passage at a time. Each passage names the story it is about, so the
-        screen can light that story up while it is being read. A spoken "stop" ends it at once."""
+        screen can light that story up while it is being read. A spoken "stop" ends it at once, and "continue"
+        picks it up again from the passage that was cut off."""
         spoken = []
 
         def begins(passage):                                 # called as each passage starts to be HEARD
@@ -711,10 +732,30 @@ class Jarvis:
             self.emit("jarvis", passage["say"])
 
         with self._barge_in():                               # one listener for the whole briefing
-            self.voice.say_script([(p["say"], p) for p in script], begins)
+            started = self.voice.say_script([(p["say"], p) for p in script], begins)
         self._to_hud("focus", {"id": None})
         self._to_hud("state", {"orb": "ready"})
+        if self.voice.interrupted and started < len(script):
+            # cut off: remember where, so "continue" can carry on (from the start of the passage that was interrupted)
+            self.resume = {"script": script, "from": max(started - 1, 0), "data": data, "at": time.monotonic()}
+        else:
+            self.resume = None
         return " ".join(spoken)
+
+    def _resume(self):
+        """"Continue with the news": read the rest of what was cut off. Returns (reply, result)."""
+        p, r = self.persona, self.resume
+        if not r or time.monotonic() - r["at"] > 900:
+            self.resume = None
+            return p.line("resume_nothing", address=False), {"error": "nothing_to_resume"}
+        rest = r["script"][r["from"]:]
+        self.resume = None
+        if r.get("data"):                                    # bring the screen back if it was closed meanwhile
+            self._show_hud_for_briefing()
+            self._to_hud("briefing", r["data"])
+        self.say(p.line("resume_go", address=False))
+        spoken = self._speak_script(rest, r.get("data"))
+        return spoken, {"resumed": True, "passages": len(rest), "_spoken": True}
 
     # ------------------------------------------------------------------ system control (Phase 4)
     def _app_rows(self, apps: list[dict], closing=()) -> list[dict]:

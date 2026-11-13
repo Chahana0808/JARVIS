@@ -41,6 +41,9 @@ class Player:
         self.level = 0.0                     # loudness of what is playing right now (0 to 1)
         self._drained = threading.Event()
         self._drained.set()
+        # How loud each block sent to the speakers was, and when. The "stop" listener compares this with what the
+        # microphone hears back, to learn how much of his own voice returns and how late.
+        self._levels: collections.deque = collections.deque(maxlen=900)       # (time.monotonic(), loudness, samples)
 
     def _open(self):
         if self._stream is None:
@@ -73,6 +76,21 @@ class Player:
             threading.Thread(target=action, daemon=True).start()
         self.level = float(np.sqrt(np.mean(out[:filled] ** 2))) if filled else 0.0
         outdata[:, 0] = out
+        self._levels.append((time.monotonic(), float(np.sqrt(np.mean(out ** 2))), frames))
+
+    def level_between(self, start: float, stop: float) -> float:
+        """How loud what was sent to the speakers was between two moments (time.monotonic() seconds), 0 to 1."""
+        if stop <= start:
+            return 0.0
+        power = 0.0
+        for began, loudness, samples in reversed(self._levels):          # newest first
+            end = began + samples / self.rate
+            if began >= stop:
+                continue
+            if end <= start:
+                break
+            power += loudness * loudness * (min(end, stop) - max(began, start))
+        return (power / (stop - start)) ** 0.5
 
     def write(self, samples: np.ndarray):
         """Queue audio (float32 at 24 kHz). Returns at once."""

@@ -1,6 +1,6 @@
 ﻿# JARVIS roadmap
 
-Updated 2026-11-13. Phases 0, 1 and 2 are done; Phase 3 is built (branch `phase-3-briefings`) and waiting for C's live test.
+Updated 2026-11-13. Phases 0 to 4 are done and merged into `main` (C accepted Phases 3 and 4 after her live test). Next: Phase 5.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
 downloads, or actions that change things).
 
@@ -9,8 +9,8 @@ downloads, or actions that change things).
 | 0 | Setup, benchmarks, choices | Done |
 | 1 | Voice loop, opening apps, time/date/battery/maths, conversation, goodbyes, wake by "Jarvis" / "J" / "Hey J" | Done (live-tested 2026-11-13; wake by name works) |
 | 2 | Searching sites; choosing the Chrome profile | Done (live-tested 2026-11-13) |
-| 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Built and shown to C live on 2026-11-13 ("awesome"); her first round of feedback is built too (see "Phase 3 feedback" below) and waits for her second live test (`docs/PHASE3_CHECKLIST.md`) |
-| 4 | System control: what is open, close apps (with confirmation and a protected list), laptop status, Bluetooth, volume, lock / screen off / screen saver, which video is playing | Built on branch `phase-4-system-control` (2026-11-13); waits for her live test (`docs/PHASE4_CHECKLIST.md`). Still to do in Phase 4: Calculator keypresses; wifi, brightness, shut down and restart |
+| 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Done (live-tested and accepted 2026-11-13: "doing pretty good, much better than before") |
+| 4 | System control: what is open, close apps (confirmation, a warning when a task is running, only the terminal and the JARVIS screen protected), laptop status, read-only settings (internet, Wi-Fi, energy saver, hotspot, night light), Bluetooth, volume, lock only, folders in File Explorer, "stop" by meaning and "continue" | Done and accepted 2026-11-13. Left over from Phase 4: Calculator keypresses; shut down / restart / brightness; her re-test of "stop" at a normal volume (`docs/PHASE4_CHECKLIST.md`) |
 | 5 | College portal: login, attendance, marks, leave | |
 | 6 | Eyes and hands: reading the screen; messaging; email | |
 | 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |

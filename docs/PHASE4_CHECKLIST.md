@@ -1,34 +1,39 @@
-# Phase 4 live test: system control
+# Phase 4 live test: system control (second round)
 
-Start JARVIS with the screen as usual (`.\.venv\Scripts\python.exe -m jarvis --hud`). Nothing in this list deletes or force-quits
-anything. Windows are closed the polite way (like pressing the x), so an app with unsaved work asks you first.
+Start JARVIS with the screen as usual (`.\.venv\Scripts\python.exe -m jarvis --hud`). Windows are closed the polite way (like
+pressing the x), so an app with unsaved work asks you first. Only the terminal JARVIS runs in and the JARVIS screen are protected.
 
 ## Say these (after "Hey Jarvis" or "Jarvis")
 
 | Say | You should see and hear |
 |---|---|
-| "What's open?" / "What apps do I have open?" | A grid of open apps on the screen (the one in front is lit, protected ones are marked) and a short spoken list |
-| "Which window is in front?" / "What am I looking at?" | The app in front (the JARVIS screen itself is skipped), with its page or file name |
-| "Which video is playing?" (with a YouTube tab open) | The video title, read from the window title. Spotify's track shows the same way |
-| "Close Calculator" (open it first) | It closes; the screen lists what is left |
-| "Close Spotify and Zoom" | Both close (any that is not open is named) |
-| **"Close Chrome"** | A **confirmation** (the list on screen, "say yes"). Say "no": nothing happens. Say it again and "yes": the browser windows close. The JARVIS screen is never closed |
-| **"Turn off all the open apps and end all tasks"** | The list of what will close and what stays (the terminal JARVIS runs in, the JARVIS screen, File Explorer, Claude, VS Code); nothing closes until you say "yes". An app that asks "save changes?" is reported as still open, not forced |
-| "Can you look at my storage?" / "How much RAM is free?" / "How's my laptop doing?" | Rings for processor, memory, storage, battery (amber and red when high), and one spoken line |
-| "Is Bluetooth on?" then "Turn Bluetooth off" / "Turn Bluetooth on" | The state is read back from Windows before he says "done" |
-| "Volume up" / "a little quieter" / "mute" / "set the volume to 40" | Uses the keyboard's volume keys (2 percent each); "mute" toggles |
-| "Lock my laptop" | He says "Locking the screen" and Windows locks |
-| "Turn off the screen" | The display goes off; touch a key to wake it |
-| "Start the screen saver" | Your screen saver if one is set; otherwise he says so and turns the display off |
+| "What's open?" / "Which window is up right now?" / "Which video is playing?" | The open apps on the screen and a short spoken answer; the video title comes from the window title |
+| "Close Calculator" | It closes at once (idle apps need no question) |
+| **"Close Claude"** (while a task is running in it) | **"Claude is running bash, powershell. Do you still want me to close it?"** Yes closes it, no leaves it |
+| "Close File Explorer" | It closes (it is no longer protected) |
+| **"Close everything" / "Turn off all the open apps and end all tasks"** | The list on screen and one "say yes". After the yes he closes everything calm, then asks again about any app that looks busy. The terminal and the JARVIS screen stay |
+| "Close Chrome" | A confirmation first (browsers can lose tabs), then the busy check |
+| "Can you look at my storage?" / "How much RAM is free?" / "How's my laptop doing?" | Rings on the screen and one spoken line |
+| **"Is my internet on?" / "Which Wi-Fi am I connected to?"** | Online or not, and the Wi-Fi name and signal |
+| **"Is my energy saver on?" / "Is my hotspot on?" / "Is night light on?" / "Is airplane mode on?"** | Read from Windows. Asking him to *change* one is declined ("I only read it") |
+| "Is Bluetooth on?" then "Turn Bluetooth on" / "off" | Read back from Windows before he says "done" |
+| "Volume up" / "a little quieter" / "mute" / "unmute" / "set the volume to 40" | The real level is read from Windows ("Volume is at 52 percent"). If Windows will not give the audio controls he uses the volume keys and says so on screen |
+| "Lock my laptop" | He says "Locking the screen" and Windows locks. **Turning the screen off and the screen saver are gone**: he politely declines |
+| **"Open the Pictures folder" / "Open my downloads" / "Open file explorer and open the pictures folder in it"** | File Explorer opens at that folder (Windows' own shortcuts for the usual ones, your own folders by name, "C drive") |
 
-## Look at
-* The new sheets: **Open apps**, **Close these apps?**, **This laptop**, and the single-line cards for Bluetooth and volume. They use the same blue style, rise in, and close by themselves.
-* Anything you would like in the protected list: `config/system.yaml` (`protected:`).
+## "Stop" and "continue"
 
-## Not in this round
-Wi-Fi, brightness, shut down and restart still answer "that's on my list" (they need a yes flow with a countdown). Reading the
-screen's text comes in Phase 6.
+| Do | Should happen |
+|---|---|
+| While he reads the news or the market, say **"stop"**, **"that's enough"**, **"I'm done"**, **"thank you Jarvis"** (at a normal volume this time) | He cuts off at once and says "Of course" or similar. The terminal prints `[overheard] ... → STOP` |
+| Press **STOP** on the screen (it appears while he speaks) or **Esc** | The sure way: he stops at once |
+| After he stops, say **"continue"**, **"continue with the news"**, **"carry on"**, **"where were we"** | He picks up from the passage he was cut off in |
+| Watch the terminal while he talks | `[overheard] “...” → ignored: his own voice` or `heard, not a stop` lines show what the listener heard. **Paste those lines if "stop" ever fails** |
+
+If his own voice ever stops him, raise `interrupt.margin` in `config/settings.yaml` (1.4 now; try 2.0). If "stop" is missed, lower it (try 1.1) or use the headset.
 
 ## Tell me
-* Names he says wrongly for your apps, or apps he cannot find ("close X" says it can't see X open).
-* Whether the confirmation for "close everything" feels right, and whether VS Code and Claude belong on the protected list.
+* Whether "stop" works at a normal volume now (and the `[overheard]` lines if not).
+* Whether the busy warning feels right (it looks at processor use and commands running underneath).
+* Whether night light, hotspot and energy saver read correctly for how you have them set.
+* Anything he cannot find or says wrongly.

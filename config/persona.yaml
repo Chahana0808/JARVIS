@@ -217,7 +217,7 @@ lines:
     - "Understood."
     - "As you wish."
     - "Quite."
-    - "Say the word if you'd like the rest."
+    - "Say 'continue' if you'd like the rest."
   news_intro:                  # opens the news digest
     - "Here's where things stand."
     - "Here's the news, in brief."

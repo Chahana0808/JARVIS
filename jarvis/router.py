@@ -663,6 +663,14 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     if re.fullmatch(r"(?:please )?(?:(?:do|try|run) (?:it|that|the last one) again|again|repeat(?: that| it| the last (?:one|command))?|"
                     r"(?:one )?more time|once more|same again|try again)", t):
         return Command("repeat")
+    # "continue", "continue with the news", "carry on", "where were we": pick up what he was stopped in the middle of
+    if re.fullmatch(r"(?:(?:ok|okay|so|and|now|alright|please)[\s,]+)*(?:please )?(?:(?:continue|carry on|keep going|go on|go ahead|resume|"
+                    r"finish|keep reading|keep talking|read on)(?: please)?(?: (?:with|reading|talking|the|my|that|it|where you left off|"
+                    r"from where you (?:left off|stopped)|what you were (?:saying|reading)))*(?: (?:news|market|markets|stocks?|"
+                    r"weather|briefing|story|stories|headlines|summary|analysis|report))?|where were we|what were you saying|"
+                    r"(?:pick|carry|go|start) (?:up|on|back) (?:from )?where you (?:left off|stopped)|continue (?:from )?where you (?:left off|stopped))"
+                    r"(?: please)?", t):
+        return Command("resume")
     # "my home is Vadodara": remembered as the starting point for trips
     if m := re.fullmatch(r"(?:set )?my (?:home|home ?town|home city|city) (?:is|to) (?P<c>[a-z .'-]+)|"
                          r"i live in (?P<c2>[a-z .'-]+)|set (?:my )?home (?:city )?to (?P<c3>[a-z .'-]+)", t):

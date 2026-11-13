@@ -478,3 +478,40 @@ and confirmation rules, polite closing with a stuck app, Bluetooth read-back (in
 whole confirm / no / unclear / new-command flows in the engine with a pretend desktop. 647 quick tests pass.
 
 **Not done yet in Phase 4:** Calculator keypresses (typing into the real app), Wi-Fi / brightness / shut down / restart.
+
+### 2026-11-13 (late night) — C tested Phases 3 and 4 live: "doing pretty good, much, much better than before"
+
+Her terminal log showed everything working (weather and trip, shortened news and market, deep dive, "tell me more about the second
+one", travel, open and close apps, storage, memory, Bluetooth on and off, volume, lock). **She accepted Phases 3 and 4 and asked
+for both to be committed to GitHub** ("so that we have a history of what we did and how we built it") **and merged after Phase 2**:
+done (see below). Her changes and what was done:
+
+| She said | What was done |
+|---|---|
+| "I want it to be able to close File Explorer and even Claude ... only the terminal and the JARVIS page should not be closed" | Protected list is now only the terminal hosts (Windows Terminal, cmd, PowerShell, the Python that runs JARVIS), the taskbar and menu parts of Windows, the JARVIS screen, and anything in `config/system.yaml` |
+| "If any task is running on Claude or Chrome or anywhere, warn me and ask again; yes closes, no does not" | `SystemControl.busy()`: an app counts as busy if it is **not responding**, its process tree uses 20 percent of a core or more, or it is **running a command underneath** (bash, node, python, PowerShell, git...). Checked live on this laptop: Claude reported "is running bash, powershell". Closing asks again with the reason; "close everything" asks once for all, closes the calm ones, then asks again about the busy ones. An app that shows "save changes?" is still reported, never forced |
+| "Only lock the screen. I do not want screen off and the screen saver" | Both removed from the code (not just hidden) and politely declined |
+| "He cannot read my internet, which Wi-Fi, energy saver, hotspot, night light, other settings" | New read-only answers (never changes anything): internet (a connection test) and the Wi-Fi name and signal (`netsh`), energy saver (the system power status), mobile hotspot (Windows' tethering API through PowerShell), night light (the setting Windows keeps for it), airplane mode (the radio-management key). Read live on this laptop; the night-light record format is an undocumented Windows detail, so if it ever cannot be read he says so. Asking to change any of these is declined |
+| "Volume: he can read Bluetooth and volume" | Volume is now read and set through Windows' audio API (the real level is spoken, mute and unmute are known). **Could not be tested here**: the audio service is out of reach of my test process (like the microphone), so it falls back to the volume keys and reports on screen that it did. If it works in her terminal she will hear real percentages |
+| "Open File Explorer worked but 'open the pictures folder in it' did not" | `jarvis/skills/folders.py`: Pictures, Documents, Downloads, Desktop, Music, Videos, This PC, Recycle Bin, OneDrive by Windows' own shortcuts (so they work wherever Windows keeps them), drives ("C drive"), folders under the home folder, Desktop, Documents and Downloads by name, and any she lists under `folders:` in `config/system.yaml`. It opens a new Explorer window at the folder (steering an already-open window would need UI automation) |
+| "I said stop once, loudly, and it stopped. It must work whenever I say anything that means stop: stop, that's enough, I'm done, thank you Jarvis" | See "Stop, second version" below |
+| "If I say continue with the news or the market, it should continue where he left off" | New. When a briefing is cut off, the script and the point where he was stopped are remembered for 15 minutes; "continue", "continue with the news", "carry on", "keep going", "where were we" read on from the start of the passage that was interrupted, and the screen sheet is brought back if it was closed |
+| (her log) "what's on the latest news" was heard as the topic "on" | The words on, in, about, from, at, to, around, okay, so, then, now are no longer taken as topics |
+| (her log) a deep dive read the whole long headline aloud and a story ended in "..." | A deep dive on a story says "Here's that story in more detail." and spoken text is cut at a comma or dash and ends with a full stop, never "..." |
+| (her log) "which window is up right now on my screen" went to chat | Understood as "which window is in front" |
+| (her log) a wall of ConnectionAbortedError tracebacks | The screen's server ignores dropped connections (a closing window, a locked screen) |
+
+**Stop, second version** (`jarvis/interrupt.py`):
+* **It now understands meaning**, not only the word: stop, enough, be quiet, that's enough, I'm done, that's all, thank you (Jarvis), thanks, got it, that's fine, okay okay, no no... (whole words only; "thanksgiving" is not a stop).
+* **His own words are not you**: a stop word he said himself in the last few passages ("a pause or pullback") is ignored when it comes back through the microphone, unless it is the plain word "stop" or addressed to him ("Jarvis, pause").
+* **The echo is expected late**: the player now records how loud it was and when (`Player.level_between`); the listener learns the **delay** (the sound card and room take roughly a fifth of a second) and the **strength** of his echo by matching the microphone's loudness to his, and compares you against the echo expected *now* (what he said a fifth of a second ago), not against his loudness this instant. This was the real cause of the shouting: the old gate compared against the wrong moment, so it fired falsely all the time, every false alarm raised the gate again (up to 2.6 times), and demanded 2.2 times the echo besides. Now the margin is 1.4, the miss escalation is capped at half again and stops once the echo is understood.
+* **Simulated** (virtual time, real structure): echo alone for 40 s never stops him and the delay and strength are learned to within 0.05 s and 30 percent; with the echo understood, a word at 1.2 times the echo's peak stops him within about two seconds; transcriptions of his own echo fell from 37 to 3 in the same 40 seconds (far less processor spent while he talks). **Not heard on her speakers**: the test remains hers.
+* **The sure way**: a red **STOP button** on the screen (shown only while he speaks, above any open sheet) and **Esc**, through a new `/api/stop` call.
+* **Visible**: the terminal and the Activity panel now print `[overheard] “...” → STOP / ignored: his own voice / heard, not a stop`, so a miss can be understood from her log.
+* Dropped earlier (and not repeated): waveform echo cancellation (the sound driver gives no timestamps, so alignment cannot be guaranteed).
+
+**Git:** her request, done in this order: this follow-up committed on `phase-4-system-control`; `phase-3-briefings` merged into `main` with a merge commit (so each phase keeps its own history), then `phase-4-system-control`; `main` pushed to the private repository. The phase branches stay.
+
+**Tests:** 721 quick tests pass (`tests/test_phase4.py` rewritten for the new rules, 106; `tests/test_stop2.py`, 37) and the 12 replays of her recorded voice pass.
+
+**Still to do:** Calculator keypresses; Wi-Fi / brightness / shut down / restart; then Phase 5 (college portal).
