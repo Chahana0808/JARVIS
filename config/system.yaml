@@ -1,0 +1,10 @@
+# System control: what JARVIS may close and how patiently. Edit freely; restart JARVIS to apply.
+
+# Programs that "close everything" never touches, and that ask first when you name one directly.
+# (Names as in Task Manager, without .exe. The terminal JARVIS runs in, the JARVIS screen, File Explorer,
+# Claude and VS Code are protected already.)
+protected: []
+#  - ollama
+#  - mymusicplayer
+
+close_wait_s: 3      # how long to wait, after asking an app to close, before reporting it as still open

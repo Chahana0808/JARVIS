@@ -10,7 +10,7 @@ downloads, or actions that change things).
 | 1 | Voice loop, opening apps, time/date/battery/maths, conversation, goodbyes, wake by "Jarvis" / "J" / "Hey J" | Done (live-tested 2026-11-13; wake by name works) |
 | 2 | Searching sites; choosing the Chrome profile | Done (live-tested 2026-11-13) |
 | 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Built and shown to C live on 2026-11-13 ("awesome"); her first round of feedback is built too (see "Phase 3 feedback" below) and waits for her second live test (`docs/PHASE3_CHECKLIST.md`) |
-| 4 | System control: Bluetooth, screen saver, battery, close apps; Calculator keypresses; first screen reading | |
+| 4 | System control: what is open, close apps (with confirmation and a protected list), laptop status, Bluetooth, volume, lock / screen off / screen saver, which video is playing | Built on branch `phase-4-system-control` (2026-11-13); waits for her live test (`docs/PHASE4_CHECKLIST.md`). Still to do in Phase 4: Calculator keypresses; wifi, brightness, shut down and restart |
 | 5 | College portal: login, attendance, marks, leave | |
 | 6 | Eyes and hands: reading the screen; messaging; email | |
 | 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |

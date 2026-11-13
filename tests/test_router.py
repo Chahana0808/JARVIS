@@ -23,10 +23,8 @@ def test_open_apps(said, apps):
 
 
 @pytest.mark.parametrize("said, feature", [
-    ("Turn off Bluetooth", "System control"),
-    ("Turn off all the open apps and end all tasks", "System control"),
-    ("Turn up all the open apps and end all tasks.", "System control"),   # a real mishearing
-    ("close Spotify", "System control"),
+    ("turn the wifi off", "The rest of system control"),
+    ("restart the laptop", "The rest of system control"),
     ("what's my attendance", "The college portal"),
 ])
 def test_later_phase_features_are_recognised(said, feature):

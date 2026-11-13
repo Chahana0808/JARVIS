@@ -213,11 +213,80 @@ _NEXT_COMMAND = re.compile(
 # instead of handing them to the language model, which would make something up.
 _LATER = [
     ("The college portal", 5, re.compile(r"\b(?:attendance|marks|result|results|apply (?:for )?(?:a )?leave|leave application|portal)\b")),
-    ("System control", 4, re.compile(
-        r"\b(?:bluetooth|wi-?fi|brightness|volume|mute|unmute|screen ?saver|shut ?down|restart|reboot|"
-        r"lock (?:the |my )?(?:screen|laptop|computer|pc)|end all tasks|close (?:all|everything)|"
-        r"turn off all|close all)\b|^(?:close|kill|end|quit)\s+\w+")),
+    ("The rest of system control", 4, re.compile(
+        r"\b(?:wi-?fi|brightness|shut ?down (?:the |my )?(?:laptop|computer|pc)|restart|reboot|hibernate)\b")),
 ]
+
+# --- system control (Phase 4) -------------------------------------------------------------
+_CLOSE_VERB = r"(?:close|quit|exit|end|kill|terminate|turn (?:off|of|up)|switch off|shut(?: down)?)"
+_THINGS = r"(?:apps?|applications?|programs?|windows?|tasks?|things|everything)"
+_WIN_LIST = re.compile(
+    r"\b(?:what|which)\b.*\b(?:apps?|windows?|programs?|applications?)\b.*\b(?:open|running|opened)\b|"
+    r"\bwhat(?:'s| is| do i have| have i got) (?:currently |now )?(?:open|running)\b|\bwhat am i running\b|"
+    r"\b(?:show|list|tell) (?:me )?(?:all )?(?:the |my )?(?:open |running )?(?:apps|windows|programs)\b")
+_WIN_FRONT = re.compile(
+    r"\b(?:which|what)\b.*\b(?:window|app|program)\b.*\b(?:front|active|focus|top|using|looking at)\b|"
+    r"\bwhat am i (?:looking at|doing)\b|\bwhat(?:'s| is) (?:on|in) (?:my |the )?(?:screen|front)\b")
+_PLAYING = re.compile(r"\b(?:which|what)\b.*\b(?:video|song|track|music|playing|watching|listening)\b")
+_STATUS_THING = re.compile(r"\b(?:storage|disk space|disk|hard (?:drive|disk)|ssd|drive space|ram|memory|cpu|processor)\b")
+_STATUS_CUE = re.compile(r"\b(?:how much|how is|how are|how's|check|look(?:ing)? at|what(?:'s| is)|show|tell me|any|is my|usage|"
+                         r"free|left|space|status|full|using|performance)\b")
+_STATUS_WHOLE = re.compile(r"\bsystem (?:status|info|information|health|stats)\b|\bhow(?:'s| is) (?:my |the )?(?:laptop|computer|pc|"
+                           r"system|machine)\b|\b(?:laptop|computer|pc) (?:status|health|performance)\b")
+_VOLUME = re.compile(r"\b(?:volume|louder|quieter|softer|mute|unmute)\b|\bturn (?:it|that|the music|the sound) (?:up|down)\b")
+
+
+def parse_system(t: str):
+    """Phase 4 commands: what is open, closing apps, laptop status, Bluetooth, locking, volume. None if not one."""
+    if re.search(r"\bbluetooth\b", t) and not re.match(r"(?:please )?(?:open|launch|show)\b", t):
+        if re.search(r"\b(?:is|are|check|status|connected|state)\b", t) and not re.search(r"\b(?:turn|switch|put|enable|disable)\b", t):
+            return Command("bluetooth", {"state": None})
+        if re.search(r"\b(?:off|disable|deactivate)\b", t):
+            return Command("bluetooth", {"state": "off"}, tier=1)
+        if re.search(r"\b(?:on|enable|activate|start)\b", t):
+            return Command("bluetooth", {"state": "on"}, tier=1)
+        return Command("bluetooth", {"state": None})
+    if re.search(r"\block\b.*\b(?:screen|laptop|computer|pc|system|windows)\b", t):
+        return Command("screen", {"kind": "lock"}, tier=1)
+    if re.search(r"\b(?:turn|switch) off (?:the |my )?(?:screen|display|monitor)\b|\b(?:screen|display) off\b", t):
+        return Command("screen", {"kind": "display_off"}, tier=1)
+    if re.search(r"\bscreen ?saver\b", t):
+        return Command("screen", {"kind": "screensaver"}, tier=1)
+    if _VOLUME.search(t) and not re.search(r"\b(?:news|weather|market)\b", t):
+        if m := re.search(r"\b(?:set|put|make|change)?\s*(?:the )?volume (?:to|at)\s+(\d{1,3})\b|\bvolume (\d{1,3})\b", t):
+            return Command("volume", {"action": "set", "level": int(m.group(1) or m.group(2))}, tier=1)
+        steps = 3 if re.search(r"\b(?:little|bit|slightly|touch)\b", t) else 10 if re.search(r"\b(?:lot|much|way|max)\b", t) else 5
+        if re.search(r"\bunmute\b|\bmute\b", t):
+            return Command("volume", {"action": "mute"}, tier=1)
+        if re.search(r"\b(?:up|louder|increase|raise|higher|more)\b", t):
+            return Command("volume", {"action": "up", "steps": steps}, tier=1)
+        if re.search(r"\b(?:down|quieter|softer|decrease|lower|reduce|less)\b", t):
+            return Command("volume", {"action": "down", "steps": steps}, tier=1)
+    if _PLAYING.search(t) and not re.search(r"\b(?:news|weather|market|stock)\b", t):
+        return Command("windows", {"mode": "playing"})
+    if _WIN_FRONT.search(t):
+        return Command("windows", {"mode": "front"})
+    if _WIN_LIST.search(t):
+        return Command("windows", {"mode": "list"})
+    # Closing: "close calculator", "close spotify and zoom", "close everything", "turn off all the open apps and end all tasks"
+    if re.search(rf"\b{_CLOSE_VERB}\b.*\b(?:all|every|everything)\b", t) and re.search(rf"\b{_THINGS}\b", t) \
+            or re.fullmatch(rf"(?:please )?{_CLOSE_VERB} (?:down )?everything", t):
+        return Command("close_apps", {"names": [], "all": True}, tier=2)
+    if m := re.fullmatch(rf"(?:please )?(?:close|quit|exit|end|kill|terminate|shut(?: down)?) (?P<x>.+?)(?: please)?", t):
+        target = m.group("x").strip()
+        if re.fullmatch(r"(?:this|the (?:current|front|active|top)|that)(?: (?:window|app|program|application))?|"
+                        r"(?:this|the current|the front|the active) (?:window|app|program)", target):
+            return Command("close_apps", {"names": [], "all": False, "front": True}, tier=1)
+        if not re.search(r"\b(?:jarvis|tab|tabs|door|conversation|chat|loop|deal|gap|laptop|computer|pc|machine|system|device)\b", target):
+            names = [n.strip() for n in re.split(r",|\band\b|\bthen\b|\bplus\b", target) if n.strip()]
+            if 0 < len(names) <= 4:
+                return Command("close_apps", {"names": names, "all": False}, tier=1)
+    if _STATUS_WHOLE.search(t):
+        return Command("status", {"focus": "all"})
+    if _STATUS_THING.search(t) and _STATUS_CUE.search(t):
+        focus = ("storage" if re.search(r"storage|disk|drive|ssd", t) else "memory" if re.search(r"\bram\b|memory", t) else "cpu")
+        return Command("status", {"focus": focus})
+    return None
 
 # --- briefings: weather, news, markets -------------------------------------------------
 _WEATHER_WORDS = re.compile(r"\b(?:weather|forecast|rain|raining|rainy|temperature|how hot|how cold|climate)\b")
@@ -611,6 +680,11 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         if profile:
             search["profile"] = profile
         return Command("web_search", search, tier=1)
+
+    # System control (Phase 4): what is open, closing apps, laptop status, Bluetooth, locking, volume
+    system = parse_system(t)
+    if system:
+        return system
 
     # Open apps and websites: "open whatsapp, linkedin and spotify"
     m = _OPEN.match(t)

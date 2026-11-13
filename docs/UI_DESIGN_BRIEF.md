@@ -68,7 +68,7 @@ components on the screen, if possible keep it interactive and moving too."
 
 ## As built (Phase 3)
 
-* Files: `jarvis/hud/static/index.html`, `hud.css`, `hud.js` (orb, panels, events), `sheets.js` (news, markets, loader, focus, caption),
+* Files: `jarvis/hud/static/index.html`, `hud.css`, `hud.js` (orb, panels, events), `sheets.js` (news, markets, loader, focus, caption), `system.js` (Phase 4: open apps, "close these?" confirmation, laptop status rings, one-line action card),
   `fonts/` (Orbitron and Rajdhani, SIL OFL, with their licences). Server: `jarvis/hud/server.py` (events over Server-Sent
   Events, not WebSockets: simpler, standard library only). Window handling: `jarvis/hud/window.py`.
 * Events the page understands: `state` (orb mood), `emit` (transcript and activity log), `loading`, `briefing` (weather, news,

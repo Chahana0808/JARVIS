@@ -196,7 +196,7 @@ def test_weather_details_are_understood():
     ("search google for weather in Paris", "web_search"),
     ("search about stop my good news", "web_search"),
     ("find news about the election", "web_search"),
-    ("turn on the screen saver", "not_yet"),                        # the screen saver is not the JARVIS screen
+    ("turn on the screen saver", "screen"),                          # the screen saver is not the JARVIS screen
     ("how long does it take to get to Mumbai", "travel"),
     ("what time is it", "time"),
 ])

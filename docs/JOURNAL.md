@@ -445,3 +445,36 @@ carries the data and JARVIS **summarises** it, but a summary must not feel abrup
 
 **Tests:** 580 quick tests pass (new: whole-sentence splitting, word budgets for every briefing, no stop words in his market lines,
 framed digest and market replies).
+
+## Phase 4 — system control (started 2026-11-13, branch `phase-4-system-control`)
+
+C's brief: Bluetooth, the screen saver, battery, "close all open apps and end all tasks", Calculator keypresses, and (from her earlier
+question "which video is open on my YouTube screen?") answers from window titles.
+
+**Built (first round)** in `jarvis/skills/system.py` (all Windows calls live in one class, `WinApi`, so everything is tested with a pretend
+Windows) with its engine wiring and four new screen sheets (`jarvis/hud/static/system.js`):
+
+| Feature | How it works |
+|---|---|
+| What is open / which window is in front / which video is playing | Top-level visible windows (not tool windows, dialogs or hidden UWP shells), grouped by program and named aloud ("Google Chrome", "VS Code"); the window titles give the page, file or video ("Shape of You - Ed Sheeran" on YouTube, Spotify's track). The JARVIS screen is skipped when asked which window is in front, because showing it would otherwise put it in front |
+| Closing apps | `WM_CLOSE` to each of the app's windows, exactly like pressing the x, then wait up to 3 s and report: an app that is still open (a "save changes?" prompt) is **reported, never force-killed**. Matching by spoken name ("calculator", "the spotify app", "vs code") against names, program names and window titles |
+| Safeguards (the Tier 2 rules) | A **protected list** is never closed by "close everything" and is refused when named: File Explorer, the terminal JARVIS runs in, Claude, VS Code, Ollama, Task Manager, the Windows shell, plus the JARVIS screen (a Chrome window, recognised by its title) and anything in `config/system.yaml`. "Close everything" and closing a browser or a program with four or more windows **always list what will close and wait for a spoken yes** ("no", "cancel", or unclear twice: nothing happens; a whole new command drops the question). Logged as tier 2 with `confirmed: true/false` |
+| Laptop status | CPU, memory, storage (system drive) and battery as rings on the screen (amber at 75 percent, red at 90; battery inverted) with one spoken line, or only the thing asked about ("can you look at my storage?" was a chat answer before: "I cannot access your storage") |
+| Bluetooth | Windows' own radio API through PowerShell (`Windows.Devices.Radios`). Reading the state works on this laptop (about 0.7 s). **Switching is read back before he says "done"**; if Windows did not take it he says so. Not switched during development (changing a Windows setting needs her say-so): her live test covers it |
+| Volume | The keyboard's volume keys (2 percent a press); "set to 40" goes to zero and back up. Mute is a toggle (Windows gives no read-back without an extra package) |
+| Lock / display off / screen saver | He **speaks first, then acts**. "Screen saver" runs her screen saver if one is set (registry check) and otherwise says so and turns the display off |
+| Honest "not yet" | Wi-Fi, brightness, shut down, restart, hibernate: "that's on my list" (shutting down will get a countdown you can cancel) |
+
+**Screen:** four sheets in the same style, each checked in the browser pane: **Open apps** (cards with a glyph, the front one lit, a
+PROTECTED tag), **Close these apps?** (amber cards, what stays open, glowing "say yes / say no"), **This laptop** (four rings with
+warning colours), and a small **action card** for Bluetooth and volume. A "now playing" strip with an equaliser shows what is playing.
+
+**Router:** the placeholder "System control, Phase 4" in `_LATER` is replaced by real rules (`parse_system`), placed before the
+"open ..." rule (so "start the screen saver" is not "open the screen saver app"). "Shut down the laptop" and "close Jarvis" are still
+never mistaken for closing an app. The old test of the misheard "Turn up all the open apps and end all tasks" now maps to close-all.
+
+**Tests:** `tests/test_phase4.py` (69): 32 phrasings to intents, ordinary sentences stay ordinary, app grouping and names, protected list
+and confirmation rules, polite closing with a stuck app, Bluetooth read-back (including one that does not take), volume keys, and the
+whole confirm / no / unclear / new-command flows in the engine with a pretend desktop. 647 quick tests pass.
+
+**Not done yet in Phase 4:** Calculator keypresses (typing into the real app), Wi-Fi / brightness / shut down / restart.

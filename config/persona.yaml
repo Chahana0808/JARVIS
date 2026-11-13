@@ -277,6 +277,124 @@ lines:
   markets_offline:
     - "I couldn't reach the market data just now."
     - "The market feed isn't answering. Ask me again in a moment."
+  windows_list:                # {count}, {apps}
+    - "You have {count} open: {apps}."
+    - "Open right now: {apps}."
+    - "I can see {apps}."
+  windows_more:                # {count}, {apps}, {more}
+    - "You have {count} open. The front ones are {apps}, and {more} more."
+    - "{count} apps are open: {apps}, and {more} others."
+  windows_none:
+    - "Nothing else is open, as far as I can see."
+    - "Just me. Nothing else is open."
+  front_window:                # {app}
+    - "You're in {app}."
+    - "{app} is in front."
+    - "That's {app} in front of you."
+  front_window_title:          # {app}, {title}
+    - "{app} is in front, showing {title}."
+    - "You're in {app}, on {title}."
+  now_playing:                 # {service}, {title}
+    - "On {service}: {title}."
+    - "That's {title}, on {service}."
+    - "{service} has {title} on."
+  now_playing_none:
+    - "I can't see anything playing. I read window titles, so a video has to be open in a browser tab, and Spotify's title shows the track."
+    - "Nothing playing that I can tell. I only see window titles, so the tab or app needs to be open."
+  close_done:                  # {apps}
+    - "Closed {apps}."
+    - "{apps} closed."
+    - "Done. {apps} closed."
+  close_stuck:                 # {done}, {left}
+    - "Closed {done}. {left} is still open, probably asking you to save something."
+    - "{done} closed. {left} didn't close; it may be waiting on you."
+  close_stuck_all:             # {left}
+    - "{left} didn't close; it may be asking you to save something. I don't force-close things."
+    - "Still open: {left}. It may be waiting for you to save. I won't force it."
+  close_none:                  # {name}
+    - "I can't see {name} open."
+    - "{name} doesn't seem to be open."
+  close_protected:             # {apps}
+    - "I'll leave {apps} alone. Closing that would cut me off."
+    - "Not {apps}. That's what I run on."
+  close_all_none:
+    - "There's nothing else to close."
+    - "Everything that can be closed is closed."
+  close_confirm:               # {apps}
+    - "That would close {apps}. Say yes to go ahead."
+    - "I'd be closing {apps}. Shall I? Say yes or no."
+    - "Close {apps}? Say yes to confirm."
+  close_confirm_kept:          # {kept}
+    - "I'm leaving {kept} alone."
+    - "{kept} stays open."
+  confirm_no:
+    - "Very well. Everything stays open."
+    - "Understood. I've left it all as it was."
+  confirm_unclear:
+    - "A yes or a no, please."
+    - "Yes to go ahead, or no to leave it."
+  status_storage:              # {percent}, {free}, {total}
+    - "Storage is {percent} percent used, with {free} gigabytes free of {total}."
+    - "You have {free} gigabytes free out of {total}. That's {percent} percent used."
+  status_memory:               # {percent}, {free}, {total}
+    - "Memory is {percent} percent used, with {free} gigabytes free of {total}."
+    - "{free} gigabytes of memory are free. {percent} percent is in use."
+  status_cpu:                  # {cpu}
+    - "The processor is at {cpu} percent."
+    - "Processor load is {cpu} percent right now."
+  status_all:                  # {cpu}, {ram}, {free}, {power}
+    - "The processor is at {cpu} percent, memory is {ram} percent used, and you have {free} gigabytes of storage free. {power}"
+    - "CPU {cpu} percent, memory {ram} percent, {free} gigabytes of storage free. {power}"
+  bluetooth_state_on:
+    - "Bluetooth is on."
+    - "It's on."
+  bluetooth_state_off:
+    - "Bluetooth is off."
+    - "It's off."
+  bluetooth_none:
+    - "I can't find a Bluetooth radio on this laptop."
+  bluetooth_switched_on:
+    - "Bluetooth is on."
+    - "Done. Bluetooth is on."
+  bluetooth_switched_off:
+    - "Bluetooth is off."
+    - "Done. Bluetooth is off."
+  bluetooth_already_on:
+    - "It was already on."
+    - "Bluetooth is already on."
+  bluetooth_already_off:
+    - "It was already off."
+    - "Bluetooth is already off."
+  bluetooth_failed:            # {state}
+    - "Windows didn't take that. Bluetooth is still {state}."
+    - "I asked, but Bluetooth is still {state}."
+  bluetooth_error:
+    - "I couldn't reach the Bluetooth switch just now."
+  screen_lock:
+    - "Locking the screen."
+    - "Locking up."
+  screen_display_off:
+    - "Display off. Touch a key to wake it."
+    - "Screen off. Any key brings it back."
+  screen_saver_started:
+    - "Starting the screen saver."
+  screen_saver_none:
+    - "No screen saver is set, so I've turned the display off instead."
+  volume_up:
+    - "Louder."
+    - "Turned it up."
+  volume_down:
+    - "Quieter."
+    - "Turned it down."
+  volume_set:                  # {level}
+    - "Volume at about {level} percent."
+    - "Set to about {level} percent."
+  volume_mute:
+    - "Mute toggled."
+    - "Sound switched, muted or unmuted."
+  system_error:
+    - "Windows wouldn't allow that."
+    - "That didn't go through."
   hud_opened:
     - "Screen's up."
     - "Bringing up the display."
