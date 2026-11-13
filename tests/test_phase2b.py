@@ -47,7 +47,7 @@ def test_open_a_site_and_search_without_saying_what():
 def test_journeys(said, dest, origin, mode):
     cmd = route_rules(said)
     assert cmd is not None and cmd.intent == "travel", said
-    assert cmd.args == {"origin": origin, "destination": dest, "mode": mode}
+    assert {k: cmd.args[k] for k in ("origin", "destination", "mode")} == {"origin": origin, "destination": dest, "mode": mode}
 
 
 @pytest.mark.parametrize("said", [
@@ -290,27 +290,48 @@ def test_the_local_time_changes_wording(jarvis):
     assert len(replies) >= 6
 
 
-def test_a_journey_opens_maps_and_gives_estimates(jarvis):
+def test_a_journey_says_the_times_first_then_opens_maps(jarvis):
     jarvis.handle("what time will it take me to go from here to Mumbai")
-    assert jarvis.pending is not None
+    said = spoken(jarvis)
+    assert any("kilometres" in s and "by car" in s and "by plane" in s for s in said)   # the times are SAID
+    assert jarvis.pending is not None                                                 # then the profile question
+    assert any(s == "travel" and "Car" in d for s, d in jarvis.events)                # and shown on screen
     jarvis.handle("first")
     result = jarvis.last["result"]
     assert result["trip"]["destination"] == "Mumbai" and "dir/?api=1" in result["url"]
-    assert "kilometres" in jarvis.last["reply"] and "by car" in jarvis.last["reply"]
-    assert any(s == "travel" and "Car" in d for s, d in jarvis.events)   # the table was shown on screen
 
 
-def test_a_journey_by_mode_and_without_a_home_city(jarvis):
+def test_without_a_home_city_he_asks_where_the_trip_starts(jarvis):
     jarvis.home_city = ""
     jarvis.handle("how long does it take to get to Mumbai by bike on my personal profile")
+    assert jarvis.pending["kind"] == "origin" and "starting" in spoken(jarvis)[-1].lower()
+    jarvis.handle("Vadodara")                                      # the answer completes the trip
     result = jarvis.last["result"]
-    assert result["trip"] is None and "travelmode=bicycling" in result["url"] and "origin" not in result["url"]
-    assert "home city" in jarvis.last["reply"].lower()
+    assert jarvis.pending is None and result["trip"]["origin"] == "Vadodara" and "travelmode=bicycling" in result["url"]
+    assert any("my home is" in s.lower() for s in spoken(jarvis))   # and a hint on how to make it permanent
+
+
+def test_just_directions_need_no_starting_point(jarvis):
+    jarvis.home_city = ""
+    jarvis.handle("directions to Mumbai on my personal profile")
+    assert jarvis.pending is None and jarvis.last["result"]["trip"] is None
+    assert "origin" not in jarvis.last["result"]["url"]            # Maps starts from where you are
+
+
+def test_a_flight_question_opens_google_flights(jarvis):
     jarvis.handle("how long does it take to fly to Pune")
     jarvis.handle("any")
     assert "google.com/travel/flights" in jarvis.last["result"]["url"]
 
 
 def test_a_place_the_lookup_cannot_find_still_opens_maps(jarvis):
-    jarvis.handle("directions to Goa on my personal profile")
-    assert jarvis.last["result"]["trip"] is None and "destination=goa" in jarvis.last["result"]["url"]
+    jarvis.handle("directions to Atlantis on my personal profile")
+    assert jarvis.last["result"]["trip"] is None and "destination=atlantis" in jarvis.last["result"]["url"]
+    jarvis.handle("how long does it take to get to Atlantis on my personal profile")
+    assert any("couldn't work out the times" in s or "No time estimate" in s for s in spoken(jarvis))
+
+
+def test_a_state_counts_as_its_capital(jarvis):
+    jarvis.handle("how far is Goa on my personal profile")        # no city "Goa" exists in the lookup
+    trip = jarvis.last["result"]["trip"]
+    assert trip["destination"] == "Goa" and 650 < trip["km"] < 850

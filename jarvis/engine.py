@@ -1,28 +1,37 @@
-"""The engine: the loop that listens, understands, acts and replies.
+﻿"""The engine: the loop that listens, understands, acts and replies.
 
     sleeping --"Hey Jarvis"--> listening --> understanding --> acting --> speaking
         ^                                                                    |
         +---------- (8 s follow-up window: talk again without the wake word) +
 """
 import re
+import threading
 import time
 from datetime import datetime
 
+import numpy as np
 import psutil
 
 from . import router
 from .audit import AuditLog
 from .listen import Recording, gain_for, load_vad, record_command
+from . import llm
 from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
-from .settings import load_settings
+from .settings import CONFIG, load_settings, load_yaml
 from .skills import basics, chrome, timezones, travel, web
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .speak import Voice
 from .stt import Transcriber
 
 _COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
+_REPEATABLE = {"open_apps", "web_search", "travel", "time", "date", "battery", "maths"}   # "do it again" can redo these
+
+# A sentence that stops on one of these words was cut off mid-thought (found in testing:
+# "What time will it take me to travel from here to..." and a pause while thinking).
+_UNFINISHED = re.compile(r"(?:\b(?:to|from|and|the|a|an|in|on|for|of|at|with|about|into|then|or|my|is|are|than|"
+                         r"how|what|if|search|open)\b|\.\.\.|â€¦|,)[\s.]*$", re.IGNORECASE)
 
 
 class Jarvis:
@@ -47,7 +56,10 @@ class Jarvis:
         self.profile_order = chrome.ordered(self.profiles, self.chrome_cfg.get("order"), self.chrome_aliases)
         self.pending = None                             # a question JARVIS has asked and is waiting on
         # Where trips start from ("here"): your city, set under `home:` in config/settings.yaml.
-        self.home_city = str(getattr(getattr(self.cfg, "home", None), "city", "") or "").strip()
+        # (A city you said aloud, "my home is X", is kept in the private file config/local_home.yaml.)
+        self.home_city = str(load_yaml("local_home").get("city")
+                             or getattr(getattr(self.cfg, "home", None), "city", "") or "").strip()
+        self.last_command = None                        # for "do it again"
         country = str(getattr(getattr(self.cfg, "home", None), "country", "") or "").strip().upper()
         self.geocode = lambda name: travel.geocode(name, country or None)   # place -> coordinates (tests replace this)
         self.voice = Voice(self.cfg.voice, output_device=self.cfg.audio.output_device, mute=mute)
@@ -87,6 +99,11 @@ class Jarvis:
             # Measured: on battery this laptop's CPU is throttled, and understanding a
             # command takes about 2.5 s instead of 0.7 s.
             self.emit("note", "running on battery: replies will be slower. Plug in for full speed.")
+        if not llm.ollama_running():
+            # Found in testing: Ollama (the language model's server) was not running, so chat said
+            # "thinking engine offline". Start it now, in the background, so it is ready when needed.
+            self.emit("note", "starting Ollama, the thinking engine...")
+        threading.Thread(target=self.brain.ensure_server, daemon=True).start()
         self.stt.warm_up()
         self.wake = WakeDetector(self.cfg.wake, verify=self.stt.verify)
         self.vad = load_vad()
@@ -103,6 +120,17 @@ class Jarvis:
         text = self.stt.fast(audio) if audio is not None else ""
         self.stt_seconds = time.perf_counter() - started
         return text
+
+    def _extend_if_unfinished(self, rec, text: str):
+        """If the sentence stopped mid-thought ("...travel from here to"), keep listening a moment
+        and join what comes next. Returns (recording, text)."""
+        if rec is None or not _UNFINISHED.search(text.strip()):
+            return rec, text
+        more = record_command(self.source, self.vad, self.cfg.listen, gain=self.vad_gain, start_timeout_s=2.5)
+        if more is None:
+            return rec, text
+        joined = Recording(np.concatenate([rec.audio, more.audio]), rec.speech_s + more.speech_s)
+        return joined, self._transcribe(joined.audio)
 
     def _after_speaking(self):
         """Drop whatever the microphone picked up while JARVIS was busy or talking."""
@@ -197,6 +225,8 @@ class Jarvis:
             reply, keep_listening, result = self.persona.line("error"), True, {"error": repr(exc)}
             self.say(reply)
 
+        if cmd.intent in _REPEATABLE and "error" not in (result or {}):
+            self.last_command = cmd                      # what "do it again" will redo
         self.last = self.audit.write(
             heard=heard, heard_by=heard_by, intent=cmd.intent, args=cmd.args, tier=cmd.tier,
             source=cmd.source, result=result, reply=reply, dry_run=self.dry_run,
@@ -255,10 +285,15 @@ class Jarvis:
                     return (self._open_reply(opened + [s.name for s in sites], missing),
                             {"sites": [s.name for s in sites], "profile": profile.name if profile else None})
 
-                reply, extra = self._with_profile(cmd.args.get("profile"), finish)
+                reply, extra = self._with_profile(cmd.args.get("profile") or self._site_profile_hint(sites), finish)
                 result.update(extra or {})
             else:
                 reply = self._open_reply(opened, missing, bool(names))
+                if then and opened and re.match(r"^(?:search|look up|find|google)\b", then):
+                    # "open WhatsApp and search <a contact>": searching inside another app means typing
+                    # into it, which JARVIS can't do yet. Say so instead of searching Google.
+                    reply += " " + p.line("no_search_in_app", app=opened[-1], address=False)
+                    then = ""
         elif cmd.intent == "web_search":
             site, query = cmd.args["site"], cmd.args["query"]
             url = web.search_url(site, query)
@@ -279,7 +314,7 @@ class Jarvis:
                 reply, extra = self._with_profile(cmd.args.get("profile"), finish)
                 result = {"site": site, "query": query, **(extra or {})}
         elif cmd.intent == "search_what":
-            site = cmd.args.get("site")
+            site = cmd.args.get("site") or ("google" if cmd.args.get("profile") else None)
             if site:                                     # "open LinkedIn and search": ask what, then search there
                 self.pending = {"kind": "query", "site": site, "profile": cmd.args.get("profile"), "tries": 0}
                 reply = p.line("search_what_site", site=web.site_name(site), address=False)
@@ -287,6 +322,15 @@ class Jarvis:
                 reply = p.line("search_what")
         elif cmd.intent == "travel":
             reply, result = self._travel(cmd)
+        elif cmd.intent == "set_home":
+            city = cmd.args["city"].title()
+            self._save_home(city)
+            reply = p.line("home_saved", city=city, address=False)
+        elif cmd.intent == "repeat":
+            if self.last_command is None:
+                reply = p.line("nothing_to_repeat")
+            else:                                        # do the last thing again, in full
+                return self._execute(self.last_command, text)
         elif cmd.intent == "time":
             place = cmd.args.get("place")
             zones = timezones.place_times(place) if place else None
@@ -421,29 +465,84 @@ class Jarvis:
         rows += [f"    Bike     {travel.hours_phrase(trip['bike'])}", f"    On foot  {travel.hours_phrase(trip['walk'])}"]
         self.emit("travel", "\n" + "\n".join(rows) + "\n  (rough estimates; the map shows real routes)")
 
+    def _save_home(self, city: str):
+        """Remember your home city (private file, never committed) as the start of "from here" trips."""
+        self.home_city = city
+        try:
+            (CONFIG / "local_home.yaml").write_text(f'# PRIVATE: your home city. Never committed to git.\ncity: "{city}"\n',
+                                                    encoding="utf-8")
+        except OSError:
+            pass
+
+    def _site_profile_hint(self, sites) -> str | None:
+        """A website that always opens in one profile (site_profiles in local_chrome.yaml): its name."""
+        mapping = {web.norm(k): str(v) for k, v in (self.chrome_cfg.get("site_profiles") or {}).items()}
+        wanted = set()
+        for site in sites:
+            hit = [v for k, v in mapping.items() if k and k in web.norm(site.name)]
+            if not hit:
+                return None                              # some site has no fixed profile: ask as usual
+            wanted.add(hit[0])
+        return wanted.pop() if len(wanted) == 1 else None
+
     def _travel(self, cmd: Command):
-        """Open directions in Google Maps (in the profile you choose) and give rough times."""
+        """Say rough travel times aloud, and open directions in Google Maps (in the profile you choose)."""
         args, p = cmd.args, self.persona
         dest = args["destination"]
         origin = args.get("origin") or self.home_city or None
         mode = args.get("mode")
+        wants_times = args.get("times", True)
+        if not origin and wants_times:
+            # "How long to Mumbai?" needs a starting point. Ask once; the answer completes the trip.
+            self.pending = {"kind": "origin", "cmd": cmd, "tries": 0}
+            return p.line("ask_origin", address=False), {"destination": dest, "asked": "origin"}
         trip = travel.trip(origin, dest, lookup=self.geocode) if origin else None
         url = travel.flights_url(origin, dest) if mode == "flight" else travel.maps_url(origin, dest, mode)
+        if trip:
+            # The times are SAID right away, before any profile question, and shown on screen.
+            self._show_trip(trip)
+            self.say(p.line("travel_distance", dest=trip["destination"], origin=trip["origin"],
+                            km=trip["km"], modes=travel.describe(trip)))
+        elif origin and wants_times:
+            self.say(p.line("travel_no_estimate", dest=dest.title(), address=False))
 
         def finish(profile):
             chrome.open_url(url, profile.dir if profile else None, self.dry_run)
-            if trip:
-                self._show_trip(trip)
-                reply = p.line("travel_distance", dest=trip["destination"], origin=trip["origin"],
-                               km=trip["km"], modes=travel.describe(trip))
-            elif origin:
-                reply = p.line("travel_open", dest=dest.title())
-            else:
-                reply = p.line("travel_no_origin", dest=dest.title())
+            reply = p.line("travel_open", dest=trip["destination"] if trip else dest.title())
             return reply, {"url": url, "profile": profile.name if profile else None, "trip": trip}
 
         reply, extra = self._with_profile(args.get("profile"), finish)
         return reply, {"destination": dest, **(extra or {})}
+
+    def _answer_origin(self, text: str, follow_up: bool, audio=None) -> bool:
+        """You were asked where a trip starts."""
+        pending, p = self.pending, self.persona
+        cmd = router.route_rules(text, follow_up)
+        if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
+            self.pending = None
+            self.say(p.line("cancel", address=False))
+            return cmd.intent == "cancel"
+        if cmd is not None:                              # a whole new command: drop the question
+            self.pending = None
+            return self.handle(text, audio, follow_up)
+        place = re.sub(r"^(?:from|in|at|i(?:'m| am) (?:in|at|from)|starting (?:from|in)|it'?s|my home is|home is)\s+",
+                       "", router.clean(text, follow_up)).strip()
+        if not place or router.is_noise(text):
+            pending["tries"] += 1
+            if pending["tries"] >= 2:
+                self.pending = None
+                self.say(p.line("cancel", address=False))
+                return False
+            self.say(p.line("ask_origin", address=False))
+            return True
+        self.pending = None
+        command = Command("travel", {**pending["cmd"].args, "origin": place}, tier=1)
+        reply, keep, result, _ = self._execute(command, text)
+        self.last = self.audit.write(heard=text, intent="travel", args=command.args, result=result, reply=reply,
+                                     dry_run=self.dry_run)
+        if not self.home_city and not self.pending:
+            self.say(p.line("home_hint", city=place.title(), address=False))
+        return keep
 
     def _profile_choice(self, cleaned: str) -> list:
         """What the words mean as a profile choice: [profile], [None] for "any", or [] / several."""
@@ -457,6 +556,8 @@ class Jarvis:
         """JARVIS asked something and is waiting. Two kinds of question: which Chrome profile,
         and what to search for. A complete new command is never swallowed as an answer."""
         pending = self.pending
+        if pending.get("kind") == "origin":
+            return self._answer_origin(text, follow_up, audio)
         if pending.get("kind") != "query":
             return self._answer_profile_pending(text, follow_up, audio)
         p = self.persona
@@ -610,6 +711,7 @@ class Jarvis:
                     rec = record_command(self.source, self.vad, listen, gain=self.vad_gain,
                                          start_timeout_s=listen.start_timeout_s)
                     text = self._transcribe(rec.audio) if rec else ""
+                    rec, text = self._extend_if_unfinished(rec, text)
                     if rec is None or router.is_noise(text):
                         self._after_speaking()
                         self.emit("sleeping", "heard nothing")
@@ -628,6 +730,7 @@ class Jarvis:
                     if rec is None:
                         break
                     text = self._transcribe(rec.audio)
+                    rec, text = self._extend_if_unfinished(rec, text)
                     if router.is_noise(text):
                         break
                     self.vad_gain = gain_for(rec.audio)

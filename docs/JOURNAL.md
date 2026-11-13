@@ -280,3 +280,29 @@ her current location) and `home.country` (IN).
   prompts are collected and used to "train and improve" models, retention is not limited to a stated period,
   and no zero-data-retention option is described. A secure connection (HTTPS) protects the data in transit only;
   it does not control what the provider does with it afterwards. No cloud service was added. Decision pending.
+
+
+### 2026-11-13 (night) — fifth live session: Phase 2 accepted
+
+**C's verdict:** "doing a pretty good job ... we can move on to the next phase." What worked live: waking by
+"short name" and "name", Spotify search inside the app, LinkedIn search with "which profile?" answered by number
+("5th one", "first one", "the third one", "any"), second opinions fixing a personal name and "GSF's University",
+time in Japan and the US, and Google Maps opening for trips.
+
+**Faults in her log, and what was done**
+| Fault | Cause / fix |
+|---|---|
+| "My thinking engine is offline" three times | **Ollama was not running** (it is set to start with Windows but wasn't up). JARVIS now starts it himself in the background at launch and again when a chat needs it (`ensure_ollama`; it took about 20 s to come up on this laptop). This also explains the missed goodbye: "Bye, Joris" fell through to the offline model |
+| "Bye, Joris." not a goodbye | Any word that sounds like "Jarvis" is now accepted in a goodbye; "bye C" too |
+| "No, leave it." not understood | More ways of dropping something: leave it, forget about it, skip it, not now, nope |
+| "Can you do it again?" went to chat | New "do it again" repeats the last action (open, search, trip, time, date, battery, sum) |
+| Trip times not spoken | They were only given when both places were found, and "Vadudra" / "Vadodra" were not. Misheard names are now repaired against a list of well-known places; states (Rajasthan, Goa...) use their capital; the times are **spoken before the profile question**, then the map opens. With no home city on file he asks "Where are you starting from?" (her `settings.yaml` has `home.city` set, so this only matters for others). "My home is X" is remembered in the private `config/local_home.yaml` |
+| "Open WhatsApp and search <a contact>" did a Google search | He now opens WhatsApp and says he can't search inside it yet. Searching or messaging inside WhatsApp needs typing into the app (Phase 4/6, with pywinauto, which needs her yes) |
+| "Open my university google account and search" | Chrome opens in that profile and the search stays in it |
+| "Open my university portal" | The portal addresses were added; `site_profiles` in the private `config/local_chrome.yaml` opens anything with "portal" in its name in the GSFC profile **without asking** |
+| Sentence cut off at "...from here to" | A sentence ending on to/from/and/the... now gets 2.5 s more to continue |
+
+**Verification:** 405 tests pass. Ollama was started for real once and a chat answered. Everything else is a dry run.
+
+**Next:** Phase 3 (visual briefings and the HUD). Needs from C: stock watchlist, news topics, default theme (Arc blue or Neon
+Violet), and a yes to bundle fonts. Weather and news need no new installs.

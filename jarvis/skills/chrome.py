@@ -85,6 +85,8 @@ def load_chrome_settings() -> dict:
     if local.get("default_profile"):
         settings["default_profile"] = local["default_profile"]
     settings["order"] = local.get("order") or settings.get("order") or []
+    # Websites that always open in one profile, e.g. {portal: GSFC University}: no question asked.
+    settings["site_profiles"] = {**(settings.get("site_profiles") or {}), **(local.get("site_profiles") or {})}
     return settings
 
 

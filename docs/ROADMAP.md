@@ -1,4 +1,4 @@
-# JARVIS roadmap
+﻿# JARVIS roadmap
 
 Updated 2026-11-13. Phases 0 and 1 are done; Phase 2 is built and waiting for C's live test.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
@@ -7,8 +7,8 @@ downloads, or actions that change things).
 | Phase | What | Status |
 |---|---|---|
 | 0 | Setup, benchmarks, choices | Done |
-| 1 | Voice loop, opening apps, time/date/battery/maths, conversation, goodbyes, wake by "Jarvis" / "J" / "Hey J" | Built; live check of the new wake path pending |
-| 2 | Searching sites; choosing the Chrome profile | Built (see below); live check pending |
+| 1 | Voice loop, opening apps, time/date/battery/maths, conversation, goodbyes, wake by "Jarvis" / "J" / "Hey J" | Done (live-tested 2026-11-13; wake by name works) |
+| 2 | Searching sites; choosing the Chrome profile | Done (live-tested 2026-11-13) |
 | 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Next |
 | 4 | System control: Bluetooth, screen saver, battery, close apps; Calculator keypresses; first screen reading | |
 | 5 | College portal: login, attendance, marks, leave | |
@@ -74,7 +74,7 @@ or another free voice engine.
   before he asks again.
 - "Open Chrome" asks for a profile too, and "open Chrome on my extra profile" uses it.
 
-## Maps and travel (C's request, 2026-11-13) — first version built
+## Maps and travel (C's request, 2026-11-13) â€” first version built
 - "How long will it take to go from here to Mumbai" opens Google Maps directions and speaks rough times by car,
   plane, bike and on foot; the same figures print on screen. Maps shows the real routes.
 - **Later, with the HUD (Phase 3):** an on-screen map C can zoom and pan, and the four modes side by side. That needs

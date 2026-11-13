@@ -66,7 +66,7 @@ lines:
     - "What's on your mind?"
     - "What's on your mind, {name}?"
     - "How are we doing today?"
-    - "How are we doing today, sunshine?"
+    - "How are we doing today, {name}?"
     - "Speak, I'm listening."
     - "Speak, madam. I'm listening."
     - "Your wish?"
@@ -181,16 +181,35 @@ lines:
     - "That country has several time zones. {list}."
 
   # Journeys. {dest} {origin} {km} {modes} = "about 9 hours by car, 1 hour 25 minutes by plane, ..."
-  travel_distance:
-    - "{dest} is about {km} kilometres from {origin}. Roughly {modes}. Directions are on the map."
+  travel_distance:             # spoken first, then the map opens
+    - "{dest} is about {km} kilometres from {origin}. Roughly {modes}."
     - "{origin} to {dest}: about {km} kilometres. Roughly {modes}."
-    - "About {km} kilometres to {dest}. Estimates: {modes}. The map has the real routes."
-  travel_open:
+    - "About {km} kilometres to {dest}. Estimates: {modes}."
+    - "From {origin} to {dest} is around {km} kilometres. That's {modes}."
+  travel_no_estimate:
+    - "I couldn't work out the times for {dest}, but the map has the route."
+    - "No time estimate for {dest} I'm afraid. Maps will show you."
+  travel_open:                 # said when the map opens
     - "Opening directions to {dest}."
     - "Here's the route to {dest}."
-  travel_no_origin:
-    - "Opening directions to {dest}. Put your home city in the settings and I'll estimate the times too."
-    - "Here's the route to {dest}. Set your home city in the settings and I'll give you travel times as well."
+    - "Map's up."
+    - "Directions to {dest}, on screen."
+  ask_origin:
+    - "Where are you starting from?"
+    - "From where?"
+    - "Which city are you leaving from?"
+  home_hint:                   # {city}
+    - "Say 'my home is {city}' and I'll remember it as your starting point."
+    - "Tell me 'my home is {city}' and I won't need to ask again."
+  home_saved:                  # {city}
+    - "Home is {city}. I'll remember that."
+    - "Noted. {city} is home."
+  no_search_in_app:            # {app} = WhatsApp
+    - "I can't search inside {app} yet. Typing into other apps arrives with the messaging phase."
+    - "Searching inside {app} isn't something I can do yet."
+  nothing_to_repeat:
+    - "There's nothing to repeat yet."
+    - "I haven't done anything yet to repeat."
   # {options} = personal, college or work   (your nicknames, or your Chrome profile names)
   # The numbered list of profiles is shown on screen; only the question is spoken.
   ask_profile:
@@ -446,7 +465,7 @@ lines:
     - "Off you go, then. I'll keep things running."
     - "Have a lovely day. Try not to cause too much trouble."
     - "Take care, beautiful. I'll be around."
-    - "Very well, sunshine. Until next time."
+    - "Very well, {name}. Until next time."
     - "I'll leave you to it. For now."
     - "Do try to remember me when you need something."
     - "And just like that, I'm dismissed."
@@ -464,7 +483,7 @@ lines:
     - "Goodnight. I'll keep watch."
     - "Sweet dreams. I'll be right here."
     - "Goodnight. Do try to actually sleep this time."
-    - "Sleep well, sunshine."
+    - "Sleep well, {name}."
     - "Rest easy, beautiful."
     - "Have a peaceful night, madam."
     - "Goodnight. You've earned some rest."
@@ -476,7 +495,7 @@ lines:
     - "Rest well. I'll handle the quiet."
     - "Sweet dreams. And no midnight overthinking, if possible."
     - "Goodnight, my lady. Sleep peacefully."
-    - "Time to close those eyes, sunshine."
+    - "Time to close those eyes, {name}."
     - "I shall be here when morning arrives."
     - "Another day successfully survived. Well done."
     - "You can stop thinking now. At least, that's the theory."

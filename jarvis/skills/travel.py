@@ -90,9 +90,56 @@ def describe(est: dict) -> str:
     return ", ".join(parts[:-1]) + " or " + parts[-1]
 
 
+# States and regions are not cities, and the place lookup has no entry for them, so each is
+# represented by its capital city (name, latitude, longitude).
+REGIONS = {
+    "goa": ("Goa", 15.50, 73.83), "rajasthan": ("Rajasthan", 26.91, 75.79), "gujarat": ("Gujarat", 23.02, 72.57),
+    "maharashtra": ("Maharashtra", 19.08, 72.88), "kerala": ("Kerala", 8.52, 76.94),
+    "karnataka": ("Karnataka", 12.97, 77.59), "tamil nadu": ("Tamil Nadu", 13.08, 80.27),
+    "uttar pradesh": ("Uttar Pradesh", 26.85, 80.95), "punjab": ("Punjab", 30.73, 76.78),
+    "haryana": ("Haryana", 30.73, 76.78), "himachal": ("Himachal Pradesh", 31.10, 77.17),
+    "himachal pradesh": ("Himachal Pradesh", 31.10, 77.17), "kashmir": ("Kashmir", 34.08, 74.80),
+    "west bengal": ("West Bengal", 22.57, 88.36), "madhya pradesh": ("Madhya Pradesh", 23.26, 77.41),
+    "bihar": ("Bihar", 25.59, 85.14), "odisha": ("Odisha", 20.30, 85.82), "assam": ("Assam", 26.14, 91.74),
+    "uttarakhand": ("Uttarakhand", 30.32, 78.03), "telangana": ("Telangana", 17.39, 78.49),
+    "jharkhand": ("Jharkhand", 23.34, 85.31), "chhattisgarh": ("Chhattisgarh", 21.25, 81.63),
+    "sikkim": ("Sikkim", 27.34, 88.61),
+}
+# Other names for the same place.
+ALIASES = {"baroda": "vadodara", "bombay": "mumbai", "calcutta": "kolkata", "madras": "chennai",
+           "bengaluru": "bangalore", "poona": "pune", "trivandrum": "thiruvananthapuram", "cochin": "kochi",
+           "banaras": "varanasi", "benares": "varanasi", "mysuru": "mysore", "gurgaon": "gurugram"}
+# Well-known places, used to repair a misheard name ("Vadudra" -> "Vadodara").
+KNOWN = ["mumbai", "delhi", "new delhi", "kolkata", "chennai", "bangalore", "hyderabad", "ahmedabad", "pune",
+         "surat", "jaipur", "lucknow", "kanpur", "nagpur", "indore", "bhopal", "visakhapatnam", "patna", "vadodara",
+         "ludhiana", "agra", "nashik", "faridabad", "meerut", "rajkot", "varanasi", "srinagar", "aurangabad",
+         "amritsar", "ranchi", "coimbatore", "vijayawada", "jodhpur", "madurai", "raipur", "kota", "guwahati",
+         "chandigarh", "mysore", "gwalior", "jabalpur", "udaipur", "dehradun", "shimla", "kochi",
+         "thiruvananthapuram", "mangalore", "bhubaneswar", "anand", "bharuch", "gandhinagar", "jamnagar",
+         "bhavnagar", "junagadh", "navsari", "gurugram", "noida", "london", "paris", "dubai", "singapore",
+         "new york", "tokyo", "sydney", "toronto", "berlin", "rome", "bangkok", "kathmandu", "colombo", "dhaka"]
+
+
+def resolve_place(name: str, lookup=geocode) -> dict | None:
+    """A place name -> {'name', 'lat', 'lon'}: regions first, then the lookup, then a repair of
+    a misheard spelling against well-known places."""
+    from rapidfuzz import fuzz, process
+
+    key = _plain(name)
+    if key in REGIONS:
+        label, lat, lon = REGIONS[key]
+        return {"name": label, "country": "India", "lat": lat, "lon": lon}
+    key = ALIASES.get(key, key)
+    hit = lookup(key)
+    if hit:
+        return hit
+    close = process.extractOne(key, KNOWN, scorer=fuzz.ratio, score_cutoff=78)
+    return lookup(close[0]) if close else None
+
+
 def trip(origin_name: str, destination_name: str, lookup=geocode) -> dict | None:
     """Estimates for a trip between two named places, or None if either can't be found."""
-    a, b = lookup(origin_name), lookup(destination_name)
+    a, b = resolve_place(origin_name, lookup), resolve_place(destination_name, lookup)
     if not a or not b:
         return None
     return {"origin": a["name"], "destination": b["name"], **estimate(a, b)}

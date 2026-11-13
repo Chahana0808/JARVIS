@@ -12,8 +12,14 @@ It is slow on this laptop (about 12 words a second), so everything that can be d
 by rules is done by rules. It never supplies facts or numbers for skills.
 """
 import json
+import os
 import re
+import shutil
+import subprocess
+import time
+import urllib.request
 from collections import deque
+from pathlib import Path
 
 from .persona import clean_for_speech
 
@@ -79,6 +85,46 @@ class BrainOffline(Exception):
     """Ollama isn't running or the model is missing."""
 
 
+def ollama_running(timeout: float = 1.5) -> bool:
+    """Is the Ollama server answering? (It is the program that runs the language model.)"""
+    try:
+        urllib.request.urlopen("http://127.0.0.1:11434/api/version", timeout=timeout).read()
+        return True
+    except OSError:
+        return False
+
+
+def _start_ollama() -> bool:
+    """Start the Ollama server in the background, with no window."""
+    exe = shutil.which("ollama") or str(Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe")
+    if not Path(exe).exists() and not shutil.which("ollama"):
+        return False
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)
+    try:
+        subprocess.Popen([exe, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, creationflags=flags)
+        return True
+    except OSError:
+        return False
+
+
+def ensure_ollama(wait_s: float = 15.0, running=ollama_running, start=_start_ollama, sleep=time.sleep) -> bool:
+    """Make sure the language model's server is up, starting it if needed (found offline in
+    C's third live test: it was set to start with Windows but was not running).
+    Returns True once it answers, False if it could not be started in time."""
+    if running():
+        return True
+    if not start():
+        return False
+    waited = 0.0
+    while waited < wait_s:
+        sleep(0.5)
+        waited += 0.5
+        if running():
+            return True
+    return False
+
+
 class SkillRequested(Exception):
     """The model answered with a tag: the engine should run that skill instead of chatting."""
 
@@ -132,6 +178,13 @@ class Brain:
         self.cfg = cfg
         self.persona = persona
         self.history: deque = deque(maxlen=6)    # the last 3 exchanges, for context
+        self._server_ok = False
+
+    def ensure_server(self) -> bool:
+        """Start Ollama if it isn't running (waits a few seconds the first time it has to)."""
+        if not self._server_ok:
+            self._server_ok = ensure_ollama()
+        return self._server_ok
 
     def is_loaded(self) -> bool:
         """Is the model already in memory? (If not, the first answer takes a few extra seconds.)"""
@@ -147,6 +200,7 @@ class Brain:
         try:
             import ollama
 
+            self.ensure_server()
             reply = ollama.chat(
                 model=self.cfg.model,
                 messages=[{"role": "system", "content": _ROUTE_PROMPT}, {"role": "user", "content": text}],
@@ -158,6 +212,7 @@ class Brain:
         except (ValueError, KeyError):
             return {"intent": "chat", "apps": []}
         except Exception as exc:
+            self._server_ok = False                  # check again (and restart) next time
             raise BrainOffline(str(exc)) from exc
 
     def chat(self, text: str, name: str | None = None, now: str = ""):
@@ -187,6 +242,7 @@ class Brain:
         try:
             import ollama
 
+            self.ensure_server()
             stream = ollama.chat(
                 model=self.cfg.model, messages=messages, stream=True,
                 options={"temperature": 0.75, "num_ctx": 2048, "num_predict": int(self.cfg.max_reply_tokens)},
@@ -198,6 +254,7 @@ class Brain:
         except SkillRequested:
             raise                                     # not remembered as conversation
         except Exception as exc:
+            self._server_ok = False                   # check again (and restart) next time
             raise BrainOffline(str(exc)) from exc
 
         self.history.append({"role": "user", "content": text})

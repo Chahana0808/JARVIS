@@ -60,7 +60,7 @@ _BYE = (r"good ?bye|bye(?:[ -]bye)?|bye for now|see (?:you|ya)(?: (?:later|soon|
         r"until next time|till next time|signing off|peace out|i'?m signing off")
 _NIGHT_RE = re.compile(_NIGHT)
 _BYE_RE = re.compile(f"{_NIGHT}|{_BYE}")
-_BYE_FILLER = re.compile(r"jarvis|j|for now|then|now|and|buddy|mate|my friend|thanks|thank you|ok|okay|alright|all right|well|so")
+_BYE_FILLER = re.compile(r"jarvis|j|c|for now|then|now|and|buddy|mate|my friend|thanks|thank you|ok|okay|alright|all right|well|so")
 
 
 def farewell_kind(cleaned: str) -> str | None:
@@ -69,6 +69,8 @@ def farewell_kind(cleaned: str) -> str | None:
     The WHOLE sentence must be goodbye phrases (plus filler like "okay", "Jarvis"),
     so "see you later alligator said the song" or "bye the way" don't count.
     """
+    # Whatever the speech model made of the name ("Bye, Joris") counts as "Jarvis" here.
+    cleaned = re.sub(r"[a-z']+", lambda w: "jarvis" if _sounds_like_jarvis(w.group(0)) else w.group(0), cleaned)
     pieces = [p.strip() for p in re.split(r",|\band\b", cleaned) if p.strip()]
     found, night = False, False
     for piece in pieces:
@@ -289,7 +291,10 @@ def parse_travel(t: str) -> dict | None:
     dest, origin = _place(dest), _place(origin)
     if not dest or dest.split()[0] in _NOT_A_PLACE:       # "how much time to learn guitar" is not a trip
         return None
-    return {"origin": origin, "destination": dest, "mode": mode}
+    # "directions to X" only wants the map; "how long / how far" also wants the times spoken.
+    wants_times = bool(re.search(r"\b(?:how long|how much time|how many|what time|time to|travel time|journey time|"
+                                 r"distance|how far|takes?)\b", t))
+    return {"origin": origin, "destination": dest, "mode": mode, "times": wants_times}
 
 
 def parse_search(t: str) -> dict | None:
@@ -399,8 +404,16 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         return Command("quit")
     if re.fullmatch(r"(?:go to sleep|sleep|stop listening|that'?s all|that is all|that will be all|i'?m done|that'?s it)(?: for now)?(?: jarvis)?", t):
         return Command("sleep")
-    if re.fullmatch(r"(?:never ?mind|cancel|nothing|forget it|no thanks?|no thank you)", t):
+    if re.fullmatch(r"(?:(?:no|nope|oh)[\s,]+)?(?:never ?mind|cancel|nothing|forget (?:it|about it)|leave it|drop it|"
+                    r"skip(?: it)?|not now|stop|no thanks?|no thank you)(?: please)?|no|nope", t):
         return Command("cancel")
+    if re.fullmatch(r"(?:please )?(?:(?:do|try|run) (?:it|that|the last one) again|again|repeat(?: that| it| the last (?:one|command))?|"
+                    r"(?:one )?more time|once more|same again|try again)", t):
+        return Command("repeat")
+    # "my home is Vadodara": remembered as the starting point for trips
+    if m := re.fullmatch(r"(?:set )?my (?:home|home ?town|home city|city) (?:is|to) (?P<c>[a-z .'-]+)|"
+                         r"i live in (?P<c2>[a-z .'-]+)|set (?:my )?home (?:city )?to (?P<c3>[a-z .'-]+)", t):
+        return Command("set_home", {"city": (m.group("c") or m.group("c2") or m.group("c3")).strip()})
     kind = farewell_kind(t)
     if kind:
         return Command("farewell", {"kind": kind})
@@ -413,6 +426,14 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     # "What can you do?" gets a true, fixed answer rather than the language model's guess.
     if re.search(r"\bwhat (?:all )?(?:can|could) you do\b|\bwhat are you (?:able|capable)\b|\byour (?:skills|abilities|features)\b", t) or t == "help":
         return Command("capabilities")
+
+    # "open my university google account (and search ...)": Chrome, in that profile
+    if m := re.match(r"^open\s+(?:up\s+)?(?:my\s+|the\s+)?(?P<p>[a-z0-9@._]+(?: (?!and\b|google\b|chrome\b)[a-z0-9@._]+)?)"
+                     r"\s+(?:google\s+|chrome\s+)+(?:profile|account|browser|chrome)(?P<rest>\s+and\s+.*)?$", t):
+        args = {"names": ["google chrome"], "profile": m.group("p")}
+        if m.group("rest"):                                       # the profile is carried into the next part
+            args["then"] = re.sub(r"^\s*and\s+(?:then\s+)?", "", m.group("rest")) + f" on my {m.group('p')} profile"
+        return Command("open_apps", args, tier=1)
 
     # Journeys: "how long does it take to get to Mumbai", "directions to Delhi", "how far is Goa"
     # (checked before the clock, so "what time will it take..." is not "what time is it")
@@ -436,7 +457,7 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
 
     # Searches: "search X on youtube", "open linkedin and search X", "play X"
     if re.fullmatch(rf"{_VERB}(?: something| for something| for)?", t):
-        return Command("search_what")
+        return Command("search_what", {"profile": profile} if profile else {})
     search = parse_search(t)
     if search:
         if profile:
