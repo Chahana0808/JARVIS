@@ -21,6 +21,8 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 | 9 | Our own code, not a copy of Echo | Echo's licence allows study only |
 | 10 | UI: animated film-style JARVIS HUD (see `docs/UI_DESIGN_BRIEF.md`), local web page, no Electron | C's request; RAM budget |
 | 11 | Git: `main` = last finished phase; one branch per phase; private GitHub repo | Roll-back safety; C's request |
+| 12 | Briefings use free, keyless sources: Open-Meteo (weather), Google News RSS (headlines), Yahoo's public chart feed (prices). Only a place name, a topic or a share symbol leaves the laptop | $0 running cost; no accounts or keys; nothing personal is sent |
+| 13 | The JARVIS screen is a page served on `127.0.0.1` only and shown in a Chrome `--app` window with its own throw-away profile (`data/hud-profile`, git-ignored). Live updates over Server-Sent Events, standard library only | No new packages, no Electron, never touches her own Chrome profiles |
 
 ---
 
@@ -306,3 +308,60 @@ time in Japan and the US, and Google Maps opening for trips.
 
 **Next:** Phase 3 (visual briefings and the HUD). Needs from C: stock watchlist, news topics, default theme (Arc blue or Neon
 Violet), and a yes to bundle fonts. Weather and news need no new installs.
+
+---
+
+## Phase 3: visual briefings and the JARVIS screen (started 2026-11-13, branch `phase-3-briefings`)
+
+C said "Yes, start Phase 3" without choosing a watchlist, topics or theme, so sensible defaults were used (all in
+`config/briefings.yaml` and `hud:` in `config/settings.yaml`; she can change them any time). **The font download was not
+approved yet**, so the screen uses the fonts already on Windows (Bahnschrift, Segoe UI, Consolas); the CSS already lists
+Orbitron and Rajdhani first, so bundling them later changes nothing else.
+
+### What was built
+
+| Piece | Where | Notes |
+|---|---|---|
+| Weather + "can I plan a trip?" | `jarvis/skills/weather.py` | Open-Meteo; each day is **good / fair / avoid** by her limits (rain %, heat, cold, wind) in `config/briefings.yaml`. Understands "next 5 days", "tomorrow", "this weekend", "will it rain in Goa" |
+| News | `jarvis/skills/news.py` | Google News RSS (India edition). Topic tabs: technology, india, world, business, sports; any other subject is searched. Titles get the "- Source" split off and duplicates dropped |
+| Markets | `jarvis/skills/markets.py` | Nifty 50, Sensex and a watchlist (Reliance, TCS, Infosys, HDFC Bank). **Change is measured against the previous trading day**, not the 30-day start (Yahoo's `chartPreviousClose` is a month old for a one-month range; this was a trap). Her spoken names map to symbols ("how is Reliance doing") |
+| One place for all three | `jarvis/skills/briefings.py` | Returns `(screen data, spoken words)`; 90 s cache; failures become `BriefingError("offline" / "unknown_place" / "no_place")` so a dead network is a polite sentence, never a crash |
+| Voice commands | `jarvis/router.py` (`parse_weather/news/markets`), `jarvis/engine.py` (`_briefing`) | A sentence starting with search / look up / find / google stays a web search ("search the web for stock market news"). The old "Briefings is phase 3" placeholder is gone. "Show me your screen / the dashboard" opens the screen |
+| The screen's server | `jarvis/hud/server.py` | `ThreadingHTTPServer` on 127.0.0.1: the page, `/events` (live stream), `/api/...` (the panels fetch their own data). A newly opened window is caught up with the latest state. A stuck window can't block JARVIS (bounded queue). No path can escape the `static/` folder (tested) |
+| The screen | `jarvis/hud/static/` | Orb with four moods (standby, listening with ripples, processing with fast counter-rotation, speaking with a pulsing core and a ring of audio bars), cut-corner panels, count-up numbers, drawn-in sparklines, boot-up slide-in, two themes (Arc cyan and Neon Violet, switch with the button top right, remembered), system dials (CPU, RAM, battery), weather panel with 5-day strip, markets panel, headlines with topic tabs, and a sheet in front for briefings, the Chrome profile list (numbered) and the trip table (car / plane / bike / on foot with bars). Sheets close by themselves, by Esc, by the x, or never while the pointer is over them |
+| Preview without the assistant | `jarvis/hud/sample.py` | `python -m jarvis --hud-demo` plays a scripted conversation with made-up data |
+
+New commands: `--hud` (open the screen with the session), `--hud-demo`, `--no-window` (print the address only).
+Settings: `hud.enabled`, `hud.open_on_briefing` (a news / weather / markets question opens the screen if it isn't showing),
+`hud.port`, `hud.theme`.
+
+### What was checked
+
+* **Live feeds:** weather for Vadodara and Goa, technology news, top stories, Nifty / Sensex / watchlist and Reliance alone all
+  returned real data through the same code path the voice uses.
+* **In the browser pane** (screenshots at 1320x840): every state and sheet of the demo script, the violet theme, and the real
+  engine feeding the real screen (weather sheet with live data, panels filled from the API). Narrow widths fall back to a
+  scrolling two-column layout. No console errors.
+* **A real Chrome app window** opened with its own profile and connected to the stream (then closed again).
+* **Tests:** 62 new ones in `tests/test_phase3.py` (router, trip verdict rules, feeds with made-up data, cache, failure paths,
+  engine with a pretend screen, the server's files, API, live stream, catch-up, path safety, system dials). Whole quick suite:
+  465 pass.
+
+### Fixed along the way
+
+| Problem | Fix |
+|---|---|
+| "search about stop my good news" would have become a news briefing | A leading search verb always means a web search |
+| "what's the news" took "s" as the topic | The topic pattern now allows the apostrophe |
+| "will it rain in Goa this weekend" answered with the current temperature | Rain and weekend questions now get their own answers ("This weekend in Goa: Saturday ..., Sunday ...") |
+| Five good days read out as a list | "all 5 days look good for a trip" |
+
+### Not done / for C to decide
+
+* **Fonts:** need her yes to download and bundle two open-licence fonts (Orbitron and Rajdhani, a few hundred KB; I will give
+  the exact file names and source when asking).
+* Her real **watchlist, news topics and theme** (defaults are in place).
+* The orb could later be driven by the real microphone level; for now the bars are animated, not measured.
+* Her live test: say "What's the weather for the next five days, can I plan a trip?", "Latest news on technology", "How is
+  the stock market doing?", "How is Reliance doing?", "Show me your screen", and "How long does it take to get to Goa?" and
+  watch the screen. See `docs/PHASE3_CHECKLIST.md`.

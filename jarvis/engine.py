@@ -19,14 +19,19 @@ from . import llm
 from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
-from .settings import CONFIG, load_settings, load_yaml
+from .settings import CONFIG, ROOT, load_settings, load_yaml
 from .skills import basics, chrome, timezones, travel, web
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
+from .skills.briefings import BriefingError, Briefings
 from .speak import Voice
 from .stt import Transcriber
 
 _COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
-_REPEATABLE = {"open_apps", "web_search", "travel", "time", "date", "battery", "maths"}   # "do it again" can redo these
+_REPEATABLE = {"open_apps", "web_search", "travel", "time", "date", "battery", "maths",
+               "briefing_weather", "briefing_news", "briefing_markets"}   # "do it again" can redo these
+# What the screen's glowing orb should be doing for each thing JARVIS reports.
+_ORB = {"starting": "thinking", "sleeping": "sleeping", "stopped": "sleeping", "wake": "listening",
+        "listening": "listening", "understood": "thinking", "jarvis": "speaking"}
 
 # A sentence that stops on one of these words was cut off mid-thought (found in testing:
 # "What time will it take me to travel from here to..." and a pause while thinking).
@@ -54,7 +59,8 @@ class Jarvis:
         self.profiles = chrome.list_profiles()          # your Chrome profiles, read live
         # The numbering you can say ("second one"): your `order:` list in local_chrome.yaml first.
         self.profile_order = chrome.ordered(self.profiles, self.chrome_cfg.get("order"), self.chrome_aliases)
-        self.pending = None                             # a question JARVIS has asked and is waiting on
+        self._pending = None                            # a question JARVIS has asked and is waiting on
+        self.hud = None                                 # the JARVIS screen (see start_hud); None = no screen
         # Where trips start from ("here"): your city, set under `home:` in config/settings.yaml.
         # (A city you said aloud, "my home is X", is kept in the private file config/local_home.yaml.)
         self.home_city = str(load_yaml("local_home").get("city")
@@ -62,6 +68,9 @@ class Jarvis:
         self.last_command = None                        # for "do it again"
         country = str(getattr(getattr(self.cfg, "home", None), "country", "") or "").strip().upper()
         self.geocode = lambda name: travel.geocode(name, country or None)   # place -> coordinates (tests replace this)
+        # Weather, news and markets (config/briefings.yaml). Tests replace .briefings with offline fakes.
+        self.briefings = Briefings(load_yaml("briefings"), geocode=lambda name: self.geocode(name),
+                                   home_city=self.home_city)
         self.voice = Voice(self.cfg.voice, output_device=self.cfg.audio.output_device, mute=mute)
         self.brain = Brain(self.cfg.llm, self.persona)
         self.stt = Transcriber(self.cfg.stt)
@@ -79,15 +88,61 @@ class Jarvis:
                 pass
 
     # ------------------------------------------------------------------ helpers
+    @property
+    def pending(self):
+        return self._pending
+
+    @pending.setter
+    def pending(self, value):
+        self._pending = value
+        if value is None:
+            self._to_hud("choices", {"items": []})      # the question is answered: clear the list on the screen
+
     def emit(self, state: str, detail: str = ""):
-        """Report what JARVIS is doing. For now this prints; later the HUD listens here."""
+        """Report what JARVIS is doing: printed in the terminal, and sent to the screen if it is open."""
         self.events.append((state, detail))
         if not self.quiet:
             print(f"[{state}] {detail}".rstrip(), flush=True)
+        self._to_hud("emit", {"state": state, "detail": detail})
+        if state in _ORB:
+            self._to_hud("state", {"orb": _ORB[state], "detail": detail})
+
+    def _to_hud(self, kind: str, data: dict | None = None):
+        if self.hud is not None:
+            self.hud.publish(kind, data)
 
     def say(self, text: str, use_cache: bool = True):
         self.emit("jarvis", text)
         self.voice.say(text, use_cache)
+        self._to_hud("state", {"orb": "ready"})
+
+    # ------------------------------------------------------------------ the screen
+    def start_hud(self, open_window: bool = True) -> str | None:
+        """Start the JARVIS screen (a local page) and, if asked, open it in its own window.
+        Returns its address, or None when switched off in settings.yaml."""
+        from .hud import Hud
+
+        cfg = getattr(self.cfg, "hud", None)
+        if not getattr(cfg, "enabled", True):
+            return None
+        if self.hud is None:
+            self.hud = Hud(port=int(getattr(cfg, "port", 8765)), theme=str(getattr(cfg, "theme", "arc")),
+                           providers=self.briefings.providers(),
+                           config={"home": self.home_city, "topics": self.briefings.topics,
+                                   "user": getattr(self.persona, "user_name", "C")})
+            self.hud.start()
+            self.hud.publish("state", {"orb": "sleeping"})
+        if open_window and not self.hud.clients:
+            self.hud.open_window(ROOT / "data" / "hud-profile")
+        return self.hud.url
+
+    def _show_hud_for_briefing(self):
+        """A briefing is best seen: open the screen if it isn't showing yet (never in dry-run tests)."""
+        cfg = getattr(self.cfg, "hud", None)
+        if self.dry_run or not getattr(cfg, "open_on_briefing", True):
+            return
+        if self.hud is None or not self.hud.clients:
+            self.start_hud(open_window=True)
 
     def start_audio(self):
         """Load everything the voice loop needs. Takes several seconds, once."""
@@ -322,6 +377,12 @@ class Jarvis:
                 reply = p.line("search_what")
         elif cmd.intent == "travel":
             reply, result = self._travel(cmd)
+        elif cmd.intent in ("briefing_weather", "briefing_news", "briefing_markets"):
+            reply, result = self._briefing(cmd)
+        elif cmd.intent == "show_hud":
+            shown = self.dry_run or self.start_hud(open_window=True)
+            reply = p.line("hud_opened" if shown else "hud_unavailable", address=False)
+            result = {"hud": self.hud.url if self.hud else None}
         elif cmd.intent == "set_home":
             city = cmd.args["city"].title()
             self._save_home(city)
@@ -422,12 +483,35 @@ class Jarvis:
                           count_phrase=_COUNT_PHRASES.get(len(opened), "All of them"))
         return p.line("not_found", missing=join_names(missing))
 
+    # ------------------------------------------------------------------ briefings
+    def _briefing(self, cmd: Command):
+        """Weather, news or markets: fetched, shown on the screen, and summarised aloud."""
+        p, a = self.persona, cmd.args
+        kind = cmd.intent.split("_", 1)[1]
+        self._to_hud("state", {"orb": "thinking", "detail": f"fetching {kind}"})
+        try:
+            if kind == "weather":
+                data, spoken = self.briefings.weather(a.get("place"), a.get("days"), a.get("when"), a.get("trip", False),
+                                                      a.get("rain", False))
+            elif kind == "news":
+                data, spoken = self.briefings.news(a.get("topic"))
+            else:
+                data, spoken = self.briefings.markets(a.get("symbols"))
+        except BriefingError as exc:
+            key = {"no_place": "weather_no_place", "unknown_place": "weather_unknown_place"}.get(exc.kind, f"{kind}_offline")
+            return p.line(key, place=str(exc).title(), address=False), {"error": exc.kind}
+        self._show_hud_for_briefing()
+        self._to_hud("briefing", data)
+        intro = p.line("briefing_intro", address=False) + " " if p.rng.random() < 0.4 else ""
+        return intro + spoken, {"briefing": kind, "shown": data.get("place") or data.get("topic") or "markets"}
+
     # ------------------------------------------------------------------ Chrome profiles
     def _show_profiles(self):
-        """Print the numbered list of Chrome profiles (the HUD will show it later). Only the
+        """Print the numbered list of Chrome profiles (and show it on the screen). Only the
         short question is spoken, so you can answer "first", "second one", "number 5"..."""
         rows = [f"  {i}. {p.name}" for i, p in enumerate(self.profile_order, start=1)]
         self.emit("profiles", "\n" + "\n".join(rows))
+        self._to_hud("choices", {"title": "Which Chrome profile?", "items": [p.name for p in self.profile_order]})
 
     def _ask_profile_line(self, retry: bool = False) -> str:
         self._show_profiles()
@@ -464,10 +548,11 @@ class Jarvis:
             rows.append(f"    Plane    {travel.hours_phrase(trip['flight'])}  (in the air)")
         rows += [f"    Bike     {travel.hours_phrase(trip['bike'])}", f"    On foot  {travel.hours_phrase(trip['walk'])}"]
         self.emit("travel", "\n" + "\n".join(rows) + "\n  (rough estimates; the map shows real routes)")
+        self._to_hud("travel", {k: trip.get(k) for k in ("origin", "destination", "km", "car", "flight", "bike", "walk")})
 
     def _save_home(self, city: str):
         """Remember your home city (private file, never committed) as the start of "from here" trips."""
-        self.home_city = city
+        self.home_city = self.briefings.home_city = city
         try:
             (CONFIG / "local_home.yaml").write_text(f'# PRIVATE: your home city. Never committed to git.\ncity: "{city}"\n',
                                                     encoding="utf-8")

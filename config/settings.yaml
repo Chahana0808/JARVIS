@@ -46,8 +46,14 @@ home:
                           # it gives travel-time estimates. Leave empty and Maps uses your current location.
   country: IN             # two-letter country code, tried first when looking up place names (IN = India)
 
+hud:                      # the JARVIS screen: an animated page in its own window
+  enabled: true
+  open_on_briefing: true  # news, weather and markets open the screen if it isn't already showing
+  port: 8765
+  theme: arc              # arc (cyan-blue) or violet (neon purple). You can also switch on the screen itself.
+
 goodbye:
-  action: quit            # what "bye", "goodnight", "see you later" do after JARVIS answers:
+  action: quit           # what "bye", "goodnight", "see you later" do after JARVIS answers:
                           #   quit  = JARVIS shuts down completely (start him again from the terminal)
                           #   sleep = he stays running and waits for the next "Hey Jarvis"
                           # "Exit" / "shut down Jarvis" always quit. "Go to sleep" always just sleeps.

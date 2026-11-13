@@ -204,6 +204,33 @@ lines:
   home_saved:                  # {city}
     - "Home is {city}. I'll remember that."
     - "Noted. {city} is home."
+  briefing_intro:              # said (some of the time) before a weather, news or markets summary
+    - "Here's what I have."
+    - "Right away."
+    - "Pulling that up."
+    - "One moment. Here we are."
+    - "Certainly."
+  weather_no_place:
+    - "Which city should I check?"
+    - "Tell me a city, say 'weather in Mumbai'."
+  weather_unknown_place:       # {place}
+    - "I couldn't find {place} on the map. Try the city's usual name."
+    - "{place}? I can't place that one. Another name, perhaps?"
+  weather_offline:
+    - "I couldn't reach the weather service just now. Is the internet up?"
+    - "The forecast isn't coming through. I'll try again whenever you like."
+  news_offline:
+    - "I couldn't reach the news feed just now."
+    - "The headlines aren't loading. Check the connection and ask me again."
+  markets_offline:
+    - "I couldn't reach the market data just now."
+    - "The market feed isn't answering. Ask me again in a moment."
+  hud_opened:
+    - "Screen's up."
+    - "Bringing up the display."
+    - "Here's the screen."
+  hud_unavailable:
+    - "I couldn't open the screen. Is Chrome installed?"
   no_search_in_app:            # {app} = WhatsApp
     - "I can't search inside {app} yet. Typing into other apps arrives with the messaging phase."
     - "Searching inside {app} isn't something I can do yet."

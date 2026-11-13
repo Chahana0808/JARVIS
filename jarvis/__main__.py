@@ -9,6 +9,8 @@ Useful extras:
     --mute          no sound (replies are still printed)
     --device 1      use a specific microphone number
     --text "..."    run one typed command and exit
+    --hud           open the animated JARVIS screen along with the session
+    --hud-demo      preview the screen with made-up data (no microphone needed)
     --wav a.wav ... play recorded clips through the whole pipeline (testing)
 """
 import argparse
@@ -29,7 +31,17 @@ def main():
     parser.add_argument("--no-log", action="store_true", help="don't write logs/audit.jsonl")
     parser.add_argument("--list-devices", action="store_true", help="list microphones and speakers")
     parser.add_argument("--device", type=int, help="microphone number")
+    parser.add_argument("--hud", action="store_true", help="open the JARVIS screen with the session")
+    parser.add_argument("--hud-demo", action="store_true", help="preview the JARVIS screen with made-up data")
+    parser.add_argument("--no-window", action="store_true", help="with --hud/--hud-demo: just print the address, don't open a window")
     args = parser.parse_args()
+
+    if args.hud_demo:
+        from .hud.sample import run_demo
+        from .settings import load_settings
+
+        run_demo(theme=str(getattr(getattr(load_settings(), "hud", None), "theme", "arc")), open_window=not args.no_window)
+        return
 
     if args.list_devices:
         import sounddevice as sd
@@ -54,8 +66,14 @@ def main():
 
 
 def _start(args, Jarvis):
+    def screen(jarvis):
+        if args.hud:
+            address = jarvis.start_hud(open_window=not args.no_window)
+            print(f"[screen] {address}" if address else "[screen] switched off in config/settings.yaml")
+
     if args.text or args.type:
         jarvis = Jarvis(dry_run=args.dry_run, mute=args.mute, log=not args.no_log)
+        screen(jarvis)
         if args.text:
             jarvis.handle(args.text)
             return
@@ -81,6 +99,7 @@ def _start(args, Jarvis):
         source = MicSource(device)
 
     jarvis = Jarvis(source=source, dry_run=args.dry_run, mute=args.mute, log=not args.no_log)
+    screen(jarvis)
     try:
         jarvis.run()
     except KeyboardInterrupt:

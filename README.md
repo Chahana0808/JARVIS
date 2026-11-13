@@ -9,21 +9,25 @@ From the JARVIS folder (plug the laptop in: on battery it is about three times s
 
 ```powershell
 .\.venv\Scripts\python.exe -m jarvis              # microphone + voice. Say "Hey Jarvis"
+.\.venv\Scripts\python.exe -m jarvis --hud        # the same, with the animated JARVIS screen
 .\.venv\Scripts\python.exe -m jarvis --type       # type commands instead of speaking
+.\.venv\Scripts\python.exe -m jarvis --hud-demo   # preview the screen with made-up data (no microphone)
 .\.venv\Scripts\python.exe -m jarvis --list-devices
 .\.venv\Scripts\python.exe -m pytest              # run the quick tests
 ```
 
-Stop with Ctrl+C or "Hey Jarvis, goodbye". What works today (Phase 1): open apps and
+Stop with Ctrl+C or "Hey Jarvis, goodbye". What works today (Phases 1 to 3): open apps and
 websites by name, searches ("search X on YouTube", in the Chrome profile you pick), time, date,
-battery, arithmetic, goodbyes, short conversation. The plan for what comes next is `docs/ROADMAP.md`. The voice test
-steps are in `docs/PHASE1_CHECKLIST.md`. Things you can edit without touching code:
+battery, arithmetic, trip times and Google Maps, weather (with "can I plan a trip?"), news, stock market, goodbyes,
+short conversation, and the animated JARVIS screen. The plan for what comes next is `docs/ROADMAP.md`. The voice test
+steps are in `docs/PHASE1_CHECKLIST.md` and `docs/PHASE3_CHECKLIST.md`. Things you can edit without touching code:
 
 | File | What you can change |
 |---|---|
 | `config/persona.yaml` | Your nicknames, how often JARVIS uses your name, and every ready-made reply |
 | `config/apps.yaml` | Nicknames for apps, and websites for "open ..." |
-| `config/settings.yaml` | Wake sensitivity, listening timings, voice, models |
+| `config/settings.yaml` | Wake sensitivity, listening timings, voice, models, home city, the screen (`hud:`) |
+| `config/briefings.yaml` | News topics, your stock watchlist and the names you say for shares, how strict the "good day for a trip" rule is |
 
 ## Folder map
 
@@ -33,6 +37,7 @@ steps are in `docs/PHASE1_CHECKLIST.md`. Things you can edit without touching co
 | `docs/UI_DESIGN_BRIEF.md` | How the JARVIS screen must look and move |
 | `design/inspiration/` | Your UI inspiration images. Local only, not in git |
 | `jarvis/` | The assistant itself. `jarvis/__init__.py` explains how a command flows through the files |
+| `jarvis/hud/` | The animated JARVIS screen: a small local web server plus the page (`static/`) |
 | `config/` | Settings you can edit (see above) |
 | `tests/` | Automatic checks, including replays of your recorded voice |
 | `models/` | Downloaded model files (Whisper, Kokoro, wake word). Not in git. `CHECKSUMS.txt` lists their hashes |

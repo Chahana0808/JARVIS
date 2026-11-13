@@ -1,6 +1,6 @@
 ﻿# JARVIS roadmap
 
-Updated 2026-11-13. Phases 0 and 1 are done; Phase 2 is built and waiting for C's live test.
+Updated 2026-11-13. Phases 0, 1 and 2 are done; Phase 3 is built (branch `phase-3-briefings`) and waiting for C's live test.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
 downloads, or actions that change things).
 
@@ -9,7 +9,7 @@ downloads, or actions that change things).
 | 0 | Setup, benchmarks, choices | Done |
 | 1 | Voice loop, opening apps, time/date/battery/maths, conversation, goodbyes, wake by "Jarvis" / "J" / "Hey J" | Done (live-tested 2026-11-13; wake by name works) |
 | 2 | Searching sites; choosing the Chrome profile | Done (live-tested 2026-11-13) |
-| 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Next |
+| 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Built, waiting for C's live test (`docs/PHASE3_CHECKLIST.md`). Open: her watchlist / topics / theme, fonts (needs yes) |
 | 4 | System control: Bluetooth, screen saver, battery, close apps; Calculator keypresses; first screen reading | |
 | 5 | College portal: login, attendance, marks, leave | |
 | 6 | Eyes and hands: reading the screen; messaging; email | |
