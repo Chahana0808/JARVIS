@@ -29,6 +29,9 @@ stt:                      # speech-to-text (Whisper)
   careful_model: small.en # re-check when the fast result makes no sense: 2.4 s, more accurate
   verify_model: tiny.en   # the "did you really say Jarvis?" check: 0.4 s
   threads: 8
+  # A few words JARVIS often hears. Given to the careful second-opinion model so it picks the right sound-alike
+  # ("stock market", not "stop market"). Add your own: names of shares, places, apps.
+  prompt: "Jarvis. Stock market, Nifty, Sensex, Reliance, TCS, Infosys, weather forecast, latest news, headlines, technology, politics, WhatsApp, LinkedIn, Spotify, YouTube."
 
 voice:
   name: bm_lewis          # other British voices: bm_george, bm_daniel, bm_fable
@@ -46,8 +49,21 @@ home:
                           # it gives travel-time estimates. Leave empty and Maps uses your current location.
   country: IN             # two-letter country code, tried first when looking up place names (IN = India)
 
+hud:                      # the JARVIS screen: an animated page in its own window
+  enabled: true
+  open_on_briefing: true  # news, weather and markets open the screen if it isn't already showing
+  bring_to_front: true    # ...and bring it in front of other apps (also for "show me your screen")
+  port: 8765
+  theme: arc              # arc (cyan-blue) or violet (neon purple). You can also switch on the screen itself.
+
+interrupt:                # saying "stop" while JARVIS is talking cuts him off at once
+  enabled: true           # (uses a little extra processor while he speaks)
+  floor: 0.02             # how loud (0 to 1) your voice must be, at the least, to be noticed over the room
+  margin: 2.2             # how much louder than his own echo your voice must be. Raise it if his voice
+                          # from the speakers cuts him off by itself; lower it if "stop" is often missed
+
 goodbye:
-  action: quit            # what "bye", "goodnight", "see you later" do after JARVIS answers:
+  action: quit          # what "bye", "goodnight", "see you later" do after JARVIS answers:
                           #   quit  = JARVIS shuts down completely (start him again from the terminal)
                           #   sleep = he stays running and waits for the next "Hey Jarvis"
                           # "Exit" / "shut down Jarvis" always quit. "Go to sleep" always just sleeps.

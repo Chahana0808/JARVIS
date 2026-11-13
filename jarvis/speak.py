@@ -1,15 +1,20 @@
 """JARVIS's voice: text in, Lewis out.
 
-Two tricks keep it quick:
+Three tricks keep it quick and natural:
   * Ready-made lines ("Yes, C?") are saved in cache/tts/ the first time they are
     spoken, so afterwards they play instantly.
   * Long replies are spoken sentence by sentence: while sentence one plays, sentence
     two is already being prepared.
+  * All speech goes through one open audio stream (the Player), so sentences join with no
+    click or gap, a slow sentence cannot leave a hole in the middle, and "stop" can cut the
+    sound within a few hundredths of a second.
 """
+import collections
 import hashlib
 import queue
 import re
 import threading
+import time
 
 import numpy as np
 
@@ -25,6 +30,94 @@ def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_END.split(text) if s.strip()]
 
 
+class Player:
+    """One always-open output stream. Chunks of audio are queued; the sound card pulls them as it needs them."""
+
+    def __init__(self, device: int | None = None, rate: int = VOICE_RATE):
+        self.device, self.rate = device, rate
+        self._chunks: collections.deque = collections.deque()
+        self._lock = threading.Lock()
+        self._stream = None
+        self.level = 0.0                     # loudness of what is playing right now (0 to 1)
+        self._drained = threading.Event()
+        self._drained.set()
+
+    def _open(self):
+        if self._stream is None:
+            import sounddevice as sd
+
+            self._stream = sd.OutputStream(samplerate=self.rate, channels=1, dtype="float32", device=self.device,
+                                           blocksize=1024, callback=self._fill)
+            self._stream.start()
+
+    def _fill(self, outdata, frames, _time, _status):          # called by the sound driver about every 43 ms
+        out = np.zeros(frames, np.float32)
+        filled = 0
+        due = []
+        with self._lock:
+            while filled < frames and self._chunks:
+                chunk = self._chunks[0]
+                if callable(chunk):                       # a marker: everything before it has now been played
+                    due.append(self._chunks.popleft())
+                    continue
+                take = min(len(chunk), frames - filled)
+                out[filled:filled + take] = chunk[:take]
+                filled += take
+                if take == len(chunk):
+                    self._chunks.popleft()
+                else:
+                    self._chunks[0] = chunk[take:]
+            if not self._chunks:
+                self._drained.set()
+        for action in due:                                # (outside the lock, and off the audio thread's critical path)
+            threading.Thread(target=action, daemon=True).start()
+        self.level = float(np.sqrt(np.mean(out[:filled] ** 2))) if filled else 0.0
+        outdata[:, 0] = out
+
+    def write(self, samples: np.ndarray):
+        """Queue audio (float32 at 24 kHz). Returns at once."""
+        if len(samples) == 0:
+            return
+        self._open()
+        with self._lock:
+            self._chunks.append(np.asarray(samples, np.float32))
+            self._drained.clear()
+
+    def mark(self, action):
+        """Run `action()` at the moment the audio queued so far has been played (e.g. to light up the next story)."""
+        self._open()
+        with self._lock:
+            self._chunks.append(action)
+            self._drained.clear()
+
+    def wait(self, stop: threading.Event | None = None, timeout: float = 300.0) -> None:
+        """Wait until everything queued has been played (or `stop` is set)."""
+        end = time.time() + timeout
+        while not self._drained.is_set() and time.time() < end:
+            if stop is not None and stop.is_set():
+                return
+            self._drained.wait(0.05)
+        time.sleep(0.06)                      # the last block is still on its way to the speaker
+
+    def clear(self):
+        """Throw away everything queued: the sound stops within one block."""
+        with self._lock:
+            self._chunks.clear()
+        self._drained.set()
+
+    @property
+    def busy(self) -> bool:
+        return not self._drained.is_set()
+
+    def close(self):
+        if self._stream is not None:
+            try:
+                self._stream.stop()
+                self._stream.close()
+            finally:
+                self._stream = None
+
+
 class Voice:
     def __init__(self, cfg, output_device: int | None = None, mute: bool = False):
         """cfg = the 'voice' section of settings.yaml. mute=True makes no sound (tests)."""
@@ -33,7 +126,27 @@ class Voice:
         self.mute = mute
         self._kokoro = None
         self._lock = threading.Lock()
+        self.player = Player(output_device)
+        self.interrupted = False       # set when you say "stop": the rest of what JARVIS planned to say is dropped
+        self._stop = threading.Event()
+        self._rtf = 0.5                # how long making speech takes compared with its length (below 1 = faster than talking)
 
+    # ------------------------------------------------------------------ stopping
+    def interrupt(self):
+        """Stop talking right now, and drop whatever was still to be said."""
+        self.interrupted = True
+        self._stop.set()
+        self.player.clear()
+
+    def reset_interrupt(self):
+        self.interrupted = False
+        self._stop.clear()
+
+    def output_level(self) -> float:
+        """How loud JARVIS is right now (0 to 1). Used to tell his own echo from your voice."""
+        return self.player.level
+
+    # ------------------------------------------------------------------ making speech
     def _engine(self):
         if self._kokoro is None:
             import onnxruntime as rt
@@ -56,38 +169,46 @@ class Voice:
         path = TTS_CACHE / f"{key}.npy"
         if use_cache and path.exists():
             return np.load(path)
+        started = time.perf_counter()
         with self._lock:
             lang = "en-gb" if self.cfg.name.startswith("b") else "en-us"
             samples, _rate = self._engine().create(text, voice=self.cfg.name, speed=float(self.cfg.speed), lang=lang)
         samples = samples.astype(np.float32)
+        if len(samples) > VOICE_RATE // 2:               # remember how fast this laptop is making speech right now
+            took, length = time.perf_counter() - started, len(samples) / VOICE_RATE
+            self._rtf = 0.6 * self._rtf + 0.4 * (took / length)
         if use_cache and len(text) <= 90:
             TTS_CACHE.mkdir(parents=True, exist_ok=True)
             np.save(path, samples)
         return samples
 
+    # ------------------------------------------------------------------ speaking
     def play(self, samples: np.ndarray):
-        if self.mute or len(samples) == 0:
+        """Play one piece of audio and wait until it has finished (or you said stop)."""
+        if self.mute or len(samples) == 0 or self.interrupted:
             return
-        import sounddevice as sd
-
-        sd.play(samples, VOICE_RATE, device=self.device)
-        sd.wait()
+        self.player.write(samples)
+        self.player.wait(self._stop)
 
     def say(self, text: str, use_cache: bool = True):
         """Speak text and return when finished."""
         self.say_stream(split_sentences(text), use_cache)
 
     def say_stream(self, sentences, use_cache: bool = False):
-        """Speak sentences as they arrive (from the language model), preparing ahead."""
+        """Speak sentences as they arrive (from the language model, or the sentences of a briefing).
+        Each is prepared while the one before is playing; the sound is one unbroken stream."""
         if self.mute:
             for _ in sentences:       # still consume the stream so the caller gets its text
                 pass
             return
         ready: queue.Queue = queue.Queue()
+        stop = self._stop
 
         def prepare():
             try:
                 for sentence in sentences:
+                    if stop.is_set():
+                        break
                     audio = self.synth(sentence, use_cache)
                     if len(audio):
                         ready.put(audio)
@@ -96,19 +217,69 @@ class Voice:
 
         threading.Thread(target=prepare, daemon=True).start()
         while (audio := ready.get()) is not None:
-            self.play(audio)
+            if stop.is_set():
+                continue                      # drain the thread, say nothing more
+            self.player.write(audio)
+        if not stop.is_set():
+            self.player.wait(stop)
+
+    def say_script(self, passages: list[tuple[str, object]], on_start=None, use_cache: bool = False) -> int:
+        """Speak several passages as one unbroken piece of speech. The next passage is being prepared while the
+        current one plays, so there is no pause between them. `on_start(tag)` is called as each passage begins to be
+        heard (not when it is prepared), which is how the screen follows along. Returns how many passages were started
+        (fewer than given if you said stop)."""
+        started = []
+
+        def begin(tag):
+            if not self.interrupted:
+                started.append(tag)
+                if on_start:
+                    on_start(tag)
+
+        if self.mute:
+            for _text, tag in passages:
+                if self.interrupted:
+                    break
+                begin(tag)
+            return len(started)
+        ready: queue.Queue = queue.Queue()
+        stop = self._stop
+
+        def prepare():
+            try:
+                for text, tag in passages:
+                    first = True
+                    for sentence in split_sentences(text):
+                        if stop.is_set():
+                            return
+                        audio = self.synth(sentence, use_cache)
+                        if len(audio):
+                            ready.put((tag if first else None, first, audio))
+                            first = False
+            finally:
+                ready.put(None)
+
+        threading.Thread(target=prepare, daemon=True).start()
+        while (item := ready.get()) is not None:
+            if stop.is_set():
+                continue
+            tag, first, audio = item
+            if first:
+                self.player.mark(lambda t=tag: begin(t))
+            self.player.write(audio)
+        if not stop.is_set():
+            self.player.wait(stop)
+        return len(started)
 
     def chime(self, kind: str = "thinking"):
         """A soft two-note blip, so you know JARVIS heard you and is working. Doesn't wait."""
         if self.mute:
             return
-        import sounddevice as sd
-
         notes = {"thinking": (660, 880), "wake": (880, 1320)}.get(kind, (660, 880))
         t = np.linspace(0, 0.09, int(VOICE_RATE * 0.09), endpoint=False)
         fade = np.hanning(len(t))
         tone = np.concatenate([np.sin(2 * np.pi * f * t) * fade for f in notes]).astype(np.float32) * 0.12
-        sd.play(tone, VOICE_RATE, device=self.device)
+        self.player.write(tone)
 
     def warm_up(self):
         """Load the voice and speak once silently, so the first real reply is quick."""

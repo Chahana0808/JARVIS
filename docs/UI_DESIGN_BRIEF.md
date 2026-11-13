@@ -53,7 +53,29 @@ components on the screen, if possible keep it interactive and moving too."
 - Works fully offline; no CDN links.
 - Target: under about 150 MB RAM for the window, and no noticeable CPU use while idle.
 
+## Rules that came from C's own feedback (2026-11-13)
+
+1. **Every feature gets its place on the screen.** When a skill is added, design how it looks and moves in the same style
+   (sheet or panel, loading animation, entrance transitions, the thing being spoken about lighting up) and look at it in the
+   browser pane before calling the feature done. The CSS is expected to keep changing as features are added.
+2. **Blue (Arc) is the theme.** Neon Violet was tried and she does not like it; it stays available but is not to be polished,
+   and may be replaced by another palette later.
+3. **The screen should get denser and more technical as JARVIS gains features** ("a lot of things on my screen"). The idle
+   screen now has radar, data streams, rulers, corner brackets, particles, orbit labels and an activity log; expect more
+   panels later (a map, live telemetry, calendar, system control states).
+4. The big sheets (news digest, deep dive, markets) are whole windows, not cards: they stay up while JARVIS reads and close
+   a couple of minutes after he finishes.
+
+## As built (Phase 3)
+
+* Files: `jarvis/hud/static/index.html`, `hud.css`, `hud.js` (orb, panels, events), `sheets.js` (news, markets, loader, focus, caption),
+  `fonts/` (Orbitron and Rajdhani, SIL OFL, with their licences). Server: `jarvis/hud/server.py` (events over Server-Sent
+  Events, not WebSockets: simpler, standard library only). Window handling: `jarvis/hud/window.py`.
+* Events the page understands: `state` (orb mood), `emit` (transcript and activity log), `loading`, `briefing` (weather, news,
+  digest, deepdive, markets), `focus` (which story or chart is being read), `choices`, `travel`, `system`.
+* Orb moods: standby, listening (ripples), processing (fast counter-rotation), speaking (pulsing core and audio-bar ring).
+* Preview with made-up data: `python -m jarvis --hud-demo`.
+
 ## Open choices for C
 
-1. Default theme: *Arc* (blue) or *Neon Violet*? Both will exist.
-2. Approve a one-time download of the bundled fonts when Phase 3 starts.
+1. Which colour theme to keep as the second one (or none): decide after more features exist.

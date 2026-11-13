@@ -23,10 +23,6 @@ def test_open_apps(said, apps):
 
 
 @pytest.mark.parametrize("said, feature", [
-    ("Give me the latest news on technology", "Briefings"),
-    ("What are the updates on the stock market", "Briefings"),
-    ("What's the weather for the next 5 days? Can I plan a trip?", "Briefings"),
-    ("Will it rain in Goa this weekend", "Briefings"),
     ("Turn off Bluetooth", "System control"),
     ("Turn off all the open apps and end all tasks", "System control"),
     ("Turn up all the open apps and end all tasks.", "System control"),   # a real mishearing

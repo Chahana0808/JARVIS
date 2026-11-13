@@ -1,6 +1,6 @@
 ﻿# JARVIS roadmap
 
-Updated 2026-11-13. Phases 0 and 1 are done; Phase 2 is built and waiting for C's live test.
+Updated 2026-11-13. Phases 0, 1 and 2 are done; Phase 3 is built (branch `phase-3-briefings`) and waiting for C's live test.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
 downloads, or actions that change things).
 
@@ -9,11 +9,35 @@ downloads, or actions that change things).
 | 0 | Setup, benchmarks, choices | Done |
 | 1 | Voice loop, opening apps, time/date/battery/maths, conversation, goodbyes, wake by "Jarvis" / "J" / "Hey J" | Done (live-tested 2026-11-13; wake by name works) |
 | 2 | Searching sites; choosing the Chrome profile | Done (live-tested 2026-11-13) |
-| 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Next |
+| 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Built and shown to C live on 2026-11-13 ("awesome"); her first round of feedback is built too (see "Phase 3 feedback" below) and waits for her second live test (`docs/PHASE3_CHECKLIST.md`) |
 | 4 | System control: Bluetooth, screen saver, battery, close apps; Calculator keypresses; first screen reading | |
 | 5 | College portal: login, attendance, marks, leave | |
 | 6 | Eyes and hands: reading the screen; messaging; email | |
 | 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |
+
+## Phase 3 feedback (C, 2026-11-13 evening) and where each item went
+
+| She asked | Status |
+|---|---|
+| Orb "J" crooked, not centred | Done: the J is drawn as a path and measured dead-centre |
+| Background "a little plain" | Done for now: radar, data streams, rulers, corner brackets, particles, orbit callouts, activity log. **More, denser and more technical later** (see below) |
+| Blue theme loved, purple not | Blue stays the default. Violet left as it is, to be replaced or dropped later |
+| "Show me your screen" did not come to the front | Done: finds the window and brings it forward (restores it if minimised) |
+| Headlines were 22 hours old | Done: stories come from publishers' own feeds, newest first, with the time shown; a story many outlets cover counts as fresher |
+| News: 2 to 3 stories from every angle, a few lines each | Done: "What's the news?" is a digest of world, India, politics, technology, business, sports |
+| "Tell me more about this / about IBM" | Done: deep dive that reads the article itself plus other outlets' coverage; "the second one", "this one" and plain subjects all work |
+| Screen should follow what he says, with loaders and transitions | Done: loading animation, the story being read lights up, live caption |
+| Markets: all the graphs and a proper analysis in a new window | Done: charts with 20-day average, 1M/3M/6M, hover, day and 52-week ranges, RSI, trend, and a spoken and written technical read for each, plus the mood of the market |
+| Say "stop" and he stops at once | Built, but **not reliable on her speakers** (her second test, 2026-11-13 night). Cause found; fix planned and parked at her request (see the journal, "night" entry). Replies are now short, so it is needed less |
+| Replies too long; "the full picture, factual, analytical, visual, and summarised without feeling abrupt" | Done (2026-11-13 night): the screen carries everything; he speaks a 40 to 50 second summary with an opening and a closing line |
+| Download fonts | Done: Orbitron and Rajdhani (SIL OFL), bundled offline |
+| "Okay, can I plan a trip?" after the weather went to chat | Done: follow-up that reuses the last place |
+| "How about Apple?" | Done: unknown companies are looked up (Yahoo search) and analysed like the rest |
+| Voice less pausey and more human | Part done: one unbroken audio stream, no gaps between sentences or passages. **Natural delivery is Phase 7** |
+| Work on the CSS as features are added | Standing rule, now in the working agreements: each feature ships with its screen design, checked in the browser pane |
+
+**Later, once more features exist (Phase 7):** a denser, more technical main screen (more panels, live telemetry, map),
+the voice (flow and choice), and a second look at the colour themes.
 
 ## C's wishlist (2026-11-13) and where each item lands
 

@@ -21,6 +21,8 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 | 9 | Our own code, not a copy of Echo | Echo's licence allows study only |
 | 10 | UI: animated film-style JARVIS HUD (see `docs/UI_DESIGN_BRIEF.md`), local web page, no Electron | C's request; RAM budget |
 | 11 | Git: `main` = last finished phase; one branch per phase; private GitHub repo | Roll-back safety; C's request |
+| 12 | Briefings use free, keyless sources: Open-Meteo (weather), Google News RSS (headlines), Yahoo's public chart feed (prices). Only a place name, a topic or a share symbol leaves the laptop | $0 running cost; no accounts or keys; nothing personal is sent |
+| 13 | The JARVIS screen is a page served on `127.0.0.1` only and shown in a Chrome `--app` window with its own throw-away profile (`data/hud-profile`, git-ignored). Live updates over Server-Sent Events, standard library only | No new packages, no Electron, never touches her own Chrome profiles |
 
 ---
 
@@ -306,3 +308,140 @@ time in Japan and the US, and Google Maps opening for trips.
 
 **Next:** Phase 3 (visual briefings and the HUD). Needs from C: stock watchlist, news topics, default theme (Arc blue or Neon
 Violet), and a yes to bundle fonts. Weather and news need no new installs.
+
+---
+
+## Phase 3: visual briefings and the JARVIS screen (started 2026-11-13, branch `phase-3-briefings`)
+
+C said "Yes, start Phase 3" without choosing a watchlist, topics or theme, so sensible defaults were used (all in
+`config/briefings.yaml` and `hud:` in `config/settings.yaml`; she can change them any time). **The font download was not
+approved yet**, so the screen uses the fonts already on Windows (Bahnschrift, Segoe UI, Consolas); the CSS already lists
+Orbitron and Rajdhani first, so bundling them later changes nothing else.
+
+### What was built
+
+| Piece | Where | Notes |
+|---|---|---|
+| Weather + "can I plan a trip?" | `jarvis/skills/weather.py` | Open-Meteo; each day is **good / fair / avoid** by her limits (rain %, heat, cold, wind) in `config/briefings.yaml`. Understands "next 5 days", "tomorrow", "this weekend", "will it rain in Goa" |
+| News | `jarvis/skills/news.py` | Google News RSS (India edition). Topic tabs: technology, india, world, business, sports; any other subject is searched. Titles get the "- Source" split off and duplicates dropped |
+| Markets | `jarvis/skills/markets.py` | Nifty 50, Sensex and a watchlist (Reliance, TCS, Infosys, HDFC Bank). **Change is measured against the previous trading day**, not the 30-day start (Yahoo's `chartPreviousClose` is a month old for a one-month range; this was a trap). Her spoken names map to symbols ("how is Reliance doing") |
+| One place for all three | `jarvis/skills/briefings.py` | Returns `(screen data, spoken words)`; 90 s cache; failures become `BriefingError("offline" / "unknown_place" / "no_place")` so a dead network is a polite sentence, never a crash |
+| Voice commands | `jarvis/router.py` (`parse_weather/news/markets`), `jarvis/engine.py` (`_briefing`) | A sentence starting with search / look up / find / google stays a web search ("search the web for stock market news"). The old "Briefings is phase 3" placeholder is gone. "Show me your screen / the dashboard" opens the screen |
+| The screen's server | `jarvis/hud/server.py` | `ThreadingHTTPServer` on 127.0.0.1: the page, `/events` (live stream), `/api/...` (the panels fetch their own data). A newly opened window is caught up with the latest state. A stuck window can't block JARVIS (bounded queue). No path can escape the `static/` folder (tested) |
+| The screen | `jarvis/hud/static/` | Orb with four moods (standby, listening with ripples, processing with fast counter-rotation, speaking with a pulsing core and a ring of audio bars), cut-corner panels, count-up numbers, drawn-in sparklines, boot-up slide-in, two themes (Arc cyan and Neon Violet, switch with the button top right, remembered), system dials (CPU, RAM, battery), weather panel with 5-day strip, markets panel, headlines with topic tabs, and a sheet in front for briefings, the Chrome profile list (numbered) and the trip table (car / plane / bike / on foot with bars). Sheets close by themselves, by Esc, by the x, or never while the pointer is over them |
+| Preview without the assistant | `jarvis/hud/sample.py` | `python -m jarvis --hud-demo` plays a scripted conversation with made-up data |
+
+New commands: `--hud` (open the screen with the session), `--hud-demo`, `--no-window` (print the address only).
+Settings: `hud.enabled`, `hud.open_on_briefing` (a news / weather / markets question opens the screen if it isn't showing),
+`hud.port`, `hud.theme`.
+
+### What was checked
+
+* **Live feeds:** weather for Vadodara and Goa, technology news, top stories, Nifty / Sensex / watchlist and Reliance alone all
+  returned real data through the same code path the voice uses.
+* **In the browser pane** (screenshots at 1320x840): every state and sheet of the demo script, the violet theme, and the real
+  engine feeding the real screen (weather sheet with live data, panels filled from the API). Narrow widths fall back to a
+  scrolling two-column layout. No console errors.
+* **A real Chrome app window** opened with its own profile and connected to the stream (then closed again).
+* **Tests:** 62 new ones in `tests/test_phase3.py` (router, trip verdict rules, feeds with made-up data, cache, failure paths,
+  engine with a pretend screen, the server's files, API, live stream, catch-up, path safety, system dials). Whole quick suite:
+  465 pass.
+
+### Fixed along the way
+
+| Problem | Fix |
+|---|---|
+| "search about stop my good news" would have become a news briefing | A leading search verb always means a web search |
+| "what's the news" took "s" as the topic | The topic pattern now allows the apostrophe |
+| "will it rain in Goa this weekend" answered with the current temperature | Rain and weekend questions now get their own answers ("This weekend in Goa: Saturday ..., Sunday ...") |
+| Five good days read out as a list | "all 5 days look good for a trip" |
+
+### Not done / for C to decide
+
+* **Fonts:** need her yes to download and bundle two open-licence fonts (Orbitron and Rajdhani, a few hundred KB; I will give
+  the exact file names and source when asking).
+* Her real **watchlist, news topics and theme** (defaults are in place).
+* The orb could later be driven by the real microphone level; for now the bars are animated, not measured.
+* Her live test: say "What's the weather for the next five days, can I plan a trip?", "Latest news on technology", "How is
+  the stock market doing?", "How is Reliance doing?", "Show me your screen", and "How long does it take to get to Goa?" and
+  watch the screen. See `docs/PHASE3_CHECKLIST.md`.
+
+### 2026-11-13 (evening) — C's first look at Phase 3, and the follow-up round
+
+**Her verdict:** "this is awesome. I like it." Tried live: weather, news, market, "show me your screen", Chrome profile list.
+Loved the orb and the blue theme; the purple theme "doesn't sit with" her; the background was "a little plain".
+Then a long list of wants (table below). I took the call to do them **before Phase 4**, because they are all one area
+(briefings and the screen) and she will test them together.
+
+| Fault or wish | Cause / what was done |
+|---|---|
+| "J" in the orb crooked | The hexagon rotated while a typed "J" stayed still, and the font's J is not symmetrical. Now the hexagon is still (a dashed one turns around it) and the J is a drawn path. Measured with the browser: J, hexagon and core share one centre |
+| Plain background | Radar rings with a sweeping beam and blips, scrolling hex data columns, rulers on both edges, corner brackets, particle network (canvas, paused when hidden), WAKE / BRAIN / VOICE / LINK labels round the orb, and an **Activity** panel (timestamped log: heard, intent, said, with commands, last-heard and latency counters) |
+| "Show me your screen" did nothing | The window already existed behind other apps and the code only opened a window when none was connected. New `jarvis/hud/window.py` finds the Chrome app window by its title and brings it to the front with plain Windows calls (Alt tap, topmost pulse, SetForegroundWindow, un-minimise). **Tested for real**: opened the window, covered it with Notepad, brought it forward, minimised it, brought it back. (That test launched Notepad, which restored one of her tabs; I closed it cleanly with no save prompt.) Also used when a briefing is asked for (`hud.bring_to_front`) |
+| Headlines 22 hours old | Google's topic feeds are "top stories", not newest. Replaced with the publishers' own RSS feeds (BBC, TechCrunch, The Verge, NDTV, The Hindu, Times of India, Indian Express, Al Jazeera, Mint, Economic Times, ESPNcricinfo...): checked live, newest items 0.1 to 3.7 hours old, and most carry a short summary. Newest first; the same story from several outlets is merged ("also covered by...") and counts as 3 hours fresher per extra outlet. Google News search is kept for any other subject (`when:2d`) |
+| News: a few lines on each angle | `news.digest`: top stories of world, India, politics, technology, business, sports (configurable), a story never repeated under a second heading (the Microsoft outage was in four sections) |
+| "Tell me more about this / about IBM" | Deep dive: the lead story's own opening paragraphs (`jarvis/skills/article.py`: meta description plus first paragraphs, boilerplate dropped), plus what other outlets report. Google News links are resolved to the publisher with Google's own web calls (unofficial, can break: then the story is explained from its summary). "This" means the story being read when you spoke, "the second one" means the second on screen, a plain subject searches |
+| Screen should follow his words, with loaders | `loading` event (rings, scanning bar), `focus` event (the story or chart being read lights up, others dim, the equaliser bars play), live caption along the bottom. Events fire when each passage **starts to be heard**, using markers in the audio queue |
+| Markets: all graphs and an analysis | `markets.py` now fetches 6 months and computes 20 and 50-day averages, RSI, 5-day / 1-month / 3-month change, 20-day high and low, 52-week position, trend. `narrate()` turns that into plain sentences ("trades above its 20-day average of..., so the trend is up. The RSI is 76, which is stretched on the upside... A close above the recent high of ... would extend the move"); `mood()` summarises the market. The screen draws a chart per symbol (line, 20-day average, area, last-price ping, hover price and date, 1M/3M/6M), day and 52-week range bars and chips. It is described as a **technical read, not a forecast and not financial advice**, on screen and aloud |
+| Reliance showed exactly 0.00% | Not our bug: Yahoo's Friday bar for Reliance simply equalled Thursday's close (stale for that symbol). Spoken as "flat" |
+| "How about Apple?" | Companies not in her alias list are looked up with Yahoo's search (Indian listings preferred). Dollar shares say "dollars" |
+| "Okay, can I plan a trip?" went to chat | Follow-up rules (`router.parse_followup`) plus a short memory of what was just shown (5 minutes): trip question after the weather reuses the place; "how about X" after markets, weather or news; "tell me more..." after news |
+| Say "stop" and he stops | New `jarvis/interrupt.py`. While he talks, a listener reads the microphone. His own loudness is known, so it keeps an estimate of how much of it returns through the mic and only looks at speech clearly louder than that; then the quick Whisper model transcribes the short piece; a stop word (stop, enough, be quiet, that's enough, wait...) that is not just his own words coming back stops him. A false alarm raises the gate for 15 seconds. **Simulated** with real speech, real voice detector and real Whisper plus echo: headset and laptop-speaker echo up to 0.4 of his level worked (a quiet voice too); echo at 0.8 of his level could not be separated (needs true echo cancellation) and "stop" is missed there. **Not yet tried on her speakers.** Settings under `interrupt:` |
+| Voice not flowing | One always-open audio stream (`speak.Player`) replaces play-then-wait for each sentence: no gap or click between sentences, a briefing's passages are prepared while the previous one plays, and stopping clears the queue within a block (measured: a stop at 0.8 s ended playback at 0.86 s). A quiet-tone smoke test confirmed the stream opens, markers fire and clears work on this machine. **True human-like delivery remains Phase 7** |
+| Fonts | She said "download the fonts you like": Orbitron (variable, 38,576 bytes) and Rajdhani Medium / SemiBold / Bold (about 385 KB each) from the Google Fonts repository on GitHub, checked as real TrueType files, licences (SIL OFL) stored beside them in `jarvis/hud/static/fonts/` |
+| "Search the web for stop-market news" heard as "web-force job market news" | The careful speech model now gets a hint of likely words (`stt.prompt` in settings) and its answer is discarded if it only repeats the hint. Not checkable without her voice |
+| Theme | Blue stays default; violet untouched (she said ignore it for now) |
+
+**Process notes**
+* The browser pane's screenshots are only an 800x600 device-pixel crop of the top-left of a 1024x768 pane, so large layouts were previewed by putting the page in a scaled iframe (and calling the page's `onEvent` directly with sample data). The real layout widths were checked by measuring elements.
+* Her standing wish, written into the working agreements and the UI memory: every new feature ships with its screen design and loading/transition behaviour, checked in the browser pane. She expects the CSS to keep changing as features are added, and a denser, more technical screen later.
+
+**Verification:** 573 quick tests and 12 replays of her recorded clips pass; live feeds checked for the digest, a topic, two deep dives (a headline and a subject), the market read, a company lookup ("Apple") and a failed lookup; the screen looked at in the browser pane with sample and live data (digest with a story lit up, deep dive, loader, market charts with hover and range tabs, single-stock window).
+
+**Next:** her second live test (`docs/PHASE3_CHECKLIST.md`), then Phase 4 (system control; Calculator keypresses; window titles).
+
+### 2026-11-13 (night) — C's second live look: replies too long, "stop" not heard
+
+**What she said (live, plus the screenshot):** the screen is good ("css looks nice"). Two problems: "stop" is not working, and the
+news and market replies are "really long". She wants *the full picture, presented factually, analytically and visually*: the screen
+carries the data and JARVIS **summarises** it, but a summary must not feel abrupt. She then told me to **leave the stop work for now**
+(I had spent about 35 minutes on it) and do the shortening first; the proper test comes after Phase 4.
+
+**Spoken replies shortened** (the screen is unchanged and still shows everything):
+
+| Reply | Before | Now |
+|---|---|---|
+| Market summary | Two paragraphs per index plus the watchlist: about 600 words, 4 minutes (her audit log: 58 s for just two charts before she stopped it) | Mood of the market, one short read per index (price, today, the month, what it adds up to), best and worst share: about 100 words, 40 s |
+| One or three named shares | Full paragraph each | 1 share: three short sentences, with the level to watch; 2 to 3 shares: two sentences each; more: one |
+| News digest | 2 stories per section with explanations (3+ minutes) | The lead story of each section, headline only ("Around the world: ...", "In India: ...", "And in sport: ..."): about 95 words, 36 s. Two stories per section stay on screen |
+| One topic | 3 stories with long summaries | 3 stories, headline plus the first whole sentence of the explanation (about 85 words) |
+| Deep dive | Opening paragraphs of three articles | Lead article's opening (whole sentences), who else covers it, one other report: about 60 words |
+
+* **Not abrupt:** every briefing now has an opening line and a closing line chosen from varied persona lines (`news_intro`, `news_outro`,
+  `screen_outro`, `deep_outro`, `markets_intro`, `markets_outro`): "That's the gist. The rest is on screen; say 'tell me more about the
+  second one' for any story." The market closing always carries "a technical read, not financial advice".
+* **Never cut halfway:** `news.shorten` now keeps whole sentences and no longer splits after "U.S.", "Dr.", "Inc." or an initial
+  (a live story was cut after "as the U.S."). A summary that would be cut is simply not read.
+* `news.gist`, `markets.headline`, `markets._verdict` are new; the second index with the same verdict says "It tells the same story";
+  the watchlist line is honest when nothing is rising ("Reliance held up best, flat on the day").
+* All lengths are settings in `config/briefings.yaml` (`digest_spoken`, `digest_summary_chars`, `spoken_summary_chars`, `deep_chars`).
+* Her audit log showed the full sentences were also being logged; `reply` there is what was actually spoken before a stop.
+
+**Why "stop" failed (found, not yet fixed — parked at her request):**
+1. Her audit log shows `interrupted: true` on three replies (20:32, 20:33, 20:34), all in long market replies. His own market script
+   said "a **pause** or pullback would not be a surprise", and "pause" is in the stop-word list: his own voice, coming back through the
+   microphone, probably stopped him. (The shortened scripts avoid every stop word; a test now enforces it.)
+2. A real "stop" was probably ignored because the loudness gate demanded her voice be 2.2 times louder than his echo, and every false
+   alarm raised that further.
+3. Not the cause: CPU load (measured: the small Whisper model takes 0.4 s idle and 0.6 s while he is speaking).
+* Tried and **dropped**: waveform echo cancellation (an adaptive filter in numpy). In simulation it removed 12 to 18 dB of echo after
+  about 5 s when perfectly aligned, but collapsed with +-10 ms alignment error, and this machine's sound driver (MME) gives no
+  timestamps, so alignment cannot be guaranteed. The microphone also returned silence to my test process (even with loud playback),
+  so echo could not be measured here.
+* Plan when she says go: (a) ambiguous stop words ("pause", "quiet", "wait") that he has just said himself are ignored; (b) the echo
+  gate learns the delay as well as the level (his echo arrives 0.2 s late) and the margin drops from 2.2 to about 1.4; (c) a **Stop
+  button and Esc key on the screen** as a sure fallback; (d) the listener logs what it heard and why it acted or ignored it
+  (`logs/`), shown in the Activity panel; (e) a 30-second `--stop-check` she can run to hear and see whether it works on her speakers.
+
+**Tests:** 580 quick tests pass (new: whole-sentence splitting, word budgets for every briefing, no stop words in his market lines,
+framed digest and market replies).

@@ -16,6 +16,7 @@ class MicSource:
     """The live microphone."""
 
     finished = False   # a microphone never runs out
+    live = True        # a real microphone (so JARVIS may listen for "stop" while he talks)
 
     def __init__(self, device: int | None = None):
         self.device = device
@@ -55,6 +56,8 @@ class MicSource:
 
 class FileSource:
     """Plays WAV files one after another, with silence between, as if spoken into the mic."""
+
+    live = False       # not a real microphone: nothing listens for "stop" while JARVIS talks
 
     def __init__(self, paths, gap_s: float = 1.2, tail_s: float = 3.0):
         import soundfile as sf

@@ -49,7 +49,13 @@ class Transcriber:
         return self._run(self.cfg.fast_model, audio)
 
     def careful(self, audio: np.ndarray) -> str:
-        return self._run(self.cfg.careful_model, audio)
+        """The more accurate second opinion. It is given a few words JARVIS is likely to hear (stock market, news,
+        weather...), which helps it choose between sound-alikes ("stop market" / "stock market")."""
+        prompt = str(getattr(self.cfg, "prompt", "") or "").strip() or None
+        text = self._run(self.cfg.careful_model, audio, prompt)
+        if prompt and text.strip(" .?!").lower() in prompt.lower():
+            return ""                                  # it only repeated the hint back (happens on near-silence)
+        return text
 
     def verify(self, audio: np.ndarray) -> str:
         return self._run(self.cfg.verify_model, audio)

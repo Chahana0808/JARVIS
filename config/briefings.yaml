@@ -1,0 +1,72 @@
+# What JARVIS shows and says for news, markets and weather. Edit freely; restart JARVIS to apply.
+# You didn't choose these yet, so they are sensible defaults. Change them to suit you.
+
+news:
+  topics: [technology, india, world, politics, business, sports]   # the topic tabs on the screen
+  count: 8                                               # stories shown for one topic
+  spoken: 3                                              # stories read aloud for one topic
+  # "What's the news?" gives a digest: the top stories of each of these, in this order.
+  digest: [world, india, politics, technology, business, sports]
+  digest_per_topic: 2                                    # stories per section ON THE SCREEN
+  # What is read ALOUD is a short summary; the screen carries the rest.
+  digest_spoken: 1                                       # stories per section read aloud in the digest (headline only)
+  digest_summary_chars: 0                                # 0 = headline only; e.g. 110 adds the first sentence of each story's summary
+  spoken_summary_chars: 150                              # for one topic: how much of each story's explanation is read
+  deep_chars: 280                                        # for a deep dive: how much of the article's opening is read
+  # Stories come from the publishers' own feeds (newest first, each with a short summary). To use other
+  # feeds for a topic, list them here, for example:
+  #   feeds:
+  #     technology:
+  #       - {name: Wired, url: "https://www.wired.com/feed/rss"}
+
+markets:
+  # Symbols use Yahoo's names: ^NSEI = Nifty 50, ^BSESN = Sensex, RELIANCE.NS = Reliance (NSE)
+  indices: ["^NSEI", "^BSESN"]
+  watchlist: ["RELIANCE.NS", "TCS.NS", "INFY.NS", "HDFCBANK.NS"]
+  names:
+    "^NSEI": Nifty 50
+    "^BSESN": Sensex
+    "^NSEBANK": Bank Nifty
+    "^GSPC": S&P 500
+    "^IXIC": Nasdaq
+    RELIANCE.NS: Reliance
+    TCS.NS: TCS
+    INFY.NS: Infosys
+    HDFCBANK.NS: HDFC Bank
+    ICICIBANK.NS: ICICI Bank
+    SBIN.NS: SBI
+    TATAMOTORS.NS: Tata Motors
+    ITC.NS: ITC
+    WIPRO.NS: Wipro
+    ADANIENT.NS: Adani Enterprises
+  # What you say -> the symbol. "How is Reliance doing?" shows that stock.
+  aliases:
+    nifty: "^NSEI"
+    nifty 50: "^NSEI"
+    sensex: "^BSESN"
+    bank nifty: "^NSEBANK"
+    s and p: "^GSPC"
+    nasdaq: "^IXIC"
+    reliance: RELIANCE.NS
+    tcs: TCS.NS
+    infosys: INFY.NS
+    hdfc: HDFCBANK.NS
+    hdfc bank: HDFCBANK.NS
+    icici: ICICIBANK.NS
+    sbi: SBIN.NS
+    tata motors: TATAMOTORS.NS
+    itc: ITC.NS
+    wipro: WIPRO.NS
+    adani: ADANIENT.NS
+
+weather:
+  days: 5
+  # A day is "good" for a trip unless one of these applies ("avoid" is the stricter set)
+  okay_rain_pct: 30
+  avoid_rain_pct: 60
+  okay_hot_c: 36
+  avoid_hot_c: 40
+  okay_cold_c: 12
+  avoid_cold_c: 3
+  okay_wind_kmh: 28
+  avoid_wind_kmh: 40

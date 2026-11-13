@@ -217,8 +217,140 @@ _LATER = [
         r"\b(?:bluetooth|wi-?fi|brightness|volume|mute|unmute|screen ?saver|shut ?down|restart|reboot|"
         r"lock (?:the |my )?(?:screen|laptop|computer|pc)|end all tasks|close (?:all|everything)|"
         r"turn off all|close all)\b|^(?:close|kill|end|quit)\s+\w+")),
-    ("Briefings", 3, re.compile(r"\b(?:news|headlines|stock|stocks|share market|market|nifty|sensex|weather|forecast|rain|raining|temperature)\b")),
 ]
+
+# --- briefings: weather, news, markets -------------------------------------------------
+_WEATHER_WORDS = re.compile(r"\b(?:weather|forecast|rain|raining|rainy|temperature|how hot|how cold|climate)\b")
+_NEWS_WORDS = re.compile(r"\b(?:news|headlines|updates? (?:on|about)|what(?:'s| is) (?:happening|going on)|current events|"
+                         r"what happened (?:with|to|at|in))\b")
+_MARKET_WORDS = re.compile(r"\b(?:stock market|stocks?|share market|shares|nifty|sensex|market (?:update|updates|status|today)|"
+                           r"the market|dalal street)\b")
+_NUMBER_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "2": 2, "3": 3, "4": 4, "5": 5,
+                 "6": 6, "7": 7}
+_NEWS_FILLER = {"the", "latest", "todays", "today's", "top", "breaking", "give", "me", "show", "tell", "any", "some",
+                "recent", "all", "my", "what", "what's", "whats", "is", "are", "are", "there", "get", "fetch", "read",
+                "new", "current", "of", "for", "and", "please", "headlines", "news", "update", "updates", "stories"}
+_briefing_cache: dict = {}
+
+
+def _market_aliases() -> dict:
+    if "aliases" not in _briefing_cache:
+        from .settings import load_yaml
+
+        _briefing_cache["aliases"] = (load_yaml("briefings").get("markets") or {}).get("aliases") or {}
+    return _briefing_cache["aliases"]
+
+
+def parse_weather(t: str) -> dict | None:
+    """"what's the weather for the next five days, can I plan a trip" / "will it rain in Goa this weekend" """
+    if not _WEATHER_WORDS.search(t):
+        return None
+    place = None
+    m = re.search(r"\b(?:in|for|at|around)\s+(?!the next\b|next\b|this\b|today\b|tomorrow\b|the week\b|the weekend\b|"
+                  r"a few\b|\d)(?P<p>[a-z][a-z .'-]*?)(?:\s+(?:this|next|today|tomorrow|over|for|and|can|will|on|during|"
+                  r"please|right now|now)\b.*)?$", t)
+    if m:
+        place = re.sub(r"^(?:the|a)\s+", "", m.group("p").strip()) or None
+    when = "tomorrow" if re.search(r"\btomorrow\b", t) else "weekend" if re.search(r"\bweekend\b", t) else \
+        "today" if re.search(r"\b(?:today|right now|now)\b", t) else None
+    days = 5
+    if d := re.search(r"\b(?:next|coming)\s+(\w+)\s+days\b", t):
+        days = _NUMBER_WORDS.get(d.group(1), 5)
+    trip = bool(re.search(r"\b(?:trip|travel|plan|planning|going|picnic|outing|holiday|vacation|can i go)\b", t))
+    rain = bool(re.search(r"\b(?:rain|raining|rainy|umbrella|showers?)\b", t))
+    return {"place": place, "days": days, "when": when, "trip": trip, "rain": rain}
+
+
+def parse_news(t: str) -> dict | None:
+    """"give me the latest news on technology" / "tech news" / "what's the news" """
+    if not _NEWS_WORDS.search(t) or _MARKET_WORDS.search(t):
+        return None
+    from .skills import news
+
+    topic = None
+    if m := re.search(r"\b(?:news|headlines|updates|stories)\s+(?:on|about|for|in|from|regarding)\s+(?P<t>.+)$", t):
+        topic = m.group("t")
+    elif m := re.search(r"\b(?:happening|going on|happened)\s+(?:in|with|around|to|at)\s+(?P<t>.+)$", t):
+        topic = m.group("t")
+    elif m := re.search(r"(?P<t>[a-z][a-z' ]*?)\s+(?:news|headlines)\b", t):
+        topic = " ".join(w for w in m.group("t").split() if w not in _NEWS_FILLER)
+    return {"topic": news.canonical_topic(topic)}
+
+
+def parse_markets(t: str) -> dict | None:
+    """"what are the updates on the stock market" / "how is Nifty doing" / "how is Reliance doing" """
+    from .skills import markets
+
+    aliases = _market_aliases()
+    symbols = markets.find_symbols(t, aliases)
+    if not _MARKET_WORDS.search(t) and not (symbols and re.search(r"\b(?:how|doing|price|share|stock|trading)\b", t)):
+        return None
+    return {"symbols": symbols, "names": unknown_company_names(t, aliases)}
+
+
+_NAME_LEAD = re.compile(r"\b(?:how (?:is|are)|how'?s|what(?:'s| is| are) (?:the )?(?:price of |share price of |stock price of )?|"
+                        r"price of|share price of|stock price of|how about|what about)\s+(?P<x>.+?)"
+                        r"(?:\s+(?:doing|performing|trading|today|now|stock|stocks|share|shares|price|going|looking)\b.*)?$")
+_NAME_STOP = {"the", "a", "an", "market", "markets", "stock", "stocks", "share", "shares", "today", "now", "it", "they",
+              "everything", "all", "my", "your", "our", "that", "this", "doing", "bank", "index", "indices", "watchlist"}
+
+
+def unknown_company_names(t: str, aliases: dict) -> list[str]:
+    """Company names in "how is Reliance and Apple doing" that are not in the alias list ("apple")."""
+    from .skills import markets
+
+    m = _NAME_LEAD.search(t)
+    if not m:
+        return []
+    text = " " + m.group("x").replace("&", " and ") + " "
+    for name in sorted(aliases, key=len, reverse=True):               # take the known names out
+        text = text.replace(f" {name.lower()} ", " ")
+    names = []
+    for part in re.split(r"\s+and\s+|,", text):
+        words = [w for w in re.findall(r"[a-z0-9.&']+", part.lower()) if w not in _NAME_STOP]
+        if words and len(" ".join(words)) <= 30:
+            names.append(" ".join(words))
+    return names[:3]
+
+
+# --- follow-ups that only make sense right after a briefing ("tell me more", "how about Apple", "can I plan a trip") ---
+_ORDINALS = {"first": 0, "1st": 0, "1": 0, "second": 1, "2nd": 1, "2": 1, "third": 2, "3rd": 2, "3": 2, "fourth": 3,
+             "4th": 3, "4": 3, "fifth": 4, "5th": 4, "5": 4, "sixth": 5, "6th": 5, "6": 5, "last": -1}
+_MORE_LEAD = (r"(?:tell me more|more details?|more info(?:rmation)?|give me more(?: details?| info)?|a bit more|"
+              r"go deeper|dig deeper|dig into|deep dive|deeper dive|elaborate|expand|explain|details|more)")
+_TRIP_Q = re.compile(r"\b(?:can i|could i|should i|may i|is it (?:good|okay|ok|safe|fine|a good time)|good time|"
+                     r"when (?:should|can|do) i)\b.*\b(?:trip|travel|go out|picnic|outing|holiday|vacation|visit|go)\b")
+
+
+def _ref_or_subject(s: str) -> dict:
+    s = s.strip(" .?!")
+    if not s or re.fullmatch(r"(?:this|that|it|these|those|the news|the story|this one|that one|"
+                             r"(?:this|that|the) (?:news|story|headline|article|one))", s):
+        return {"ref": "this"}
+    m = re.fullmatch(r"(?:the |number |story |item |news )*(first|second|third|fourth|fifth|sixth|last|[1-6](?:st|nd|rd|th)?)"
+                     r"(?: (?:one|story|news|headline|item|article))?", s)
+    if m:
+        return {"ref": _ORDINALS[m.group(1)]}
+    s = re.sub(r"^(?:the )?(?:news|story|stories|latest|update|updates)\s+(?:on|about|for|with|regarding)\s+", "", s)
+    return {"subject": re.sub(r"^(?:the|a|an)\s+", "", s)}
+
+
+def parse_followup(t: str) -> dict | None:
+    """A short sentence whose meaning depends on what was just shown:
+    {'kind': 'trip'} | {'kind': 'more', 'ref'|'subject'} | {'kind': 'about', 'subject'} | {'kind': 'deep', 'subject'}"""
+    if _TRIP_Q.search(t) and not re.search(r"\b(?:trip|travel|go|visit)\s+(?:to|in|at)\s+[a-z]{3,}", t):
+        return {"kind": "trip"}                  # (with a destination it is a journey, not a weather question)
+    m = re.fullmatch(rf"(?:(?:can|could|would) you )?(?:please )?{_MORE_LEAD}(?:\s+(?:about|on|regarding|into|of|with))?(?:\s+(?P<s>.+))?", t)
+    if m:
+        return {"kind": "more", **_ref_or_subject(m.group("s") or "")}
+    m = re.fullmatch(r"(?:(?:what|how) about|and what about|and)\s+(?P<s>.+)", t)
+    if m:
+        return {"kind": "about", "subject": m.group("s").strip(" .?!")}
+    m = re.search(r"\b(?:what happened (?:with|to|at|in|on)|what(?:'s| is) (?:going on|happening|new) (?:with|in|at|on)|"
+                  r"latest (?:news )?(?:on|about)|updates? (?:on|about))\s+(?P<s>.+)$", t)
+    if m:
+        return {"kind": "deep", **_ref_or_subject(m.group("s"))}
+    return None
 
 # --- web searches and Chrome profiles ------------------------------------------------
 # "on my personal profile", "in the college chrome profile", "using work profile"
@@ -426,6 +558,22 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     # "What can you do?" gets a true, fixed answer rather than the language model's guess.
     if re.search(r"\bwhat (?:all )?(?:can|could) you do\b|\bwhat are you (?:able|capable)\b|\byour (?:skills|abilities|features)\b", t) or t == "help":
         return Command("capabilities")
+
+    # "Show me your screen / the dashboard / the HUD": open the JARVIS screen
+    if re.search(r"\b(?:show|open|bring up|display|launch|start|pull up)\b.*\b(?:(?:your|the jarvis|jarvis) "
+                 r"(?:screen|interface|dashboard|display|hud)|the dashboard|hud)\b", t) \
+            and not re.search(r"\bscreen ?saver\b", t):
+        return Command("show_hud", tier=1)
+
+    # Briefings. A sentence that starts with "search / look up / find / google" is an explicit
+    # search ("search the web for stock market news") and stays one.
+    if not re.match(rf"^{_VERB}\b", t):
+        if weather := parse_weather(t):
+            return Command("briefing_weather", weather)
+        if markets := parse_markets(t):
+            return Command("briefing_markets", markets)
+        if news_ := parse_news(t):
+            return Command("briefing_news", news_)
 
     # "open my university google account (and search ...)": Chrome, in that profile
     if m := re.match(r"^open\s+(?:up\s+)?(?:my\s+|the\s+)?(?P<p>[a-z0-9@._]+(?: (?!and\b|google\b|chrome\b)[a-z0-9@._]+)?)"
