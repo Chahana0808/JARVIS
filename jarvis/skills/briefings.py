@@ -5,9 +5,27 @@ the spoken text is the short version JARVIS says aloud. Network fetchers are inj
 so tests never touch the internet.
 """
 import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from xml.etree.ElementTree import ParseError          # a broken news feed raises this
 
-from . import markets, news, travel, weather
+from . import article, markets, news, travel, weather
+
+
+_TOPIC_NAMES = {"india": "India", "world": "the world", "politics": "politics"}
+
+
+def _topic_name(topic: str | None) -> str:
+    return _TOPIC_NAMES.get(topic or "", topic or "the news")
+
+
+def _short_label(text: str, limit: int = 70) -> str:
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + "…"
+
+
+def _same_story(a: dict, b: dict) -> bool:
+    """True when two stories are about the same event (their headlines share the main words)."""
+    return news.same_event(news._keywords(a["title"]), news._keywords(b["title"]))
 
 
 class BriefingError(Exception):
@@ -32,6 +50,9 @@ class Briefings:
         self.fetch_weather = fetchers.get("weather", weather.fetch_json)
         self.fetch_news = fetchers.get("news", news.fetch_text)
         self.fetch_markets = fetchers.get("markets", markets.fetch_json)
+        self.fetch_page = fetchers.get("page", article.fetch_page)         # an article's own page
+        self.fetch_pool = ThreadPoolExecutor(max_workers=4)
+        self.utcnow = lambda: datetime.now(timezone.utc)                    # tests replace this with a fixed moment
         self._cache: dict = {}
 
     # ------------------------------------------------------------------ helpers
@@ -75,41 +96,149 @@ class Briefings:
         return data, weather.spoken(fc, shown, when, trip, rain)
 
     # ------------------------------------------------------------------ news
+    # news(), news_digest() and news_deep() return (screen data, script). A script is a list of
+    # {"say": words, "focus": id of the story being spoken}: the screen lights up each story as it is read.
+    def _feeds(self) -> dict:
+        """Publisher feeds per topic: the built-in list, overridden by `news.feeds` in briefings.yaml."""
+        feeds = {k: list(v) for k, v in news.DEFAULT_FEEDS.items()}
+        for topic, entries in (self.news_cfg.get("feeds") or {}).items():
+            feeds[str(topic).lower()] = [(str(e.get("name", topic)), str(e["url"])) for e in entries if e.get("url")]
+        return feeds
+
+    def _fetch(self, url: str) -> str:
+        """Feed downloads, remembered for two minutes so a digest and a follow-up don't download everything twice."""
+        hit = self._cache.get(("feed", url))
+        if hit and self.clock() - hit[0] < 120:
+            return hit[1]
+        text = self.fetch_news(url)
+        self._cache[("feed", url)] = (self.clock(), text)
+        return text
+
+    def _no_news(self, exc: Exception):
+        return BriefingError("offline", repr(exc))
+
     def news(self, topic: str | None = None):
+        """The freshest stories on one topic, each with its short explanation."""
         topic = news.canonical_topic(topic)
-        count = int(self.news_cfg.get("count", 6))
+        count = int(self.news_cfg.get("count", 8))
         try:
-            items = self._cached(("news", topic, count), lambda: news.headlines(topic, count, self.fetch_news))
+            items = news.headlines(topic, count, self._fetch, self.utcnow(), feeds=self._feeds())
         except (OSError, ValueError, ParseError) as exc:
-            raise BriefingError("offline", repr(exc)) from exc
+            raise self._no_news(exc) from exc
         if not items:
             raise BriefingError("offline", "empty feed")
         data = {"type": "news", "topic": topic or "top stories", "topics": self.topics, "items": items}
-        return data, news.spoken(topic, items, int(self.news_cfg.get("spoken", 2)))
+        n = int(self.news_cfg.get("spoken", 3))
+        script = [{"say": f"Latest in {_topic_name(topic)}." if topic else "Here are the top stories.", "focus": None}]
+        script += [{"say": news.story_lines(s), "focus": s["id"]} for s in items[:n]]
+        return data, script
+
+    def news_digest(self):
+        """The top stories from every section (world, India, politics, technology, business, sports...)."""
+        topics = list(self.news_cfg.get("digest") or ["world", "india", "politics", "technology", "business", "sports"])
+        per = int(self.news_cfg.get("digest_per_topic", 2))
+        try:
+            sections = news.digest(topics, per, self._fetch, self.utcnow(), feeds=self._feeds())
+        except (OSError, ValueError, ParseError) as exc:
+            raise self._no_news(exc) from exc
+        if not sections:
+            raise BriefingError("offline", "empty feeds")
+        data = {"type": "digest", "sections": sections, "topics": self.topics}
+        script = []
+        for section in sections:
+            for i, story in enumerate(section["items"]):
+                lead = f"In {_topic_name(section['topic'])}: " if i == 0 else ""
+                script.append({"say": lead + news.story_lines(story, 170), "focus": story["id"]})
+        return data, script
+
+    def news_deep(self, subject: str | None = None, story: dict | None = None):
+        """One story or subject in depth: the lead story's own opening paragraphs, plus what else is being reported."""
+        query = subject or " ".join(sorted(news._keywords(story["title"]), key=story["title"].lower().find)[:5])
+        reads = {}
+        if story is not None:                                           # start reading her story while the rest is searched
+            reads[id(story)] = self.fetch_pool.submit(article.read, story["link"], self.fetch_page)
+        try:
+            found = news.related(query, 8, self._fetch, self.utcnow(), feeds=self._feeds())
+        except (OSError, ValueError, ParseError) as exc:
+            raise self._no_news(exc) from exc
+        if story is not None:                                           # the story she asked about leads
+            found = [story] + [s for s in found if not _same_story(s, story)]
+        if not found:
+            raise BriefingError("nothing", subject or story["title"])
+        lead, others = found[0], found[1:6]
+        reading = [lead] + others[:2]
+        for item in reading:
+            reads.setdefault(id(item), self.fetch_pool.submit(article.read, item["link"], self.fetch_page))
+        for item in reading:
+            text = reads[id(item)].result()
+            item["paragraphs"] = text["paragraphs"]
+            if len(text["description"]) > len(item.get("summary", "")):
+                item["summary"] = news.shorten(text["description"], 600)
+        for item in found:
+            item.setdefault("paragraphs", [])
+        for i, item in enumerate([lead] + others):
+            item["id"] = f"deep-{i}"
+        label = news.proper_name(subject, found) if subject else lead["title"]
+        data = {"type": "deepdive", "subject": label, "lead": lead, "items": others,
+                "sources": sorted({s["source"] for s in found} | {o for s in found for o in s["also"]})}
+        script = [{"say": f"Here's what I found on {_short_label(label)}.", "focus": lead["id"]}]
+        paragraphs = lead["paragraphs"][:2]
+        if paragraphs:
+            script.append({"say": f"{lead['source']} reports: {news.shorten(paragraphs[0], 300)}", "focus": lead["id"]})
+            script += [{"say": news.shorten(p, 300), "focus": lead["id"]} for p in paragraphs[1:2]]
+        else:
+            script.append({"say": news.story_lines(lead), "focus": lead["id"]})
+        if lead["also"]:
+            outlets = lead["also"][:4]
+            script.append({"say": "It's also being covered by " + (", ".join(outlets[:-1]) + " and " + outlets[-1]
+                                                                   if len(outlets) > 1 else outlets[0]) + ".", "focus": lead["id"]})
+        for other in others[:3]:
+            script.append({"say": f"{other['source']}: " + news.story_lines(other, 200), "focus": other["id"]})
+        return data, script
 
     # ------------------------------------------------------------------ markets
-    def markets(self, symbols: list[str] | None = None):
+    def markets(self, symbols: list[str] | None = None, names: list[str] | None = None):
+        """The market as charts plus a plain-language technical read. With nothing named: the indices and your
+        watchlist. With names ("Reliance", "Apple"): just those. Returns (screen data, script of passages)."""
         indices = list(self.markets_cfg.get("indices") or [])
         watch = list(self.markets_cfg.get("watchlist") or [])
         asked = list(symbols or [])
+        extra_names, missing = {}, []
+        for name in names or []:                                      # a company the aliases don't know: ask Yahoo
+            hit = markets.lookup(name, self.fetch_markets)
+            if hit and hit[0] not in asked:
+                asked.append(hit[0])
+                extra_names[hit[0]] = hit[1]
+            elif not hit:
+                missing.append(name)
+        if (symbols or names) and not asked:
+            raise BriefingError("unknown_company", (missing or ["that"])[0].title())
         wanted = asked or indices + watch
-        key = ("markets", tuple(wanted))
-        quotes = self._cached(key, lambda: markets.board(wanted, self.names, self.fetch_markets))
+        all_names = {**self.names, **extra_names}
+        quotes = self._cached(("markets", tuple(wanted)), lambda: markets.board(wanted, all_names, self.fetch_markets))
         if not quotes:
             raise BriefingError("offline", "no quotes")
+        for q in quotes:
+            q["analysis"] = markets.narrate(q)
         by_symbol = {q["symbol"]: q for q in quotes}
-        data = {"type": "markets", "asked": bool(asked),
-                "indices": [by_symbol[s] for s in (indices if not asked else []) if s in by_symbol],
-                "stocks": [by_symbol[s] for s in (watch if not asked else asked) if s in by_symbol]}
         if asked:
-            data["indices"] = [by_symbol[s] for s in asked if s.startswith("^") and s in by_symbol]
-            data["stocks"] = [by_symbol[s] for s in asked if not s.startswith("^") and s in by_symbol]
-        lead = data["indices"] or data["stocks"]
-        spoken = markets.spoken(lead, limit=2 if not asked else 3)
-        if not asked and data["stocks"]:                       # add the day's biggest mover from the watchlist
-            mover = max(data["stocks"], key=lambda q: abs(q["pct"]))
-            spoken += f" On your list, {mover['name']} moved the most, {'up' if mover['up'] else 'down'} {abs(mover['pct']):.1f} percent."
-        return data, spoken
+            shown_indices = [by_symbol[s] for s in asked if s.startswith("^") and s in by_symbol]
+            shown_stocks = [by_symbol[s] for s in asked if not s.startswith("^") and s in by_symbol]
+        else:
+            shown_indices = [by_symbol[s] for s in indices if s in by_symbol]
+            shown_stocks = [by_symbol[s] for s in watch if s in by_symbol]
+        level, line = markets.mood(shown_indices, shown_stocks if not asked else [])
+        data = {"type": "markets", "asked": bool(asked), "indices": shown_indices, "stocks": shown_stocks,
+                "mood": level, "summary": line}
+        if asked:
+            script = [{"say": markets.narrate(q), "focus": q["symbol"]} for q in shown_indices + shown_stocks]
+            tail = "That is a technical read of recent prices, not financial advice."
+            if missing:
+                tail = f"I couldn't find {' or '.join(m.title() for m in missing)}. " + tail
+            script.append({"say": tail, "focus": None})
+        else:
+            script = markets.overview(shown_indices, shown_stocks)
+        return data, script
 
     # ------------------------------------------------------------------ for the screen's own requests
     def providers(self) -> dict:
@@ -117,7 +246,7 @@ class Briefings:
         return {
             "weather": lambda place=None, days=None, **_: self.weather(place, int(days) if days else None)[0],
             "news": lambda topic=None, **_: self.news(topic)[0],
-            "markets": lambda symbols=None, **_: self.markets([s for s in (symbols or "").split(",") if s])[0],
+            "markets": lambda symbols=None, **_: self.markets([s for s in (symbols or "").split(",") if s] or None)[0],
         }
 
 

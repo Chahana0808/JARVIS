@@ -7,37 +7,38 @@ Plug the laptop in. Start JARVIS **with the screen**:
 ```
 
 A window with the JARVIS screen opens (its own window, not in your Chrome profiles). The orb says STANDBY. You can also
-leave it out: the first weather / news / markets question opens the screen by itself.
+leave `--hud` out: the first weather / news / markets question opens the screen by itself and brings it to the front.
 
 ## Say these (after "Hey Jarvis" or "Jarvis")
 
 | Say | You should see and hear |
 |---|---|
-| "What's the weather for the next five days? Can I plan a trip?" | A sheet with today's weather and five day cards (green = good, amber = fair, red = avoid) and a "Trip check" line; JARVIS names the best days |
+| "What's the weather for the next five days?" then "Okay, can I plan a trip?" | The forecast; then the trip check for the same place (green = good, amber = fair, red = avoid) |
 | "Will it rain in Goa this weekend?" | The Goa forecast; JARVIS answers about Saturday and Sunday |
-| "Weather tomorrow" | The sheet, and one sentence about tomorrow |
-| "Latest news on technology" | Headlines with topic tabs (click a tab to change topic); JARVIS reads two headlines |
-| "What's the news?" / "India news" / "Sports news" | Top stories or that topic |
-| "How is the stock market doing?" | Nifty 50, Sensex and your watchlist with 30-day lines; JARVIS gives the indices and the biggest mover |
-| "How is Reliance doing?" / "How is TCS doing?" | Just that share |
-| "Show me your screen" | The screen opens (or comes forward) |
-| "How long does it take to get to Goa?" | The trip table (car, plane, bike, on foot) and then the numbered Chrome profile list; answer "first one" and the list goes away (the trip table stays up a little longer) |
+| **"What's the news?"** | A loading animation, then a window of the top stories of every section, newest first, each with a few lines. JARVIS reads them and **the story he is reading lights up**, with a caption along the bottom |
+| "Latest news on technology" / "India news" / "Sports news" / "Political news" | One topic, newest first |
+| **"Tell me more about the second one"** / "tell me more about this" | A deep dive: the lead story's own opening paragraphs and what other outlets say |
+| **"What happened with IBM?"** / "latest news on Microsoft" | Any subject, explained the same way |
+| **"How is the stock market doing?"** | A window with every chart (Nifty, Sensex and your watchlist), the market mood, and a written and spoken read of each. Move the pointer over a chart; try 1M / 3M / 6M |
+| "How is Reliance and Apple doing?" then "How about TCS?" | Just those; Apple is looked up by name |
+| "Show me your screen" | The screen comes to the front, **even if other apps are covering it** or it is minimised |
+| "How long does it take to get to Goa?" | The trip table, then the numbered Chrome profile list; answer "first one" |
+| **While he is reading, say "stop"** | He cuts off at once and says "Of course" or similar. Then say "tell me more about this" |
 | "Search the web for stock market news" | Still a Google search, not a briefing |
-
-Also try the **colour button** (top right): Arc blue and Neon Violet. The choice is remembered.
 
 ## Look at
 
-* The orb: standby is dim and slow; listening has ripples; processing spins fast; speaking pulses with a ring of bars.
-* The side panels fill themselves (weather for your home city, markets, headlines) and refresh by themselves.
-* A sheet closes by itself after a while, with the x, with Esc, or by clicking outside. While the pointer is over it, it stays.
-* Unplug the internet and ask for the news: JARVIS should say the feed is unreachable, and nothing breaks.
+* The orb: the J is exactly in the middle; standby is dim and slow, listening has ripples, processing spins fast, speaking pulses with a ring of bars.
+* The background: radar, scrolling data columns, rulers, corner brackets, drifting particles, WAKE / BRAIN / VOICE labels around the orb, an activity log on the left.
+* The lettering is now Orbitron and Rajdhani.
+* The news and market windows stay up while he reads and close by themselves a couple of minutes after (Esc, the x, or click outside also close them; the pointer over a window keeps it open).
+* Unplug the internet and ask for the news: JARVIS says the feed is unreachable and the loading animation goes away.
 
 ## Tell me
 
-* What to change in `config/briefings.yaml`: your **stock watchlist**, **news topics**, trip limits (how much rain is "avoid").
-* Which theme you want as the default (`hud.theme` in `config/settings.yaml`).
+* **Does "stop" work with your speakers?** If his own voice sometimes stops him, raise `interrupt.margin` in `config/settings.yaml` (try 3.0); if "stop" is often missed, lower it (try 1.6), or use the headset. Turn it off with `interrupt.enabled: false`.
+* Whether the digest is the right length. Change the sections and the number of stories in `config/briefings.yaml` (`digest`, `digest_per_topic`, `spoken`).
+* Your real **stock watchlist** and news feeds.
 * Anything that looks or moves wrong. Screenshots help.
-* Yes or no to bundling two open-licence fonts (Orbitron and Rajdhani) so the lettering looks more film-like.
 
 Preview without the microphone: `.\.venv\Scripts\python.exe -m jarvis --hud-demo` plays a scripted conversation with made-up data.

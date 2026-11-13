@@ -21,7 +21,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".js": "application/javascript; charset=utf-8", ".svg": "image/svg+xml", ".woff2": "font/woff2",
          ".woff": "font/woff", ".ttf": "font/ttf", ".png": "image/png", ".ico": "image/x-icon",
          ".json": "application/json"}
-REPLAYED = ("state", "briefing", "choices", "travel", "system", "ambient")      # a new window gets the latest of each
+REPLAYED = ("state", "briefing", "loading", "focus", "choices", "travel", "system", "ambient")   # a new window gets the latest of each
 
 
 class Hud:
@@ -42,6 +42,10 @@ class Hud:
         with self._lock:
             if kind in REPLAYED:
                 self.snapshot[kind] = event
+            if kind == "briefing":
+                self.snapshot.pop("loading", None)        # the loading animation is over
+            if kind == "loading" and not (data or {}).get("what"):
+                self.snapshot.pop("loading", None)
             elif kind == "emit" and (data or {}).get("state") in ("heard", "jarvis"):
                 self.lines = (self.lines + [event])[-12:]
             clients = list(self.clients)
@@ -93,6 +97,20 @@ class Hud:
                                     "battery": round(battery.percent) if battery else None,
                                     "plugged": bool(battery.power_plugged) if battery else None})
             time.sleep(2)
+
+    def show(self, profile_dir: Path | None = None, front: bool = True) -> bool:
+        """Make sure the screen is on the desktop: open its window if there is none, and (if `front`)
+        bring it above whatever else is open, even from the taskbar or behind other apps."""
+        from . import window
+
+        hwnd = window.find_window()
+        if hwnd is None:
+            if not self.open_window(profile_dir):
+                return False
+            hwnd = window.wait_for_window(10)
+        if hwnd and front:
+            window.bring_to_front(hwnd)
+        return True
 
     def open_window(self, profile_dir: Path | None = None) -> bool:
         """Open the screen as an app-style Chrome window with its own clean profile (so it

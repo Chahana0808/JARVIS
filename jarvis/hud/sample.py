@@ -19,10 +19,22 @@ def _closes(start: float, drift: float, seed: int, n: int = 30) -> list[float]:
 
 
 def _quote(symbol: str, name: str, start: float, drift: float, seed: int) -> dict:
-    closes = _closes(start, drift, seed)
-    change = closes[-1] - closes[-2]
-    return {"symbol": symbol, "name": name, "price": closes[-1], "change": round(change, 2),
-            "pct": round(change / closes[-2] * 100, 2), "up": change >= 0, "closes": closes}
+    """A made-up price history, run through the real analysis code so the screen shows the real kind of read."""
+    from datetime import datetime, timedelta, timezone
+
+    from ..skills import markets as m
+
+    closes = _closes(start, drift, seed, 130)
+    first = datetime.now(timezone.utc) - timedelta(days=len(closes))
+    chart = {"chart": {"result": [{
+        "meta": {"regularMarketPrice": closes[-1], "currency": "INR", "fiftyTwoWeekHigh": max(closes) * 1.08,
+                 "fiftyTwoWeekLow": min(closes) * 0.88, "regularMarketDayHigh": closes[-1] * 1.006,
+                 "regularMarketDayLow": closes[-1] * 0.992},
+        "timestamp": [int((first + timedelta(days=i)).timestamp()) for i in range(len(closes))],
+        "indicators": {"quote": [{"close": closes}]}}]}}
+    q = m.quote(symbol, {symbol: name}, lambda url: chart)
+    q["analysis"] = m.narrate(q)
+    return q
 
 
 def weather(place: str = "Vadodara", trip: bool = False) -> dict:
@@ -38,28 +50,59 @@ def weather(place: str = "Vadodara", trip: bool = False) -> dict:
             "current": {"temp": 31, "feels": 33, "label": "Clear", "icon": "sun", "wind": 11, "humidity": 46}, "days": out}
 
 
+TOPICS = ["technology", "india", "world", "politics", "business", "sports"]
+_STORIES = [
+    ("Open-source chip design gets a major funding push", "Sample Wire", 0.2, "A coalition of labs and startups has pooled money for open hardware, aiming to cut the cost of designing custom chips.", ["Sample Daily"]),
+    ("New laptop processors promise a day of battery life", "Sample Daily", 0.6, "Early tests show the new parts idling at a fraction of last year's power draw, though real-world use will tell.", []),
+    ("Researchers show a faster way to run language models on small devices", "Sample Review", 1.4, "The method trims memory use by half without a visible drop in answer quality, according to the paper.", ["Sample Wire", "Sample Times"]),
+    ("Cybersecurity teams warn of a fresh wave of phishing emails", "Sample Times", 2.5, "Messages pretending to be from delivery firms are carrying links that steal sign-in details.", []),
+    ("Startup unveils a pocket-sized translator that works offline", "Sample Wire", 3.1, "The device handles twelve languages without a connection and costs less than a mid-range phone.", []),
+    ("Cloud outage briefly slows popular apps across the region", "Sample Daily", 5.0, "Engineers rolled back a faulty update; most services were back within an hour.", ["Sample Review"])]
+
+
+def _story(i: int, prefix: str, topic_tag: str = "") -> dict:
+    title, source, hours, summary, also = _STORIES[i % len(_STORIES)]
+    age = f"{int(hours * 60)} min ago" if hours < 1 else f"{int(hours)} h ago"
+    return {"id": f"{prefix}-{i}", "title": (f"[{topic_tag}] " if topic_tag else "") + title, "summary": summary, "source": source,
+            "hours": hours, "age": age, "link": "", "also": also, "published": ""}
+
+
 def news(topic: str | None = None) -> dict:
     topic = topic or "technology"
-    heads = [("Open-source chip design gets a major funding push", "Sample Wire", "12 min ago"),
-             ("New laptop processors promise a day of battery life", "Sample Daily", "35 min ago"),
-             ("Researchers show a faster way to run language models on small devices", "Sample Review", "1 h ago"),
-             ("Cybersecurity teams warn of a fresh wave of phishing emails", "Sample Times", "2 h ago"),
-             ("Startup unveils a pocket-sized translator that works offline", "Sample Wire", "3 h ago"),
-             ("Cloud outage briefly slows popular apps across the region", "Sample Daily", "5 h ago")]
-    return {"type": "news", "topic": topic, "topics": ["technology", "india", "world", "business", "sports"],
-            "items": [{"title": f"{t}" if topic == "technology" else f"[{topic}] {t}", "source": s, "age": a, "link": ""} for t, s, a in heads]}
+    tag = "" if topic == "technology" else topic
+    return {"type": "news", "topic": topic, "topics": TOPICS, "items": [_story(i, topic, tag) for i in range(6)]}
+
+
+def digest() -> dict:
+    return {"type": "digest", "topics": TOPICS,
+            "sections": [{"topic": t, "items": [_story(2 * k + j, t, t) for j in range(2)]} for k, t in enumerate(["world", "india", "politics", "technology", "business", "sports"])]}
+
+
+def deep(subject: str = "Global cloud outage") -> dict:
+    lead = {**_story(5, "deep"), "title": "Global cloud outage enters a second day as engineers restore services region by region",
+            "source": "Sample Daily", "hours": 0.4, "age": "24 min ago", "also": ["Sample Wire", "Sample Times", "Sample Review"],
+            "summary": "A faulty update knocked out email and messaging for millions of users.",
+            "paragraphs": ["Engineers began restoring services on Friday after a faulty configuration change cascaded through the provider's network, taking email, chat and storage offline for millions of customers across more than seventy countries.",
+                           "The company says recovery is gradual and that some customers may still see delays. A full explanation will follow once the review is complete."]}
+    others = [{**_story(i, "deep"), "id": f"deep-{i}"} for i in range(1, 5)]
+    return {"type": "deepdive", "subject": subject, "lead": lead, "items": others,
+            "sources": ["Sample Daily", "Sample Wire", "Sample Times", "Sample Review"]}
 
 
 def markets() -> dict:
-    return {"type": "markets", "asked": False,
-            "indices": [_quote("^NSEI", "Nifty 50", 24800, 0.03, 1), _quote("^BSESN", "Sensex", 81000, 0.025, 2)],
-            "stocks": [_quote("RELIANCE.NS", "Reliance", 1450, 0.02, 3), _quote("TCS.NS", "TCS", 3100, -0.03, 4),
-                       _quote("INFY.NS", "Infosys", 1580, 0.01, 5), _quote("HDFCBANK.NS", "HDFC Bank", 1000, 0.04, 6)]}
+    from ..skills import markets as m
+
+    indices = [_quote("^NSEI", "Nifty 50", 24800, 0.12, 1), _quote("^BSESN", "Sensex", 81000, 0.10, 2)]
+    stocks = [_quote("RELIANCE.NS", "Reliance", 1250, 0.14, 3), _quote("TCS.NS", "TCS", 3100, -0.12, 4),
+              _quote("INFY.NS", "Infosys", 1580, 0.01, 5), _quote("HDFCBANK.NS", "HDFC Bank", 880, 0.18, 6)]
+    level, line = m.mood(indices, stocks)
+    return {"type": "markets", "asked": False, "indices": indices, "stocks": stocks, "mood": level, "summary": line}
 
 
 def providers() -> dict:
     return {"weather": lambda place=None, **_: weather(place or "Vadodara"),
             "news": lambda topic=None, **_: news(topic),
+            "digest": lambda **_: digest(),
             "markets": lambda **_: markets()}
 
 
@@ -91,15 +134,38 @@ def script(hud: Hud, loop: bool = True):
         time.sleep(4)
         hud.publish("state", {"orb": "listening"})
         time.sleep(2)
-        heard("Latest news on technology")
-        hud.publish("briefing", {**news()})
-        say("In technology: Open-source chip design gets a major funding push. New laptop processors promise a day of battery life.", 7)
+        heard("What's the news?")
+        hud.publish("loading", {"what": "the news"})
+        say("One moment while I collect the headlines.", 3)
+        d = digest()
+        hud.publish("briefing", d)
+        for sec in d["sections"][:3]:
+            for s in sec["items"]:
+                hud.publish("focus", {"id": s["id"]})
+                say(f"{s['title']}. {s['summary']}", 4)
+        hud.publish("focus", {"id": None})
+        time.sleep(3)
+        heard("Tell me more about the first one")
+        hud.publish("loading", {"what": "digging deeper"})
+        say("Looking into it now.", 3)
+        hud.publish("briefing", deep())
+        hud.publish("focus", {"id": "deep-0"})
+        say("Engineers began restoring services on Friday after a faulty configuration change cascaded through the network.", 5)
+        hud.publish("focus", {"id": "deep-2"})
+        say("Sample Times: Cybersecurity teams warn of a fresh wave of phishing emails.", 4)
+        hud.publish("focus", {"id": None})
         time.sleep(4)
         hud.publish("state", {"orb": "listening"})
         time.sleep(2)
         heard("How is the stock market doing?")
-        hud.publish("briefing", {**markets()})
-        say("Nifty 50 is up 0.4 percent at 24,980. Sensex is up 0.3 percent at 81,500.", 6)
+        hud.publish("loading", {"what": "markets"})
+        time.sleep(1.5)
+        mk = markets()
+        hud.publish("briefing", mk)
+        for q in mk["indices"] + mk["stocks"]:
+            hud.publish("focus", {"id": q["symbol"]})
+            say(q["analysis"], 5)
+        hud.publish("focus", {"id": None})
         time.sleep(4)
         hud.publish("state", {"orb": "listening"})
         time.sleep(2)
@@ -117,8 +183,9 @@ def script(hud: Hud, loop: bool = True):
 
 
 def run_demo(port: int = 8765, theme: str = "arc", open_window: bool = True, loop: bool = True):
-    hud = Hud(port=port, theme=theme, providers=providers(), config={"home": "Vadodara", "user": "C",
-                                                                      "topics": ["technology", "india", "world", "business", "sports"]})
+    hud = Hud(port=port, theme=theme, providers=providers(),
+              config={"home": "Vadodara", "user": "C", "topics": TOPICS,
+                      "voice": "bm_lewis", "brain": "qwen3:4b-instruct", "wake": "hey_jarvis"})
     url = hud.start()
     print(f"JARVIS screen demo (made-up data) at {url}   (Ctrl+C to stop)")
     if open_window:

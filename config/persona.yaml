@@ -210,6 +210,33 @@ lines:
     - "Pulling that up."
     - "One moment. Here we are."
     - "Certainly."
+  interrupted:                 # said after you stop him mid-sentence
+    - "Of course."
+    - "Right."
+    - "Stopping."
+    - "Understood."
+    - "As you wish."
+    - "Quite."
+    - "Say the word if you'd like the rest."
+  news_wait:                   # said while the headlines are being collected (a few seconds)
+    - "Let me read the wires."
+    - "One moment while I collect the headlines."
+    - "Give me a few seconds to go through the news."
+    - "Scanning the wires now."
+  deep_wait:                   # said while a story is being read up on
+    - "Let me read up on that."
+    - "One moment, I'll dig into it."
+    - "Give me a few seconds to go through the reports."
+    - "Looking into it now."
+  news_nothing:                # {place} = what was asked about
+    - "I couldn't find anything recent about {place}."
+    - "Nothing recent on {place}, I'm afraid."
+  no_story:
+    - "I'm not sure which story you mean. Ask for the news and I'll go through it again."
+    - "Which story? I don't have one in front of me. Ask me for the news first."
+  markets_unknown:             # {name}
+    - "I couldn't find a share called {name}."
+    - "{name}? I can't find that one on the exchange."
   weather_no_place:
     - "Which city should I check?"
     - "Tell me a city, say 'weather in Mumbai'."

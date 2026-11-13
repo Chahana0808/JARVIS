@@ -26,6 +26,22 @@
 
 <div class="bg-grid"></div>
 <div class="bg-glow"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="bg-radar" aria-hidden="true">
+  <svg viewBox="-600 -600 1200 1200">
+    <defs>
+      <linearGradient id="sweep-grad" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="var(--a)" stop-opacity="0"/><stop offset="1" stop-color="var(--a)" stop-opacity=".30"/>
+      </linearGradient>
+    </defs>
+    <g class="radar-ring"><circle r="560"/><circle r="470" class="dash"/><circle r="380"/><g id="radar-ticks"></g></g>
+    <g class="radar-sweep"><path d="M0 0 L560 0 A560 560 0 0 0 480-288 Z" fill="url(#sweep-grad)"/></g>
+    <g id="radar-blips"></g>
+    <g class="radar-labels"><text x="0" y="-574">000</text><text x="574" y="5">090</text><text x="0" y="590">180</text><text x="-574" y="5">270</text></g>
+  </svg>
+</div>
+<div class="ruler ruler-l"></div><div class="ruler ruler-r"></div>
+<i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
 <div class="scan"></div>
 
 <header class="top">
@@ -51,9 +67,17 @@
       <h2><i></i>Weather <em id="w-place"></em></h2>
       <div class="skeleton">Reading the sky…</div>
     </div></div>
+
+    <div class="panel p-log" data-boot="3"><div class="in">
+      <h2><i></i>Activity <em id="uptime">00:00:00</em></h2>
+      <ul class="log" id="log"></ul>
+      <div class="stats"><span>COMMANDS <b id="st-cmds">0</b></span><span>LAST HEARD <b id="st-stt">—</b></span><span>LATENCY <b id="st-lat">—</b></span></div>
+    </div></div>
   </section>
 
   <section class="col centre" data-boot="0">
+    <div class="stream stream-l" id="stream-l" aria-hidden="true"><div></div></div>
+    <div class="stream stream-r" id="stream-r" aria-hidden="true"><div></div></div>
     <div class="orb-wrap" id="orb-wrap" data-state="sleeping">
       <svg class="orb" viewBox="-200 -200 400 400" aria-label="JARVIS">
         <defs>
@@ -73,9 +97,15 @@
         <g id="bars"></g>
         <circle class="core-halo" r="92" fill="url(#core-grad)"/>
         <circle class="core" r="56"/>
-        <g class="ring r5"><path class="hex" d="M0-40 34.600-20 34.600 20 0 40-34.600 20-34.600-20z"/></g>
-        <text class="mark" y="9" text-anchor="middle">J</text>
+        <g class="ring r5"><path class="hex2" d="M0-47 40.700-23.500 40.700 23.500 0 47-40.700 23.500-40.700-23.500z"/></g>
+        <path class="hex" d="M0-40 34.600-20 34.600 20 0 40-34.600 20-34.600-20z"/>
+        <!-- The J is drawn, not typed, so it sits exactly in the middle whatever the font -->
+        <path class="mark" transform="translate(1 -1.500)" d="M-9-22H16M6.500-22V6C6.500 19-.5 25-8.500 25-14 25-17 22-18 17"/>
       </svg>
+      <div class="callout c-tl"><b>WAKE</b><i id="co-wake">hey_jarvis</i></div>
+      <div class="callout c-tr"><b>BRAIN</b><i id="co-brain">local model</i></div>
+      <div class="callout c-bl"><b>VOICE</b><i id="co-voice">lewis</i></div>
+      <div class="callout c-br"><b>LINK</b><i>local only</i></div>
       <div class="orb-label"><b id="orb-state">STANDBY</b><i id="orb-detail">say “Hey Jarvis”</i></div>
     </div>
     <div class="transcript" id="transcript" aria-live="polite"></div>
@@ -106,10 +136,12 @@
   <div class="sheet panel"><div class="in">
     <button class="close" id="close" aria-label="Close">×</button>
     <div id="sheet-body"></div>
+    <div class="caption" id="caption" aria-live="polite"></div>
     <div class="autoclose"><span id="autoclose-bar"></span></div>
   </div></div>
 </div>
 
+<script src="sheets.js"></script>
 <script src="hud.js"></script>
 </body>
 </html>

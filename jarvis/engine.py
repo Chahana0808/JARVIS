@@ -4,9 +4,12 @@
         ^                                                                    |
         +---------- (8 s follow-up window: talk again without the wake word) +
 """
+import collections
+import contextlib
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import numpy as np
@@ -14,13 +17,14 @@ import psutil
 
 from . import router
 from .audit import AuditLog
+from .interrupt import BargeIn
 from .listen import Recording, gain_for, load_vad, record_command
 from . import llm
 from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
 from .settings import CONFIG, ROOT, load_settings, load_yaml
-from .skills import basics, chrome, timezones, travel, web
+from .skills import basics, chrome, markets, news, timezones, travel, web
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .skills.briefings import BriefingError, Briefings
 from .speak import Voice
@@ -60,7 +64,12 @@ class Jarvis:
         # The numbering you can say ("second one"): your `order:` list in local_chrome.yaml first.
         self.profile_order = chrome.ordered(self.profiles, self.chrome_cfg.get("order"), self.chrome_aliases)
         self._pending = None                            # a question JARVIS has asked and is waiting on
-        self.hud = None                                 # the JARVIS screen (see start_hud); None = no screen
+        self.barge_vad = None                           # a second voice detector, for hearing "stop" while he talks
+        self._barge = None
+        self._barge_depth = 0
+        self.recent_said = collections.deque(maxlen=4)  # his last few passages (to tell his echo from your voice)
+        self.context = None                            # what was just shown: weather / news / markets (for follow-ups)
+        self.hud = None                                # the JARVIS screen (see start_hud); None = no screen
         # Where trips start from ("here"): your city, set under `home:` in config/settings.yaml.
         # (A city you said aloud, "my home is X", is kept in the private file config/local_home.yaml.)
         self.home_city = str(load_yaml("local_home").get("city")
@@ -113,13 +122,44 @@ class Jarvis:
 
     def say(self, text: str, use_cache: bool = True):
         self.emit("jarvis", text)
-        self.voice.say(text, use_cache)
+        self.recent_said.append(text)
+        with self._barge_in():
+            self.voice.say(text, use_cache)
         self._to_hud("state", {"orb": "ready"})
 
+    # ------------------------------------------------------------------ "stop"
+    def _can_barge_in(self) -> bool:
+        cfg = getattr(self.cfg, "interrupt", None)
+        return (bool(getattr(cfg, "enabled", True)) and not self.voice.mute and self.barge_vad is not None
+                and self.source is not None and bool(getattr(self.source, "live", False)))
+
+    @contextlib.contextmanager
+    def _barge_in(self):
+        """While JARVIS talks, listen for you saying "stop". Nested uses share one listener, so a long
+        briefing is covered from its first word to its last, including the gaps between passages."""
+        if self._barge_depth == 0 and self._can_barge_in():
+            cfg = getattr(self.cfg, "interrupt", None)
+            self._barge = BargeIn(self.source, self.barge_vad, self.stt.verify, self._on_stop, lambda: list(self.recent_said),
+                                  self.voice.output_level, gain=lambda: self.vad_gain,
+                                  floor=float(getattr(cfg, "floor", 0.02)), margin=float(getattr(cfg, "margin", 2.2)))
+            self._barge.start()
+        self._barge_depth += 1
+        try:
+            yield
+        finally:
+            self._barge_depth -= 1
+            if self._barge_depth == 0 and self._barge is not None:
+                self._barge.stop()
+                self._barge = None
+
+    def _on_stop(self, heard: str):
+        self.voice.interrupt()
+        self.emit("interrupted", f"you said “{heard.strip()}”")
+
     # ------------------------------------------------------------------ the screen
-    def start_hud(self, open_window: bool = True) -> str | None:
-        """Start the JARVIS screen (a local page) and, if asked, open it in its own window.
-        Returns its address, or None when switched off in settings.yaml."""
+    def start_hud(self, open_window: bool = True, front: bool = True) -> str | None:
+        """Start the JARVIS screen (a local page) and, if asked, open it in its own window and bring it
+        in front of other apps. Returns its address, or None when switched off in settings.yaml."""
         from .hud import Hud
 
         cfg = getattr(self.cfg, "hud", None)
@@ -129,20 +169,22 @@ class Jarvis:
             self.hud = Hud(port=int(getattr(cfg, "port", 8765)), theme=str(getattr(cfg, "theme", "arc")),
                            providers=self.briefings.providers(),
                            config={"home": self.home_city, "topics": self.briefings.topics,
-                                   "user": getattr(self.persona, "user_name", "C")})
+                                   "user": getattr(self.persona, "user_name", "C"),
+                                   "voice": str(getattr(self.cfg.voice, "name", "")),
+                                   "brain": str(getattr(self.cfg.llm, "model", "")), "wake": "hey_jarvis"})
             self.hud.start()
             self.hud.publish("state", {"orb": "sleeping"})
-        if open_window and not self.hud.clients:
-            self.hud.open_window(ROOT / "data" / "hud-profile")
+        if open_window:
+            self.hud.show(ROOT / "data" / "hud-profile", front)
         return self.hud.url
 
     def _show_hud_for_briefing(self):
-        """A briefing is best seen: open the screen if it isn't showing yet (never in dry-run tests)."""
+        """A briefing is best seen: open the screen if it isn't showing yet, and bring it in front of
+        whatever else is open (never in dry-run tests). Both can be switched off in settings.yaml."""
         cfg = getattr(self.cfg, "hud", None)
         if self.dry_run or not getattr(cfg, "open_on_briefing", True):
             return
-        if self.hud is None or not self.hud.clients:
-            self.start_hud(open_window=True)
+        self.start_hud(open_window=True, front=bool(getattr(cfg, "bring_to_front", True)))
 
     def start_audio(self):
         """Load everything the voice loop needs. Takes several seconds, once."""
@@ -162,6 +204,8 @@ class Jarvis:
         self.stt.warm_up()
         self.wake = WakeDetector(self.cfg.wake, verify=self.stt.verify)
         self.vad = load_vad()
+        if getattr(getattr(self.cfg, "interrupt", None), "enabled", True):
+            self.barge_vad = load_vad()                 # its own, so it never disturbs the one that records your commands
         if not self.voice.mute:
             self.voice.warm_up()
             # Pre-make the short lines that must come out instantly.
@@ -214,7 +258,10 @@ class Jarvis:
         if self.pending is not None:                    # JARVIS asked something: this is the answer
             return self._answer_pending(text, follow_up, audio)
         heard, heard_by = text, "fast"
+        self.voice.reset_interrupt()                    # a new command: forget any earlier "stop"
         cmd = router.route_rules(heard, follow_up)
+        if cmd is None:                                 # "tell me more", "how about Apple", "can I plan a trip"
+            cmd = self._followup(heard, follow_up)
 
         # An "open ..." whose app name isn't recognised may just be misheard
         # ("what you studio called" for "Visual Studio Code"): get a second opinion.
@@ -280,6 +327,12 @@ class Jarvis:
             reply, keep_listening, result = self.persona.line("error"), True, {"error": repr(exc)}
             self.say(reply)
 
+        if self.voice.interrupted:                       # you said "stop" while he was talking
+            self.voice.reset_interrupt()
+            if self.persona.rng.random() < 0.7:
+                self.say(self.persona.line("interrupted", address=False))
+            result = {**(result or {}), "interrupted": True}
+            keep_listening = True                        # you probably have something else to say
         if cmd.intent in _REPEATABLE and "error" not in (result or {}):
             self.last_command = cmd                      # what "do it again" will redo
         self.last = self.audit.write(
@@ -379,6 +432,8 @@ class Jarvis:
             reply, result = self._travel(cmd)
         elif cmd.intent in ("briefing_weather", "briefing_news", "briefing_markets"):
             reply, result = self._briefing(cmd)
+            if result.pop("_spoken", False):                 # a script: already read aloud, story by story
+                return reply, keep, result, then
         elif cmd.intent == "show_hud":
             shown = self.dry_run or self.start_hud(open_window=True)
             reply = p.line("hud_opened" if shown else "hud_unavailable", address=False)
@@ -484,26 +539,157 @@ class Jarvis:
         return p.line("not_found", missing=join_names(missing))
 
     # ------------------------------------------------------------------ briefings
+    def _context_fresh(self, seconds: float = 300) -> dict | None:
+        """What was just shown (weather / news / markets), if it was in the last few minutes."""
+        ctx = self.context
+        return ctx if ctx and time.monotonic() - ctx["at"] < seconds else None
+
+    def _remember(self, kind: str, **info):
+        self.context = {"kind": kind, "at": time.monotonic(), "stories": [], "focus": None, **info}
+
+    def _story(self, ref):
+        """The story she means by "this one", "the second one"..., from the last news shown."""
+        ctx = self._context_fresh()
+        stories = (ctx or {}).get("stories") or []
+        if not stories:
+            return None
+        if ref == "this":
+            focus = ctx.get("focus")
+            return next((s for s in stories if s.get("id") == focus), stories[0])
+        try:
+            return stories[ref]
+        except (IndexError, TypeError):
+            return None
+
+    def _followup(self, text: str, follow_up: bool = False) -> Command | None:
+        """Short sentences that depend on what was just shown: "can I plan a trip?" (after the weather),
+        "how about Apple?" (after the markets), "tell me more about this / the second one / IBM" (after the news)."""
+        t = router.clean(text, follow_up)
+        found = router.parse_followup(t) if t else None
+        if not found:
+            return None
+        ctx, kind = self._context_fresh(), found["kind"]
+        if kind == "trip":
+            place = ctx.get("place") if ctx and ctx["kind"] == "weather" else None
+            return Command("briefing_weather", {"place": place, "days": 5, "when": None, "trip": True, "rain": False},
+                           source="context")
+        if kind == "deep":                                   # "what happened with X": needs no context for a subject
+            if "subject" in found:
+                return Command("briefing_news", {"topic": found["subject"], "deep": True}, source="context")
+            kind = "more"
+        if kind == "about":
+            if not ctx:
+                return None
+            subject = found["subject"]
+            if ctx["kind"] == "markets":
+                return Command("briefing_markets", {"symbols": markets.find_symbols(subject, router._market_aliases()),
+                                                    "names": router.unknown_company_names(f"how about {subject}",
+                                                                                          router._market_aliases())},
+                               source="context")
+            if ctx["kind"] == "weather":
+                return Command("briefing_weather", {"place": subject, "days": 5, "when": None, "trip": False, "rain": False},
+                               source="context")
+            return Command("briefing_news", {"topic": subject}, source="context")
+        if kind == "more" and ctx and ctx["kind"] in ("news", "digest", "deep"):
+            if "subject" in found:
+                return Command("briefing_news", {"topic": found["subject"], "deep": True}, source="context")
+            return Command("briefing_news", {"deep": True, "ref": found["ref"]}, source="context")
+        if kind == "more" and ctx and ctx["kind"] == "markets" and "subject" in found:
+            aliases = router._market_aliases()
+            return Command("briefing_markets", {"symbols": markets.find_symbols(found["subject"], aliases),
+                                                "names": router.unknown_company_names(f"how about {found['subject']}", aliases)},
+                           source="context")
+        return None
+
     def _briefing(self, cmd: Command):
-        """Weather, news or markets: fetched, shown on the screen, and summarised aloud."""
+        """Weather, news or markets: fetched while the screen shows a loading animation, put on the
+        screen, and read aloud (the news story by story, each lit up on the screen as it is read)."""
         p, a = self.persona, cmd.args
         kind = cmd.intent.split("_", 1)[1]
-        self._to_hud("state", {"orb": "thinking", "detail": f"fetching {kind}"})
+        wait_line, heavy = None, False
+        if kind == "weather":
+            label = "weather"
+
+            def work():
+                return self.briefings.weather(a.get("place"), a.get("days"), a.get("when"), a.get("trip", False),
+                                              a.get("rain", False))
+        elif kind == "news":
+            topic = news_topic = a.get("topic")
+            if a.get("deep"):
+                story = self._story(a["ref"]) if "ref" in a else None
+                if "ref" in a and story is None:
+                    return p.line("no_story", address=False), {"error": "no_story"}
+                label, heavy, wait_line = "digging deeper", True, "deep_wait"
+
+                def work():
+                    return self.briefings.news_deep(subject=None if story else str(topic), story=story)
+            elif news_topic is None:
+                label, heavy, wait_line = "the news", True, "news_wait"
+                work = self.briefings.news_digest
+            elif news.is_topic(news.canonical_topic(news_topic)) or news.canonical_topic(news_topic) is None:
+                label = f"{news.canonical_topic(news_topic)} news"
+
+                def work():
+                    return self.briefings.news(news_topic)
+            else:                                           # "news on IBM": any other subject is explained in depth
+                label, heavy, wait_line = f"{news_topic}", True, "deep_wait"
+
+                def work():
+                    return self.briefings.news_deep(subject=str(news_topic))
+        else:
+            label = "markets"
+
+            def work():
+                return self.briefings.markets(a.get("symbols"), a.get("names"))
+
+        pool = ThreadPoolExecutor(max_workers=1)
+        future = pool.submit(work)                           # the network work starts now...
+        self._show_hud_for_briefing()                        # ...while the screen comes up in front
+        self._to_hud("state", {"orb": "thinking", "detail": f"fetching {label}"})
+        self._to_hud("loading", {"what": label})
+        if heavy and wait_line and not future.done():
+            self.say(p.line(wait_line, address=False))       # a spoken "one moment" covers the wait
         try:
-            if kind == "weather":
-                data, spoken = self.briefings.weather(a.get("place"), a.get("days"), a.get("when"), a.get("trip", False),
-                                                      a.get("rain", False))
-            elif kind == "news":
-                data, spoken = self.briefings.news(a.get("topic"))
-            else:
-                data, spoken = self.briefings.markets(a.get("symbols"))
+            data, script = future.result()
         except BriefingError as exc:
-            key = {"no_place": "weather_no_place", "unknown_place": "weather_unknown_place"}.get(exc.kind, f"{kind}_offline")
-            return p.line(key, place=str(exc).title(), address=False), {"error": exc.kind}
-        self._show_hud_for_briefing()
+            self._to_hud("loading", {"what": None})
+            key = {"no_place": "weather_no_place", "unknown_place": "weather_unknown_place",
+                   "nothing": "news_nothing", "unknown_company": "markets_unknown"}.get(exc.kind, f"{kind}_offline")
+            return p.line(key, place=str(exc).title(), name=str(exc), address=False), {"error": exc.kind}
+        finally:
+            pool.shutdown(wait=False)
+
+        stories = ([s for sec in data.get("sections", []) for s in sec["items"]] if data["type"] == "digest"
+                   else [data["lead"]] + data["items"] if data["type"] == "deepdive" else data.get("items", []))
+        self._remember({"digest": "digest", "deepdive": "deep"}.get(data["type"], data["type"]), stories=stories,
+                       place=data.get("place"), symbols=[q["symbol"] for q in data.get("indices", []) + data.get("stocks", [])])
         self._to_hud("briefing", data)
-        intro = p.line("briefing_intro", address=False) + " " if p.rng.random() < 0.4 else ""
-        return intro + spoken, {"briefing": kind, "shown": data.get("place") or data.get("topic") or "markets"}
+        shown = data.get("place") or data.get("topic") or data.get("subject") or data["type"]
+        if isinstance(script, str):                          # weather: one short answer, said by the caller
+            intro = p.line("briefing_intro", address=False) + " " if p.rng.random() < 0.4 else ""
+            return intro + script, {"briefing": kind, "shown": shown}
+        spoken = self._speak_script(script)
+        return spoken, {"briefing": kind, "shown": shown, "stories": len(stories), "_spoken": True}
+
+    def _speak_script(self, script: list[dict]) -> str:
+        """Read a briefing aloud one passage at a time. Each passage names the story it is about, so the
+        screen can light that story up while it is being read. A spoken "stop" ends it at once."""
+        spoken = []
+
+        def begins(passage):                                 # called as each passage starts to be HEARD
+            spoken.append(passage["say"])
+            self.recent_said.append(passage["say"])
+            if passage.get("focus"):
+                self._to_hud("focus", {"id": passage["focus"]})
+                if self.context:
+                    self.context["focus"] = passage["focus"]
+            self.emit("jarvis", passage["say"])
+
+        with self._barge_in():                               # one listener for the whole briefing
+            self.voice.say_script([(p["say"], p) for p in script], begins)
+        self._to_hud("focus", {"id": None})
+        self._to_hud("state", {"orb": "ready"})
+        return " ".join(spoken)
 
     # ------------------------------------------------------------------ Chrome profiles
     def _show_profiles(self):
@@ -738,7 +924,9 @@ class Jarvis:
             except BrainOffline as exc:
                 offline.append(str(exc))
 
-        self.voice.say_stream(sentences(), use_cache=False)
+        with self._barge_in():
+            self.voice.say_stream(sentences(), use_cache=False)
+        self.recent_said.extend(spoken)
         if skill and not spoken:
             return "", skill[0]
         if offline and not spoken:

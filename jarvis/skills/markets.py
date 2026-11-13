@@ -1,11 +1,21 @@
-"""Share prices and indices from Yahoo's public chart feed (free, no key, unofficial: it can break).
-Only the symbols are sent. Symbols, names and spoken aliases live in config/briefings.yaml."""
+"""Share prices and indices from Yahoo's public chart feed (free, no key, unofficial: it can break), and a plain-language
+technical read of them. Only the symbols (or a company name, for the search) are sent.
+Symbols, names and spoken aliases live in config/briefings.yaml.
+
+The "read" is simple arithmetic on recent prices (averages, momentum, ranges). It describes what the chart is doing;
+it is not a prediction and not financial advice.
+"""
 import json
+import statistics
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 
-_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=1mo&interval=1d"
+_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=6mo&interval=1d"
+_SEARCH = "https://query2.finance.yahoo.com/v1/finance/search?q={q}&quotesCount=6&newsCount=0"
+_CURRENCY_WORDS = {"USD": "dollars", "EUR": "euros", "GBP": "pounds", "JPY": "yen", "INR": "rupees", "AUD": "Australian dollars",
+                   "CAD": "Canadian dollars", "CNY": "yuan", "HKD": "Hong Kong dollars"}
 
 
 def fetch_json(url: str, timeout: float = 8.0) -> dict:
@@ -13,21 +23,80 @@ def fetch_json(url: str, timeout: float = 8.0) -> dict:
         return json.load(r)
 
 
+# ------------------------------------------------------------------ the numbers
+def sma(values: list[float], n: int) -> float | None:
+    return round(sum(values[-n:]) / n, 2) if len(values) >= n else None
+
+
+def rsi(values: list[float], n: int = 14) -> float | None:
+    """Relative strength index (Wilder): 0 to 100; above 70 is stretched upwards, below 30 stretched downwards."""
+    if len(values) <= n:
+        return None
+    gains = losses = 0.0
+    for a, b in zip(values[:n], values[1:n + 1]):
+        gains, losses = gains + max(b - a, 0), losses + max(a - b, 0)
+    avg_gain, avg_loss = gains / n, losses / n
+    for a, b in zip(values[n:], values[n + 1:]):
+        avg_gain = (avg_gain * (n - 1) + max(b - a, 0)) / n
+        avg_loss = (avg_loss * (n - 1) + max(a - b, 0)) / n
+    if avg_loss == 0:
+        return 100.0
+    return round(100 - 100 / (1 + avg_gain / avg_loss), 1)
+
+
+def _pct(now: float, then: float | None) -> float | None:
+    return round((now - then) / then * 100, 2) if then else None
+
+
+def analyse(closes: list[float], price: float, high52: float | None = None, low52: float | None = None) -> dict:
+    """Averages, momentum and ranges from the daily closes."""
+    s20, s50 = sma(closes, 20), sma(closes, 50)
+    out = {"sma20": s20, "sma50": s50, "rsi": rsi(closes),
+           "ret5": _pct(price, closes[-6]) if len(closes) > 5 else None,
+           "ret20": _pct(price, closes[-21]) if len(closes) > 20 else None,
+           "ret60": _pct(price, closes[-61]) if len(closes) > 60 else None,
+           "high20": round(max(closes[-20:]), 2) if closes else None, "low20": round(min(closes[-20:]), 2) if closes else None}
+    daily = [(b - a) / a * 100 for a, b in zip(closes[-21:], closes[-20:]) if a]
+    out["volatility"] = round(statistics.pstdev(daily), 2) if len(daily) > 5 else None          # typical daily swing, %
+    if high52 and low52 and high52 > low52:
+        out["range_pos"] = round((price - low52) / (high52 - low52) * 100)                      # 0 = at the 52-week low
+        out["from_high"] = _pct(price, high52)
+    if s20 and s50:
+        out["trend"] = ("up" if price > s20 > s50 else "down" if price < s20 < s50 else "mixed")
+    elif s20:
+        out["trend"] = "up" if price > s20 else "down"
+    else:
+        out["trend"] = "mixed"
+    return out
+
+
 def quote(symbol: str, names: dict | None = None, fetch=fetch_json) -> dict | None:
-    """{'symbol', 'name', 'price', 'change', 'pct', 'up', 'closes': [..30 days..]} or None if unavailable.
-    "Change" is against the previous trading day (not against a month ago)."""
+    """Everything the screen and the spoken read need for one symbol, or None if unavailable.
+    "Change" is against the previous trading day (not against months ago)."""
     try:
         result = fetch(_URL.format(symbol=urllib.parse.quote(symbol)))["chart"]["result"][0]
-        closes = [c for c in result["indicators"]["quote"][0]["close"] if c is not None]
-        price = result["meta"].get("regularMarketPrice") or closes[-1]
-        previous = closes[-2] if len(closes) >= 2 else result["meta"].get("chartPreviousClose") or price
+        meta = result["meta"]
+        stamps = result.get("timestamp") or []
+        raw = result["indicators"]["quote"][0]["close"]
+        pairs = [(stamps[i] if i < len(stamps) else None, c) for i, c in enumerate(raw) if c is not None]
+        closes = [c for _, c in pairs]
+        price = meta.get("regularMarketPrice") or closes[-1]
+        previous = closes[-2] if len(closes) >= 2 else meta.get("chartPreviousClose") or price
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         return None
     change = price - previous
     pct = change / previous * 100 if previous else 0.0
-    return {"symbol": symbol, "name": (names or {}).get(symbol, symbol.replace(".NS", "").replace("^", "")),
-            "price": round(price, 2), "change": round(change, 2), "pct": round(pct, 2), "up": change >= 0,
-            "closes": [round(c, 2) for c in closes[-30:]]}
+    dates = [datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d") if t else "" for t, _ in pairs]
+    out = {"symbol": symbol,
+           "name": (names or {}).get(symbol) or (meta.get("shortName") if not symbol.startswith("^") else None)
+                   or symbol.replace(".NS", "").replace("^", ""),
+           "price": round(price, 2), "change": round(change, 2), "pct": round(pct, 2), "up": change >= 0,
+           "closes": [round(c, 2) for c in closes[-30:]], "history": [round(c, 2) for c in closes[-130:]],
+           "dates": dates[-130:], "currency": meta.get("currency", ""),
+           "day_high": meta.get("regularMarketDayHigh"), "day_low": meta.get("regularMarketDayLow"),
+           "volume": meta.get("regularMarketVolume"), "high52": meta.get("fiftyTwoWeekHigh"), "low52": meta.get("fiftyTwoWeekLow")}
+    out.update(analyse(closes, price, out["high52"], out["low52"]))
+    return out
 
 
 def board(symbols: list[str], names: dict | None = None, fetch=fetch_json) -> list[dict]:
@@ -49,8 +118,44 @@ def find_symbols(text: str, aliases: dict) -> list[str]:
     return found
 
 
-def _price(value: float) -> str:
-    return f"{value:,.0f}" if value >= 1000 else f"{value:,.2f}"
+def lookup(name: str, fetch=fetch_json) -> tuple[str, str] | None:
+    """(symbol, company name) for a company the aliases don't know ("apple" -> AAPL), by Yahoo's search.
+    Shares and indices only; Indian exchanges are preferred when the name exists there."""
+    try:
+        hits = fetch(_SEARCH.format(q=urllib.parse.quote(name))).get("quotes", [])
+    except (OSError, ValueError):
+        return None
+    hits = [h for h in hits if h.get("quoteType") in ("EQUITY", "INDEX", "ETF") and h.get("symbol")]
+    if not hits:
+        return None
+    indian = [h for h in hits if str(h["symbol"]).endswith((".NS", ".BO"))]
+    best = (indian or hits)[0]
+    return best["symbol"], best.get("shortname") or best.get("longname") or best["symbol"]
+
+
+# ------------------------------------------------------------------ words
+def _num(value: float | None, decimals: int | None = None) -> str:
+    """1,340 / 804 / 354.88 (no useless '.00', since it is read aloud)."""
+    if value is None:
+        return ""
+    if decimals is None:
+        decimals = 0 if abs(value) >= 1000 else 2
+    text = f"{value:,.{decimals}f}"
+    return text[:-3] if text.endswith(".00") else text
+
+
+def _money(q: dict) -> str:
+    """'1,340' for indices and rupee shares, '230.45 dollars' for the rest."""
+    word = "" if q["symbol"].startswith("^") else _CURRENCY_WORDS.get(q.get("currency", ""), "")
+    return f"{_num(q['price'])}{' ' + word if word and word != 'rupees' else ''}"
+
+
+def _move(pct: float | None, flat: str = "flat") -> str:
+    if pct is None:
+        return ""
+    if abs(pct) < 0.05:
+        return flat
+    return f"{'up' if pct > 0 else 'down'} {abs(pct):.1f} percent"
 
 
 def spoken(quotes: list[dict], limit: int = 3) -> str:
@@ -59,6 +164,95 @@ def spoken(quotes: list[dict], limit: int = 3) -> str:
         return ""
     parts = []
     for q in quotes[:limit]:
-        direction = "up" if q["up"] else "down"
-        parts.append(f"{q['name']} is {direction} {abs(q['pct']):.1f} percent at {_price(q['price'])}.")
+        move = _move(q["pct"], "unchanged")
+        parts.append(f"{q['name']} is {move} at {_money(q)}." if move != "unchanged" else f"{q['name']} is unchanged at {_money(q)}.")
     return " ".join(parts)
+
+
+def _rsi_words(value: float | None) -> str:
+    if value is None:
+        return ""
+    if value >= 70:
+        return f"The RSI is {value:.0f}, which is stretched on the upside, so a pause or pullback would not be a surprise."
+    if value <= 30:
+        return f"The RSI is {value:.0f}, which is stretched on the downside, so a bounce is possible."
+    if value >= 55:
+        return f"The RSI is {value:.0f}: momentum is healthy."
+    if value <= 45:
+        return f"The RSI is {value:.0f}: momentum is soft."
+    return f"The RSI is {value:.0f}: momentum is neutral."
+
+
+def narrate(q: dict, brief: bool = False) -> str:
+    """A few sentences on what one chart is doing."""
+    name, today = q["name"], _move(q["pct"], "flat")
+    parts = [f"{name} is at {_money(q)}, {today} today." if today != "flat" else f"{name} is at {_money(q)}, flat today."]
+    month, week = q.get("ret20"), q.get("ret5")
+    if month is not None:
+        parts.append(f"Over the past month it is {_move(month, 'unchanged')}" + (f", and {_move(week, 'unchanged')} over the past week." if week is not None else "."))
+    s20, s50 = q.get("sma20"), q.get("sma50")
+    trend = q.get("trend")
+    if s20 and s50:
+        side20 = "above" if q["price"] > s20 else "below"
+        side50 = "above" if q["price"] > s50 else "below"
+        verdict = {"up": "so the trend is up.", "down": "so the trend is down.",
+                   "mixed": "so the picture is mixed."}[trend]
+        parts.append(f"It trades {side20} its 20-day average of {_num(s20)} and {side50} its 50-day average of {_num(s50)}, {verdict}")
+    if brief:
+        return " ".join(parts[:3])
+    parts.append(_rsi_words(q.get("rsi")))
+    if q.get("from_high") is not None and q.get("range_pos") is not None:
+        if q["from_high"] >= -1:
+            parts.append("It is at or near its 52-week high.")
+        elif q["range_pos"] <= 10:
+            parts.append("It is close to its 52-week low.")
+        else:
+            parts.append(f"It is {abs(q['from_high']):.0f} percent below its 52-week high.")
+    high, low = q.get("high20"), q.get("low20")
+    if high and low and s20:
+        if trend == "up":
+            parts.append(f"A close above the recent high of {_num(high)} would extend the move; slipping below its 20-day average near {_num(s20)} would weaken the picture.")
+        elif trend == "down":
+            parts.append(f"A recovery above its 20-day average near {_num(s20)} would be the first sign of strength; a close below the recent low of {_num(low)} would extend the fall.")
+        else:
+            parts.append(f"It has been moving between about {_num(low)} and {_num(high)}; a close outside that range would set the next direction.")
+    return " ".join(p for p in parts if p)
+
+
+def mood(indices: list[dict], stocks: list[dict]) -> tuple[str, str]:
+    """('positive' | 'negative' | 'mixed' | 'cautious', one sentence) for the market as a whole."""
+    leaders = indices or stocks
+    if not leaders:
+        return "mixed", ""
+    ups = sum(1 for q in leaders if q["trend"] == "up")
+    downs = sum(1 for q in leaders if q["trend"] == "down")
+    today_up = sum(1 for q in leaders if q["up"])
+    breadth = (sum(1 for q in stocks if q["up"]), len(stocks)) if stocks else None
+    if ups == len(leaders) and today_up == len(leaders):
+        level, line = "positive", "The broad picture is positive: the main indices are rising and trading above their averages."
+    elif downs == len(leaders):
+        level, line = "negative", "The broad picture is weak: the main indices are trading below their averages."
+    elif ups == len(leaders) and today_up < len(leaders):
+        level, line = "cautious", "The trend is still up, but today's move is lower, so this looks like a pause rather than a reversal, for now."
+    else:
+        level, line = "mixed", "The picture is mixed: the indices are not pointing the same way."
+    if breadth:
+        line += f" On your list, {breadth[0]} of {breadth[1]} shares {'is' if breadth[0] == 1 else 'are'} higher today."
+    return level, line
+
+
+def overview(indices: list[dict], stocks: list[dict]) -> list[dict]:
+    """The spoken market read as passages: [{'say', 'focus'}], each naming the chart it is about."""
+    script = []
+    for q in indices:
+        script.append({"say": narrate(q), "focus": q["symbol"]})
+    if stocks:
+        ranked = sorted(stocks, key=lambda q: q["pct"], reverse=True)
+        best, worst = ranked[0], ranked[-1]
+        script.append({"say": f"On your watchlist, {best['name']} is the strongest today, {_move(best['pct'], 'flat')}, and "
+                              f"{worst['name']} is the weakest, {_move(worst['pct'], 'flat')}.", "focus": None})
+        for q in ranked:
+            script.append({"say": narrate(q, brief=True), "focus": q["symbol"]})
+    level, line = mood(indices, stocks)
+    script.append({"say": f"{line} That is a technical read of recent prices, not financial advice.", "focus": None})
+    return script

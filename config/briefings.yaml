@@ -2,9 +2,17 @@
 # You didn't choose these yet, so they are sensible defaults. Change them to suit you.
 
 news:
-  topics: [technology, india, world, business, sports]   # the topic tabs on the screen
-  count: 6                                               # headlines shown per topic
-  spoken: 2                                              # headlines read aloud
+  topics: [technology, india, world, politics, business, sports]   # the topic tabs on the screen
+  count: 8                                               # stories shown for one topic
+  spoken: 3                                              # stories read aloud for one topic
+  # "What's the news?" gives a digest: the top stories of each of these, in this order.
+  digest: [world, india, politics, technology, business, sports]
+  digest_per_topic: 2
+  # Stories come from the publishers' own feeds (newest first, each with a short summary). To use other
+  # feeds for a topic, list them here, for example:
+  #   feeds:
+  #     technology:
+  #       - {name: Wired, url: "https://www.wired.com/feed/rss"}
 
 markets:
   # Symbols use Yahoo's names: ^NSEI = Nifty 50, ^BSESN = Sensex, RELIANCE.NS = Reliance (NSE)

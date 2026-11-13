@@ -11,8 +11,8 @@ const store = {
 };
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const S = { home: "", topics: ["technology", "india", "world", "business", "sports"], newsTopic: null, sheet: null,
-            sheetTimer: null, travel: null, orb: "sleeping", t0: performance.now() };
+const S = { home: "", topics: ["technology", "india", "world", "politics", "business", "sports"], newsTopic: null, sheet: null,
+            sheetTimer: null, idleTimer: null, focus: null, travel: null, orb: "sleeping", t0: performance.now() };
 
 /* ------------------------------------------------------------------ icons, sparkline, numbers */
 const icon = (name, cls = "icon") => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
@@ -65,6 +65,7 @@ setInterval(tickClock, 1000); tickClock();
 function setTheme(name) {
   document.documentElement.dataset.theme = name;
   store.set("jarvis-theme", name);
+  if (typeof fx !== "undefined") fx.pickColour();        // the particles follow the theme
 }
 $("#theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "arc" ? "violet" : "arc"));
 
@@ -119,6 +120,110 @@ function animateBars(now) {
   }
 }
 if (!reduced) requestAnimationFrame(animateBars);
+
+/* ------------------------------------------------------------------ background (radar, data streams, particles) */
+(function buildBackground() {
+  const ticks = $("#radar-ticks");
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2, big = i % 6 === 0, r1 = big ? 540 : 550, l = document.createElementNS(NS, "line");
+    l.setAttribute("x1", Math.cos(a) * r1); l.setAttribute("y1", Math.sin(a) * r1);
+    l.setAttribute("x2", Math.cos(a) * 560); l.setAttribute("y2", Math.sin(a) * 560);
+    if (big) l.setAttribute("class", "big");
+    ticks.appendChild(l);
+  }
+  const blips = $("#radar-blips");
+  [[-300, -330, 0], [380, -120, 1.6], [150, 410, 3.1], [-420, 150, 2.2], [-90, -450, 4], [330, 300, .8]].forEach(([x, y, d]) => {
+    const c = document.createElementNS(NS, "circle");
+    c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", 3.5); c.style.animationDelay = `${d}s`;
+    blips.appendChild(c);
+  });
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const hex = (n) => Math.floor(rnd() * 16 ** n).toString(16).toUpperCase().padStart(n, "0");
+  const tags = ["SYNC", "NODE", "ECHO", "PING", "LINK", "CORE", "AUTH", "ACK", "MEM", "I/O"];
+  const stream = () => {
+    const lines = [];
+    for (let i = 0; i < 90; i++) lines.push(`${hex(4)} ${hex(4)} ${hex(2)}  ${tags[Math.floor(rnd() * tags.length)]}`);
+    const block = lines.join("\n");
+    return block + "\n" + block;                    // twice, so the loop has no seam
+  };
+  $("#stream-l > div").textContent = stream();
+  $("#stream-r > div").textContent = stream();
+})();
+
+const fx = (function particles() {
+  const canvas = $("#fx"), ctx = canvas.getContext("2d");
+  let w = 0, h = 0, colour = "34,211,238", dots = [];
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  function resize() {
+    w = innerWidth; h = innerHeight;
+    canvas.width = w * dpr; canvas.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.round(Math.min(90, (w * h) / 22000));
+    dots = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .22, vy: (Math.random() - .5) * .22, r: Math.random() * 1.4 + .5 }));
+  }
+  function pickColour() {
+    const probe = document.createElement("i"); probe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--a").trim();
+    document.body.appendChild(probe);
+    const m = getComputedStyle(probe).color.match(/\d+/g); probe.remove();
+    if (m) colour = `${m[0]},${m[1]},${m[2]}`;
+  }
+  function frame() {
+    requestAnimationFrame(frame);
+    if (document.hidden) return;
+    ctx.clearRect(0, 0, w, h);
+    for (const d of dots) {
+      d.x += d.vx; d.y += d.vy;
+      if (d.x < 0 || d.x > w) d.vx *= -1;
+      if (d.y < 0 || d.y > h) d.vy *= -1;
+    }
+    for (let i = 0; i < dots.length; i++) {
+      const a = dots[i];
+      for (let j = i + 1; j < dots.length; j++) {
+        const b = dots[j], dx = a.x - b.x, dy = a.y - b.y, dist = dx * dx + dy * dy;
+        if (dist < 14000) { ctx.strokeStyle = `rgba(${colour},${(1 - dist / 14000) * .22})`; ctx.lineWidth = .7; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      }
+      ctx.fillStyle = `rgba(${colour},.55)`; ctx.beginPath(); ctx.arc(a.x, a.y, a.r, 0, 6.2832); ctx.fill();
+    }
+  }
+  addEventListener("resize", resize);
+  resize(); pickColour();
+  if (!reduced) requestAnimationFrame(frame);
+  return { pickColour };
+})();
+
+/* ------------------------------------------------------------------ transcript and activity log */
+const stats = { cmds: 0, heardAt: 0 };
+const startedAt = Date.now();
+setInterval(() => {
+  const s = Math.floor((Date.now() - startedAt) / 1000), p = (n) => String(n).padStart(2, "0");
+  $("#uptime").textContent = `SESSION ${p(Math.floor(s / 3600))}:${p(Math.floor(s / 60) % 60)}:${p(s % 60)}`;
+}, 1000);
+
+function logLine(tag, cls, text) {
+  const ul = $("#log"), li = document.createElement("li");
+  li.innerHTML = `<time>${new Date().toLocaleTimeString("en-GB")}</time><b class="${cls}">${esc(tag)}</b><span title="${esc(text)}">${esc(text)}</span>`;
+  ul.appendChild(li);
+  while (ul.children.length > 14) ul.firstChild.remove();
+}
+function onActivity(state, detail) {
+  const text = String(detail || "").replace(/\s+/g, " ").trim();
+  if (state === "heard") {
+    const m = text.match(/understood in ([\d.]+)s/);
+    if (m) $("#st-stt").textContent = `${m[1]} s`;
+    stats.heardAt = performance.now();
+    logLine("HEARD", "t-you", text.replace(/\s+\((?:second opinion|understood)[^)]*\)\s*$/, ""));
+  } else if (state === "understood") {
+    stats.cmds++; $("#st-cmds").textContent = stats.cmds;
+    logLine("INTENT", "", text.replace(/\s*\(via ([a-z ]+)\)\s*$/, " · $1").replace(/\{.*?\}/, "").trim());
+  } else if (state === "jarvis") {
+    if (stats.heardAt) { $("#st-lat").textContent = `${((performance.now() - stats.heardAt) / 1000).toFixed(1)} s`; stats.heardAt = 0; }
+    logLine("SAID", "t-jarvis", text);
+  } else if (state === "wake") logLine("WAKE", "", text);
+  else if (state === "note") logLine("NOTE", "t-note", text);
+  else if (state === "interrupted") logLine("STOP", "t-note", text);
+  else if (state === "listening") logLine("MIC", "", "listening" + (text ? " · " + text : ""));
+  else if (state === "sleeping") logLine("IDLE", "", text || "standby");
+}
 
 /* ------------------------------------------------------------------ transcript */
 function addLine(kind, who, text) {
@@ -189,19 +294,24 @@ $("#news-box").addEventListener("click", (e) => {
 });
 
 /* ------------------------------------------------------------------ the sheet in front */
+const WIDE = new Set(["digest", "deep", "news", "markets"]);       // sheets that are a whole window, not a card
 function closeSheet() {
-  clearTimeout(S.sheetTimer);
+  clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
   S.sheet = null;
+  Sheets.caption("");
   $("#overlay").hidden = true;
 }
 function openSheet(kind, html, autoCloseMs) {
-  clearTimeout(S.sheetTimer);
+  clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
+  const changed = S.sheet !== kind;
   S.sheet = kind;
   $("#sheet-body").innerHTML = html;
   const ov = $("#overlay"), bar = $("#autoclose-bar");
   if (ov.hidden) { ov.hidden = false; }
   const sheet = $(".sheet");
-  sheet.style.animation = "none"; void sheet.offsetWidth; sheet.style.animation = "";
+  sheet.classList.toggle("wide", WIDE.has(kind));
+  sheet.classList.toggle("loading", kind === "loading");
+  if (changed) { sheet.style.animation = "none"; void sheet.offsetWidth; sheet.style.animation = ""; }
   bar.style.transition = "none"; bar.style.transform = "scaleX(1)";
   $(".autoclose").style.visibility = autoCloseMs ? "visible" : "hidden";
   if (autoCloseMs) {
@@ -209,12 +319,18 @@ function openSheet(kind, html, autoCloseMs) {
     S.sheetTimer = setTimeout(closeSheet, autoCloseMs);
   }
   countUp($("#sheet-body"));
+  Sheets.focus(S.focus);
+}
+/* A long briefing stays up while JARVIS is reading it, and closes itself a couple of minutes after he has finished. */
+function idleClose(ms = 150000) {
+  clearTimeout(S.idleTimer);
+  if (WIDE.has(S.sheet)) S.idleTimer = setTimeout(closeSheet, ms);
 }
 $("#close").addEventListener("click", closeSheet);
 $(".scrim").addEventListener("click", closeSheet);
 addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
 $(".sheet").addEventListener("mouseenter", () => {           // reading? then don't close it under the reader
-  clearTimeout(S.sheetTimer); $(".autoclose").style.visibility = "hidden";
+  clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer); $(".autoclose").style.visibility = "hidden";
 });
 
 function weatherSheet(d) {
@@ -238,17 +354,9 @@ function weatherSheet(d) {
       <div class="rain">${icon("drop", "")}${x.rain}%</div><div class="why">${esc(VERDICT_WORD[x.verdict])} · ${esc(x.reason)}</div></div>`).join("")}</div>`;
 }
 
-function newsSheet(d, loading) {
-  const body = loading ? `<div class="skeleton">Fetching…</div>` : newsItems(d.items, false);
-  return `<h1>Headlines</h1><div class="sub">Topic · <b>${esc(d.topic)}</b></div>${tabsHtml(d.topics || S.topics, d.topic, "stopic")}${body}`;
-}
+const newsSheet = (d, loading) => Sheets.list(d, loading);
 
-function marketsSheet(d) {
-  const cards = d.indices.map((q) => `<div class="m-card"><div class="m-name">${esc(q.name)}</div>
-    <div class="px">${numberHtml(q.price, q.price >= 1000 ? 0 : 2)}</div><div class="chg ${q.up ? "up" : "down"}">${sign(q.change)}${Math.abs(q.change).toLocaleString("en-IN")} · ${sign(q.pct)}${Math.abs(q.pct).toFixed(2)}%</div>${spark(q.closes, q.up)}</div>`).join("");
-  return `<h1>Markets</h1><div class="sub">${d.asked ? "Your request" : "Indices and your watchlist"} · change since the previous close</div>
-    ${cards ? `<div class="m-big">${cards}</div>` : ""}<div class="m-table">${d.stocks.map(quoteRow).join("")}</div>`;
-}
+const marketsSheet = (d) => Sheets.markets(d);
 
 function travelBlock(t) {
   const rows = [["Car", t.car], ["Plane", t.flight], ["Bike", t.bike], ["On foot", t.walk]].filter((r) => r[1] != null);
@@ -294,19 +402,35 @@ const FRESH_S = 45;
 function onEvent(ev) {
   const { kind, data, t } = ev, fresh = Date.now() / 1000 - t < FRESH_S;
   switch (kind) {
-    case "state": setOrb(data.orb, data.detail); break;
+    case "state":
+      setOrb(data.orb, data.detail);
+      if (data.orb === "speaking") { clearTimeout(S.idleTimer); } else if (data.orb !== "thinking") idleClose();
+      break;
     case "emit": {
       const { state, detail } = data;
+      if (fresh) onActivity(state, detail);
       if (state === "heard") addLine("you", "You", String(detail).replace(/\s+\((?:second opinion|understood)[^)]*\)\s*$/, ""));
-      else if (state === "jarvis") addLine("jarvis", "Jarvis", detail);
+      else if (state === "jarvis") { addLine("jarvis", "Jarvis", detail); if (fresh && WIDE.has(S.sheet)) Sheets.caption(detail); }
       else if (state === "note" || state === "wake") addLine("note", "", `· ${detail}`);
       break;
     }
+    case "loading":
+      if (data.what) { if (fresh) { S.focus = null; openSheet("loading", Sheets.loader(data.what), 0); } }
+      else if (S.sheet === "loading") closeSheet();
+      break;
+    case "focus":
+      S.focus = data.id;
+      Sheets.focus(data.id);
+      break;
     case "briefing":
       if (!fresh) break;
+      S.focus = null;
       if (data.type === "weather") openSheet("weather", weatherSheet(data), 45000);
-      else if (data.type === "news") { S.topics = data.topics || S.topics; openSheet("news", newsSheet(data), 60000); }
-      else if (data.type === "markets") openSheet("markets", marketsSheet(data), 45000);
+      else if (data.type === "news") { S.topics = data.topics || S.topics; openSheet("news", newsSheet(data), 0); }
+      else if (data.type === "digest") { S.topics = data.topics || S.topics; openSheet("digest", Sheets.digest(data), 0); }
+      else if (data.type === "deepdive") openSheet("deep", Sheets.deep(data), 0);
+      else if (data.type === "markets") openSheet("markets", marketsSheet(data), 0);
+      idleClose();
       break;
     case "travel":
       S.travel = { data, t: ev.t };
@@ -338,6 +462,9 @@ function connect() {
     S.home = cfg.home || ""; S.topics = cfg.topics || S.topics;
     setTheme(store.get("jarvis-theme") || cfg.theme || "arc");
     if (S.home) $("#foot-home").textContent = `Base · ${S.home}`;
+    if (cfg.voice) $("#co-voice").textContent = String(cfg.voice).replace(/^[a-z]{2}_/, "");
+    if (cfg.brain) $("#co-brain").textContent = String(cfg.brain).split(":")[0];
+    if (cfg.wake) $("#co-wake").textContent = cfg.wake;
   } catch { /* the screen still works with defaults */ }
   setTimeout(() => document.body.classList.remove("booting"), 200);
   connect();

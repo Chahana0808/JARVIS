@@ -18,16 +18,17 @@ From the JARVIS folder (plug the laptop in: on battery it is about three times s
 
 Stop with Ctrl+C or "Hey Jarvis, goodbye". What works today (Phases 1 to 3): open apps and
 websites by name, searches ("search X on YouTube", in the Chrome profile you pick), time, date,
-battery, arithmetic, trip times and Google Maps, weather (with "can I plan a trip?"), news, stock market, goodbyes,
-short conversation, and the animated JARVIS screen. The plan for what comes next is `docs/ROADMAP.md`. The voice test
+battery, arithmetic, trip times and Google Maps, weather (with "can I plan a trip?"), a news digest with deep dives
+("tell me more about the second one"), the stock market with charts and a technical read, "stop" to cut him off,
+goodbyes, short conversation, and the animated JARVIS screen. The plan for what comes next is `docs/ROADMAP.md`. The voice test
 steps are in `docs/PHASE1_CHECKLIST.md` and `docs/PHASE3_CHECKLIST.md`. Things you can edit without touching code:
 
 | File | What you can change |
 |---|---|
 | `config/persona.yaml` | Your nicknames, how often JARVIS uses your name, and every ready-made reply |
 | `config/apps.yaml` | Nicknames for apps, and websites for "open ..." |
-| `config/settings.yaml` | Wake sensitivity, listening timings, voice, models, home city, the screen (`hud:`) |
-| `config/briefings.yaml` | News topics, your stock watchlist and the names you say for shares, how strict the "good day for a trip" rule is |
+| `config/settings.yaml` | Wake sensitivity, listening timings, voice, models, home city, the screen (`hud:`), saying "stop" while he talks (`interrupt:`), words that help the speech model (`stt.prompt`) |
+| `config/briefings.yaml` | News topics and the order of the news digest, extra news feeds, your stock watchlist and the names you say for shares, how strict the "good day for a trip" rule is |
 
 ## Folder map
 
