@@ -1,4 +1,4 @@
-# JARVIS project journal
+﻿# JARVIS project journal
 
 A running record of what was done, decided and learned, newest phase last. The full
 design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
@@ -13,7 +13,7 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 | 1 | **Local-only, $0 running cost.** Brain is a local Ollama model | C's choice (2026-11-11) |
 | 2 | **"Skills first, LLM second."** Known commands go through a fast rule router; the LLM is the fallback and the conversationalist | A 4B model on a 15 W CPU is slow (about 5 s) and can't be trusted with numbers |
 | 3 | Brain: `qwen3:4b-instruct-2507-q4_K_M` | 31/31 on the routing test; the plain `qwen3:4b` tag is a thinking-only build that leaks its reasoning into replies |
-| 4 | Voice: Kokoro `bm_lewis`, 8 threads, high process priority | C picked Lewis by ear; priority fix makes it 2.4× faster than real time |
+| 4 | Voice: Kokoro `bm_lewis`, 8 threads, high process priority | C picked Lewis by ear; priority fix makes it 2.4Ã— faster than real time |
 | 5 | Speech-to-text: two passes, `base.en` first, `small.en` re-check for risky or unclear commands | `base.en` 0.7 s vs `small.en` 2.4 s; small models heard "Turn up" for "Turn off" |
 | 6 | Wake word: "Hey Jarvis" at threshold 0.5; bare "Jarvis" via a verification lane; "J" via follow-up window | Measured on C's real voice, both microphones |
 | 7 | Permission tiers 0/1/2 + audit log; risky actions are read back and need a spoken yes | Safety; small models mishear |
@@ -24,23 +24,23 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 
 ---
 
-## 2026-11-11 — Feasibility and planning
+## 2026-11-11 â€” Feasibility and planning
 
 **Asked:** can an Iron-Man-style JARVIS be built for this laptop, with what stack?
 
 **Done**
-- Read the source of "Echo", a friend's assistant (zip in the project folder; only the source was extracted, to a temp folder). It proves the loop works: Whisper → keyword parser → Ollama → Piper voice → Playwright login to the GSFC portal → attendance. It has no marks, leave or memory code.
+- Read the source of "Echo", a friend's assistant (zip in the project folder; only the source was extracted, to a temp folder). It proves the loop works: Whisper â†’ keyword parser â†’ Ollama â†’ Piper voice â†’ Playwright login to the GSFC portal â†’ attendance. It has no marks, leave or memory code.
 - Found that the zip contains `data/browser/session.json` with 26 live login cookies (Google, YouTube, the portal). Listed key names and domains only, never values; did not extract it. C was told to warn the friend. The zip is excluded from git.
 - Analysed the laptop: Core 7 150U (10 cores, no NPU), 16 GB soldered RAM with about 5 GB free at idle, Intel integrated graphics, 700+ GB free disk.
 - Wrote plan v1 (cloud brain), then reviewed C's earlier-chat PDF and adopted from it: no-OTP portal login, the audit log, `ms-settings:` shortcuts, the persona prompt.
 - **C chose local-only**, so the plan became v2: skills-first design, local model, free data sources.
 - Measured the already-installed `qwen3:4b`: 11.7 tokens/s on CPU, 2.9 GB RAM, but it is the thinking-only build and unusable for speech.
 
-**C's answers:** English only; headset and laptop mic both used; same GSFC portal, no OTP, no CAPTCHA; Python about 5/10; call her "C" with occasional playful names; wake phrases "Hey Jarvis", "Jarvis", "J"; priorities = open apps → searches → visual briefings → system control → portal.
+**C's answers:** English only; headset and laptop mic both used; same GSFC portal, no OTP, no CAPTCHA; Python about 5/10; call her "C" with occasional playful names; wake phrases "Hey Jarvis", "Jarvis", "J"; priorities = open apps â†’ searches â†’ visual briefings â†’ system control â†’ portal.
 
 ---
 
-## 2026-11-12 — Phase 0: setup and benchmarks (complete)
+## 2026-11-12 â€” Phase 0: setup and benchmarks (complete)
 
 **Downloads (all free, approved by C, hash- or size-checked; hashes in `models/CHECKSUMS.txt`)**
 - Ollama `qwen3:4b-instruct-2507-q4_K_M` (2.5 GB). The first pull failed with "unexpected EOF" when the Ollama app restarted; the retry resumed and finished.
@@ -51,10 +51,10 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 
 **Environment:** Python 3.12 venv, 57 packages, 514 MB, no PyTorch (`requirements-phase0.txt`). `git init` on branch `main`.
 
-**Benchmark scripts** (`scripts/01`–`10`) and what they found
-- Voice: slower than real time at first (RTF 1.1–1.6). Cause: Windows parks a background Python process on slow efficiency cores. Fix: high process priority + 8 threads → RTF 0.42.
-- Speech-to-text: `small.en` took 2.4–5.7 s per command (Whisper always processes a 30-second window). `base.en` 0.7 s, `tiny.en` 0.4 s.
-- LLM as router: 31/31 commands correct, median 4.9 s → kept as fallback only.
+**Benchmark scripts** (`scripts/01`â€“`10`) and what they found
+- Voice: slower than real time at first (RTF 1.1â€“1.6). Cause: Windows parks a background Python process on slow efficiency cores. Fix: high process priority + 8 threads â†’ RTF 0.42.
+- Speech-to-text: `small.en` took 2.4â€“5.7 s per command (Whisper always processes a 30-second window). `base.en` 0.7 s, `tiny.en` 0.4 s.
+- LLM as router: 31/31 commands correct, median 4.9 s â†’ kept as fallback only.
 - RAM: everything loaded uses about 3.1 GB; free RAM never fell below 2.7 GB; 5.5 GB free once the LLM unloads.
 - Wake word cost: about 1% of total CPU while listening.
 
@@ -74,7 +74,7 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 **Other things settled**
 - C picked the voice `bm_lewis` from four British male samples.
 - "Open WhatsApp, LinkedIn and Spotify": all three are installed desktop apps (179 launchable apps found).
-- C supplied three UI inspiration images and asked for an animated JARVIS-style HUD → `docs/UI_DESIGN_BRIEF.md`.
+- C supplied three UI inspiration images and asked for an animated JARVIS-style HUD â†’ `docs/UI_DESIGN_BRIEF.md`.
 - Private GitHub repo connected: `https://github.com/Chahana0808/JARVIS.git`.
 
 **Still open**
@@ -89,14 +89,14 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 Goal: say "Hey Jarvis", give a command such as "Open WhatsApp, LinkedIn and Spotify",
 and hear Lewis confirm.
 
-### 2026-11-12 — first working version (branch `phase-1-voice-loop`)
+### 2026-11-12 â€” first working version (branch `phase-1-voice-loop`)
 
 **Built: the `jarvis/` package** (run with `python -m jarvis`)
 
 | File | Job |
 |---|---|
 | `audio_in.py` | Microphone in 80 ms chunks; also plays WAV files as a pretend microphone for tests |
-| `wake.py` | "Hey Jarvis" detection (threshold 0.5) plus the "maybe" lane: scores 0.15–0.5 are double-checked with `tiny.en` and wake only if the words contain "Jarvis" |
+| `wake.py` | "Hey Jarvis" detection (threshold 0.5) plus the "maybe" lane: scores 0.15â€“0.5 are double-checked with `tiny.en` and wake only if the words contain "Jarvis" |
 | `listen.py` | Records one command using voice detection; auto-boosts a quiet microphone |
 | `stt.py` | Whisper: `base.en` first, `small.en` second opinion, `tiny.en` for the wake check |
 | `router.py` | Rule-based commands: open apps, time, date, battery, guest mode, sleep/goodbye; recognises later-phase requests and says so honestly |
@@ -122,7 +122,7 @@ opened through JARVIS (then closed), conversation through the local model, voice
   second of speech follows, answer "Yes, C?" without transcribing; a short leftover that matches
   no command is also treated as the wake word; fuzzy removal of the wake word however it is spelled.
 - The voice detector is unreliable on the quiet headset (it kept "hearing" speech in silence).
-  Fix: boost the microphone for the detector based on how loud the wake word was. A boost of 4×
+  Fix: boost the microphone for the detector based on how loud the wake word was. A boost of 4Ã—
   or more gave clean results.
 - A test-only problem: gaps of perfect digital silence between test clips made the detector miss
   the next words. Test gaps now contain a faint hiss, like a real microphone.
@@ -130,7 +130,7 @@ opened through JARVIS (then closed), conversation through the local model, voice
 **Important finding: battery vs mains.** The Phase 0 speeds were measured on mains power, as far
 as the checks show (the battery read "on AC" both times it was looked at that day). On battery
 the CPU is throttled: `base.en` takes about 2.5 s per command instead of 0.7 s, `tiny.en` 1.3 s
-instead of 0.35 s, and normal process priority is worse still (3.5–6.6 s). JARVIS now prints a
+instead of 0.35 s, and normal process priority is worse still (3.5â€“6.6 s). JARVIS now prints a
 note at start-up when on battery. Remedies are C's choice: plug in, or pick "Best performance"
 in Windows power settings while on battery (not yet measured).
 
@@ -139,20 +139,20 @@ in Windows power settings while on battery (not yet measured).
 - Interrupting JARVIS while he is speaking (headset).
 - The visual HUD (Phase 3); for now the state is printed in the terminal.
 
-### 2026-11-12/13 — C's first live voice tests, and the persona rework
+### 2026-11-12/13 â€” C's first live voice tests, and the persona rework
 
 **C ran two live sessions (plugged in).** From her terminal logs:
 
 | Check | Result |
 |---|---|
-| "Hey Jarvis" then a command | Worked. Wake scores 0.56–0.97; one plain/weak wake was caught by the verification lane (0.40) |
+| "Hey Jarvis" then a command | Worked. Wake scores 0.56â€“0.97; one plain/weak wake was caught by the verification lane (0.40) |
 | Time, battery | Worked |
 | "Open calculator", "Open WhatsApp, LinkedIn and Spotify", "Open YouTube", "Open Visual Studio Code" | All worked |
 | Follow-up window without the wake word | Worked, used repeatedly |
 | "Open Photoshop" (not installed) | Correctly reported as not found |
 | "Turn off Bluetooth" | Honest "phase 4" reply |
 | Joke / conversation | Worked |
-| Speed | Speech understood in 0.5–0.7 s per command (1.1 s for the very first) |
+| Speed | Speech understood in 0.5â€“0.7 s per command (1.1 s for the very first) |
 
 **C's feedback**
 1. Opening apps and answering work well.
@@ -184,3 +184,45 @@ in Windows power settings while on battery (not yet measured).
 - "Turn off Bluetooth" was once heard as "Turn off the little bit" by both speech models; nothing to fix in code yet.
 - C tried "close calculator": closing apps is planned for Phase 4 with its safeguards.
 - C to re-test the new replies by ear.
+
+### 2026-11-13 â€” second live test, goodbyes, new wake paths, and Phase 2
+
+**C's second live session (plugged in):** replies felt good; names now appear only sometimes.
+Time was understood in 0.7â€“0.9 s. She liked that a misheard wake word ("Travis", "Joe is") is
+handled without correcting her. She also edited `config/persona.yaml` herself (more nicknames,
+a few wake replies with her name typed in): kept as is.
+
+**Problems she reported, and what was done**
+| Problem | Fix |
+|---|---|
+| Only "Hey Jarvis" wakes him; "Jarvis", "J", "Hey J" did nothing | New spoken-name check (`wake.py`, way 3): short sentences that start after a pause are transcribed by the tiny speech model, and he wakes if they begin with his name. Tested on her recordings: plain "Jarvis" woke him in 5 of 6 clips (headset 3 of 3, laptop mic 2 of 3), her 10 commands without his name woke him 0 times, and synthetic "J"/"Hey J" samples woke him in most voices. **Not yet tested with her real "J" or "Hey J"**: no recording of those exists |
+| "What is the clock showing?" not understood | Many more phrasings for time, date and battery. For wordings no rule knows, the language model classifies the sentence (tags in chat were tried and dropped: a 4B model used them in only 5 of 12 checks) |
+| "Bye" sometimes quit, "goodnight" didn't | Every goodbye now understood: bye, goodnight, see you later, talk to you later, let's catch up later, I have to go, take care, and chains like "okay bye, goodnight". Long sentences that merely contain those words are not goodbyes |
+| Sign-offs were too few | 14 goodbyes and 8 goodnights, with or without her name; a late-night bye sometimes gets a goodnight |
+| Calculator opened but the sum wasn't done in it | Recorded as a later-phase item (`docs/ROADMAP.md`) |
+| Couldn't say which YouTube video was open | Roadmap: window titles, then Windows OCR (`docs/ROADMAP.md`) |
+| Opens sites in whichever Chrome profile was used last | Phase 2, below |
+
+**Safety rule added:** a goodbye that only the language model guessed never shuts JARVIS down
+(in a test it took "I hate saying goodbye to weekends" for a goodbye). `goodbye.action` in
+`config/settings.yaml` chooses whether a rule-matched goodbye quits or just sleeps.
+
+**Other fixes**
+- A name typed into a line ("At your service, C.") is never doubled; duplicate lines are merged.
+- A mistake in a config file now gives a plain-words message with the line number.
+- The model is given the real date, time and battery with each chat message (it announced the wrong weekday without them).
+
+**Phase 2 built (branch `phase-2-search-profiles`)**
+- `skills/web.py` + `config/sites.yaml`: 13 sites and their search addresses.
+- `skills/chrome.py`: reads Chrome's profile list live; matches a spoken profile by nickname, name or folder; opens a page in the chosen profile.
+- Router: "search X on YouTube", "open LinkedIn and search X", "Google X", "play X", "... on my personal profile".
+- Engine: with no profile named, JARVIS asks "Which profile? Personal, Work or College?" (nicknames, one per profile) and uses the answer. Handles "any", "never mind", an unclear answer twice, and names shared by two profiles. Websites in "open YouTube and WhatsApp" go through the same question; apps open at once.
+- C's Chrome has 10 profiles (two share a name). First-guess nicknames (personal, work, college/university/school) are in `config/local_chrome.yaml`, a private file git never uploads. **C must check them.**
+- Tests: 259 pass, including replays of her recordings. All Phase 2 checks so far are dry runs: nothing was opened in her Chrome.
+
+**Git:** `main` now holds Phase 0 and the first Phase 1 version. Phase 1's final changes and Phase 2 are together in `phase-2-search-profiles`.
+
+**Still open**
+- C's live test of "Jarvis", "J", "Hey J", searches and the profile question.
+- Whether the guessed profile nicknames are right.
+- The voice (deferred by C). Phase 3 (visual briefings) is next.

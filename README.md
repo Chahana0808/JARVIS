@@ -15,7 +15,8 @@ From the JARVIS folder (plug the laptop in: on battery it is about three times s
 ```
 
 Stop with Ctrl+C or "Hey Jarvis, goodbye". What works today (Phase 1): open apps and
-websites by name, time, date, battery, arithmetic, short conversation. The voice test
+websites by name, searches ("search X on YouTube", in the Chrome profile you pick), time, date,
+battery, arithmetic, goodbyes, short conversation. The plan for what comes next is `docs/ROADMAP.md`. The voice test
 steps are in `docs/PHASE1_CHECKLIST.md`. Things you can edit without touching code:
 
 | File | What you can change |

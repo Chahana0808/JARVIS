@@ -1,0 +1,13 @@
+# Which Chrome profile JARVIS uses for websites.
+#
+# default_profile: what to do when you don't say which profile:
+#     ask   = JARVIS asks "Which profile?" every time (recommended while you have several)
+#     last  = use whichever Chrome profile you used most recently
+#     <name> = always use that profile, e.g.  default_profile: Work
+#
+# Say a profile in your command: "open YouTube on my personal profile",
+# "search recipes on my college profile". Nicknames go in config/local_chrome.yaml
+# (a private file: it holds your profile names, so git never uploads it).
+
+default_profile: ask
+aliases: {}

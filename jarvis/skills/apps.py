@@ -163,6 +163,22 @@ def find_all(spoken: str, index: AppIndex) -> list[Match]:
     return cut(0) or []
 
 
+def open_apps_split(names: list[str], index: AppIndex, dry_run: bool = False):
+    """Open the installed apps now; hand back the WEBSITES unopened, so the caller can
+    choose the Chrome profile first. Returns (apps opened, names not found, website matches)."""
+    opened, missing, sites = [], [], []
+    for spoken in names:
+        matches = find_all(spoken, index)
+        if not matches:
+            missing.append(spoken)
+        for match in matches:
+            if match.kind == "web":
+                sites.append(match)
+            elif launch(match, dry_run) and match.name not in opened:
+                opened.append(match.name)
+    return opened, missing, sites
+
+
 def open_apps(names: list[str], index: AppIndex, dry_run: bool = False) -> tuple[list[str], list[str]]:
     """Open each named app. Returns (names that opened, names not found)."""
     opened, missing = [], []

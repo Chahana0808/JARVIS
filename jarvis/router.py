@@ -203,7 +203,7 @@ _SEPARATOR = re.compile(r"\s*(?:,|&|\band then\b|\band also\b|\band\b|\bthen\b|\
 # After "open X and ...", a part that starts with one of these is a second command,
 # not another app: "open calculator and calculate 5 x 5".
 _NEXT_COMMAND = re.compile(
-    r"^(?:calculate|compute|tell|show|check|turn|switch|set|close|type|write|send|go|make|give|read|play|"
+    r"^(?:calculate|compute|search|look|find|google|tell|show|check|turn|switch|set|close|type|write|send|go|make|give|read|play|"
     r"what|what's|whats|how|who|when|where|why|is|are|do|does|i)\b")
 
 # Features that belong to later phases: recognised now so JARVIS can say so honestly,
@@ -215,13 +215,75 @@ _LATER = [
         r"lock (?:the |my )?(?:screen|laptop|computer|pc)|end all tasks|close (?:all|everything)|"
         r"turn off all|close all)\b|^(?:close|kill|end|quit)\s+\w+")),
     ("Briefings", 3, re.compile(r"\b(?:news|headlines|stock|stocks|share market|market|nifty|sensex|weather|forecast|rain|raining|temperature)\b")),
-    ("Web search", 2, re.compile(r"\b(?:search|look up|lookup|google|find)\b|^play\s+\w+")),
 ]
+
+# --- web searches and Chrome profiles ------------------------------------------------
+# "on my personal profile", "in the college chrome profile", "using work profile"
+_PROFILE = re.compile(r"\b(?:on|in|using|with|from|under)\s+(?:my |the |your )?(?P<p>[a-z0-9@._]+(?: (?!chrome\b)[a-z0-9@._]+)?)\s+(?:chrome\s+)?(?:profile|account)\b")
+_PROFILE_SHORT = re.compile(r"\b(?:on|in|using|with)\s+(?:my |the )?(?P<p>personal|work|college|university|school|default|main)\s+chrome\b")
+_VERB = r"(?:search|look up|lookup|find|google)"
+
+
+def split_profile(t: str) -> tuple[str, str | None]:
+    """'open youtube on my personal profile' -> ('open youtube', 'personal')"""
+    for pattern in (_PROFILE, _PROFILE_SHORT):
+        m = pattern.search(t)
+        if m:
+            return re.sub(r"\s+", " ", t[:m.start()] + " " + t[m.end():]).strip(" ,"), m.group("p").strip()
+    return t, None
+
+
+def parse_search(t: str) -> dict | None:
+    """Understand a search request. Returns {'site': 'youtube', 'query': '...'} or None.
+
+        "search how to make a birthday card on youtube"   open linkedin and search Satya Nadella
+        "search youtube for lo-fi music"                  google best laptops under fifty thousand
+        "play despacito on youtube"                       look up Taj Mahal on wikipedia
+    """
+    from .skills import web
+
+    def result(site, query):
+        query = re.sub(r"^(?:for|about)\s+", "", query.strip(" .,!?")).strip()
+        return {"site": site, "query": query} if query and site else None
+
+    if m := re.match(rf"^open\s+(?P<s>.+?)\s+and\s+(?:then\s+)?{_VERB}\s+(?:for\s+)?(?P<q>.+)$", t):
+        site = web.find_site(m.group("s"))
+        if site:
+            return result(site, m.group("q"))
+        return None                                    # "open spotify and search X": an app, handled elsewhere
+    if m := re.match(rf"^{_VERB}\s+(?:on\s+|in\s+)?(?P<s>[a-z ]+?)\s+for\s+(?P<q>.+)$", t):
+        site = web.find_site(m.group("s"))
+        if site:                                       # "search youtube for cats"
+            return result(site, m.group("q"))
+    if m := re.match(rf"^{_VERB}\s+(?:for\s+)?(?P<q>.+?)\s+(?:on|in|at|using|with|from)\s+(?P<s>[a-z ]+?)$", t):
+        site = web.find_site(m.group("s"))
+        if site:                                       # "search cats on youtube"
+            return result(site, m.group("q"))
+    if m := re.match(rf"^{_VERB}\s+(?:for\s+)?(?P<q>.+)$", t):
+        return result("google", m.group("q"))          # no site named: Google
+    if m := re.match(r"^play\s+(?P<q>.+?)(?:\s+(?:on|in|using)\s+(?P<s>[a-z ]+))?$", t):
+        site = web.find_site(m.group("s") or "") if m.group("s") else None
+        return result(site if site in ("youtube", "spotify") else "youtube", m.group("q"))
+    return None
 
 _ACTION_WORDS = re.compile(
     r"\b(?:open|launch|start|run|close|turn|switch|set|play|pause|search|find|show|check|enable|disable|"
     r"mute|increase|decrease|lock|shut|restart|send|create|delete|remind)\b"
 )
+
+
+# Words that suggest a sentence MIGHT be asking for the time, date, battery or saying goodbye,
+# in wording the rules don't know. Only then is the (slow, but accurate) language-model
+# classifier asked; everything else goes straight to conversation.
+_SKILL_HINT = re.compile(
+    r"\b(?:time|clock|hour|late|early|date|day|week|month|year|today|tonight|tomorrow|battery|charge|charging|"
+    r"charger|plug|plugged|power|juice|die|dead|bye|goodbye|night|bed|sleep|leaving|leave|going|off|done|"
+    r"finished|later)\b")
+
+
+def has_skill_hint(text: str) -> bool:
+    cleaned = clean(text)
+    return len(cleaned.split()) <= 14 and bool(_SKILL_HINT.search(cleaned))
 
 
 def looks_actionable(text: str) -> bool:
@@ -262,6 +324,7 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     t = clean(text, follow_up)
     if not t:
         return None
+    t, profile = split_profile(t)            # "... on my personal profile" is set aside first
 
     # Ending things. Three levels:
     #   quit     "exit", "shut down Jarvis"     -> the program always stops
@@ -287,13 +350,24 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     if re.search(r"\bwhat (?:all )?(?:can|could) you do\b|\bwhat are you (?:able|capable)\b|\byour (?:skills|abilities|features)\b", t) or t == "help":
         return Command("capabilities")
 
+    # Searches: "search X on youtube", "open linkedin and search X", "play X"
+    if re.fullmatch(rf"{_VERB}(?: something| for something| for)?", t):
+        return Command("search_what")
+    search = parse_search(t)
+    if search:
+        if profile:
+            search["profile"] = profile
+        return Command("web_search", search, tier=1)
+
     # Open apps and websites: "open whatsapp, linkedin and spotify"
     m = _OPEN.match(t)
-    if m and not _SEARCHY.search(m.group(1)):
+    if m:
         names, then = split_open_target(m.group(1))
         args = {"names": names}
         if then:
             args["then"] = then                       # a second command to run afterwards
+        if profile:
+            args["profile"] = profile                 # which Chrome profile to open websites in
         return Command("open_apps", args, tier=1)
 
     # Arithmetic: "calculate 5 x 5", "what's 20 percent of 150"
@@ -322,7 +396,7 @@ _TIME = re.compile(
     r"\bwhat(?:'s| is)? ?(?:the )?(?:current |exact )?time\b|\btime is it\b|\bcurrent time\b|\btime (?:right )?now\b|"
     r"\b(?:tell|give) me the time\b|\b(?:got|have) the time\b|\bdo you know the time\b|"
     r"\b(?:the |my )?clock\b|\bwhat(?:'s| is)? the hour\b|\bwhat hour\b|\bhow late is it\b|\bhow early is it\b|"
-    r"\bcheck the time\b")
+    r"\bcheck the time\b|\bis it (?:very |too |really |already |so )*(?:late|early)\b")
 _DATE = re.compile(
     r"\bwhat(?:'s| is)? ?(?:the |today'?s )?date\b|\bwhat day\b|\bwhich day\b|\btoday'?s date\b|\bdate today\b|"
     r"\bwhat(?:'s| is) today\b|\bday (?:is it|today)\b|\bday of the week\b|\bwhat month\b|\bwhich month\b|"

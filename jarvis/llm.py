@@ -170,15 +170,13 @@ class Brain:
         Raises SkillRequested when the model recognises a skill request (see the top of this file).
         """
         address_rule = _WITH_NAME.format(name=name) if name else _NO_NAME
-        system = (self.persona.system_prompt.replace("{address_rule}", address_rule)
-                  + "\n" + _TAG_RULES + "\n" + _NOW_RULE)
+        # (The tag rules are no longer sent: a 4B model used them unreliably. Odd phrasings
+        # are now classified by route() instead. The tag code stays, harmlessly, for later.)
+        system = self.persona.system_prompt.replace("{address_rule}", address_rule) + "\n" + _NOW_RULE
         messages = [{"role": "system", "content": system}]
         for example in self.persona.examples:
             messages.append({"role": "user", "content": example["user"]})
             messages.append({"role": "assistant", "content": example["jarvis"]})
-        for user, assistant in _TAG_EXAMPLES:
-            messages.append({"role": "user", "content": user})
-            messages.append({"role": "assistant", "content": assistant})
         messages.extend(self.history)
         # The note is added to this message only (not remembered in the history), and it
         # comes last so the unchanging start of the prompt stays cached and fast.

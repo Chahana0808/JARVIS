@@ -17,8 +17,8 @@ from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
 from .settings import load_settings
-from .skills import basics
-from .skills.apps import AppIndex, find_all, open_apps
+from .skills import basics, chrome, web
+from .skills.apps import AppIndex, find_all, open_apps_split
 from .speak import Voice
 from .stt import Transcriber
 
@@ -40,6 +40,10 @@ class Jarvis:
         self.persona = Persona()
         self.audit = AuditLog(enabled=log)
         self.apps = AppIndex().load()
+        self.chrome_cfg = chrome.load_chrome_settings()
+        self.chrome_aliases = self.chrome_cfg.get("aliases") or {}
+        self.profiles = chrome.list_profiles()          # your Chrome profiles, read live
+        self.pending = None                             # a question JARVIS has asked and is waiting on
         self.voice = Voice(self.cfg.voice, output_device=self.cfg.audio.output_device, mute=mute)
         self.brain = Brain(self.cfg.llm, self.persona)
         self.stt = Transcriber(self.cfg.stt)
@@ -121,6 +125,8 @@ class Jarvis:
         Returns True if the follow-up window should stay open, False to go back to sleep.
         """
         started = time.perf_counter()
+        if self.pending is not None:                    # JARVIS asked something: this is the answer
+            return self._answer_pending(text, follow_up)
         heard, heard_by = text, "fast"
         cmd = router.route_rules(heard, follow_up)
 
@@ -153,7 +159,8 @@ class Jarvis:
             if not router.clean(heard, follow_up):
                 self.say(self.persona.line("didnt_catch"))
                 return True
-            cmd = self._ask_brain_to_route(heard) if router.looks_actionable(heard) else Command("chat", source="llm")
+            wants_classifier = router.looks_actionable(heard) or router.has_skill_hint(heard)
+            cmd = self._ask_brain_to_route(heard) if wants_classifier else Command("chat", source="llm")
 
         self.emit("understood", f"{cmd.intent} {cmd.args or ''} (via {cmd.source})")
         said = router.strip_wake_words(heard, follow_up)
@@ -214,19 +221,33 @@ class Jarvis:
             if then and find_all(then, self.apps):        # "...and what's app" is an app, not a question
                 names.append(then)
                 then = ""
-            opened, missing = open_apps(names, self.apps, self.dry_run)
+            opened, missing, sites = open_apps_split(names, self.apps, self.dry_run)
             result = {"opened": opened, "missing": missing}
-            if not names:
-                reply = p.line("open_what")
-            elif opened and missing:
-                reply = p.line("opened_some", apps=join_names(opened), missing=join_names(missing))
-            elif len(opened) == 1:
-                reply = p.line("opened_one", app=opened[0])
-            elif opened:
-                reply = p.line("opened_many", apps=join_names(opened),
-                               count_phrase=_COUNT_PHRASES.get(len(opened), "All of them"))
+            if sites:
+                # Websites open in Chrome, in the profile you named (or the one you pick).
+                def finish(profile, sites=sites, opened=opened, missing=missing):
+                    for site in sites:
+                        chrome.open_url(site.target, profile.dir if profile else None, self.dry_run)
+                    return (self._open_reply(opened + [s.name for s in sites], missing),
+                            {"sites": [s.name for s in sites], "profile": profile.name if profile else None})
+
+                reply, extra = self._with_profile(cmd.args.get("profile"), finish)
+                result.update(extra or {})
             else:
-                reply = p.line("not_found", missing=join_names(missing))
+                reply = self._open_reply(opened, missing, bool(names))
+        elif cmd.intent == "web_search":
+            site, query = cmd.args["site"], cmd.args["query"]
+            url = web.search_url(site, query)
+
+            def finish(profile, url=url, site=site, query=query):
+                chrome.open_url(url, profile.dir if profile else None, self.dry_run)
+                return (self.persona.line("search_done", site=web.site_name(site), query=query),
+                        {"url": url, "profile": profile.name if profile else None})
+
+            reply, extra = self._with_profile(cmd.args.get("profile"), finish)
+            result = {"site": site, "query": query, **(extra or {})}
+        elif cmd.intent == "search_what":
+            reply = p.line("search_what")
         elif cmd.intent == "time":
             values = basics.time_values()
             late = values.pop("late")
@@ -286,6 +307,81 @@ class Jarvis:
 
         self.say(reply)
         return reply, keep, result, then
+
+    def _open_reply(self, opened: list[str], missing: list[str], had_names: bool = True) -> str:
+        """What to say after opening things (varied wording, see config/persona.yaml)."""
+        p = self.persona
+        if not had_names:
+            return p.line("open_what")
+        if opened and missing:
+            return p.line("opened_some", apps=join_names(opened), missing=join_names(missing))
+        if len(opened) == 1:
+            return p.line("opened_one", app=opened[0])
+        if opened:
+            return p.line("opened_many", apps=join_names(opened),
+                          count_phrase=_COUNT_PHRASES.get(len(opened), "All of them"))
+        return p.line("not_found", missing=join_names(missing))
+
+    # ------------------------------------------------------------------ Chrome profiles
+    def _ask_profile_line(self, spoken: str | None) -> str:
+        options = chrome.spoken_options(self.profiles, self.chrome_aliases)
+        return self.persona.line("profile_unknown" if spoken else "ask_profile", options=options, address=False)
+
+    def _with_profile(self, spoken: str | None, finish):
+        """Run finish(profile) once the Chrome profile is known. If it isn't, ask which one.
+
+        Returns (what to say, extra info for the log).
+        """
+        profiles = self.profiles
+        if len(profiles) <= 1:
+            return finish(profiles[0] if profiles else None)
+        if spoken:
+            found = chrome.match(spoken, profiles, self.chrome_aliases)
+            if len(found) == 1:
+                return finish(found[0])
+        else:
+            default = str(self.chrome_cfg.get("default_profile", "ask")).strip().lower()
+            if default == "last":
+                return finish(None)                      # whichever profile Chrome used last
+            if default not in ("ask", ""):
+                found = chrome.match(default, profiles, self.chrome_aliases)
+                if len(found) == 1:
+                    return finish(found[0])
+        self.pending = {"finish": finish, "tries": 0}
+        return self._ask_profile_line(spoken), {"asked": "profile"}
+
+    def _answer_pending(self, text: str, follow_up: bool) -> bool:
+        """You were asked which profile to use: understand the answer."""
+        pending = self.pending
+        p = self.persona
+        cleaned = router.clean(text, follow_up)
+        cmd = router.route_rules(text, follow_up)
+        if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
+            self.pending = None
+            self.say(p.line("cancel", address=False))
+            return cmd.intent not in ("quit", "farewell", "sleep")
+        if re.fullmatch(r"(?:the )?(?:default|last(?: used| one)?|whichever|any(?: one)?|either|doesn'?t matter|"
+                        r"i don'?t care|the same|same one)(?: one| profile)?", cleaned):
+            found = [None]                               # "any": whichever profile Chrome used last
+        else:
+            found = chrome.match(cleaned, self.profiles, self.chrome_aliases)
+        if len(found) == 1:
+            self.pending = None
+            profile = found[0]
+            reply, extra = pending["finish"](profile)
+            self.say(reply)
+            self.last = self.audit.write(heard=text, intent="profile_choice", result=extra or {}, reply=reply,
+                                         dry_run=self.dry_run)
+            return True
+        pending["tries"] += 1
+        if pending["tries"] >= 2:                        # twice unclear: give up politely
+            self.pending = None
+            self.say(p.line("cancel", address=False))
+            return False
+        self.say(self._ask_profile_line(cleaned or "?") if not found else
+                 p.line("profile_several", options=join_names(list(dict.fromkeys(f.name for f in found))),
+                        address=False))
+        return True
 
     def _chat(self, text: str) -> tuple[str, str | None]:
         """Conversation: the language model writes, the voice speaks sentence by sentence.

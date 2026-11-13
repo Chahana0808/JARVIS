@@ -1,0 +1,69 @@
+# Websites JARVIS can open and search. Edit freely; restart JARVIS to apply.
+#
+# search:  the address of a search-results page. {q} is where the words you said go.
+# people:  (LinkedIn) used when you say "person", e.g. "search Satya Nadella person".
+# home:    opened when you only say "open <site>" and it has no search.
+# aliases: other ways you (or the speech recognition) might say the name.
+
+sites:
+  google:
+    name: Google
+    search: "https://www.google.com/search?q={q}"
+    home: "https://www.google.com"
+    aliases: [google search, googling]
+  youtube:
+    name: YouTube
+    search: "https://www.youtube.com/results?search_query={q}"
+    home: "https://www.youtube.com"
+    aliases: [you tube, yt, utube, youtube dot com]
+  linkedin:
+    name: LinkedIn
+    search: "https://www.linkedin.com/search/results/all/?keywords={q}"
+    people: "https://www.linkedin.com/search/results/people/?keywords={q}"
+    home: "https://www.linkedin.com"
+    aliases: [linked in, linkdin]
+  wikipedia:
+    name: Wikipedia
+    search: "https://en.wikipedia.org/w/index.php?search={q}"
+    home: "https://en.wikipedia.org"
+    aliases: [wiki]
+  maps:
+    name: Google Maps
+    search: "https://www.google.com/maps/search/{q}"
+    home: "https://www.google.com/maps"
+    aliases: [google maps, map]
+  amazon:
+    name: Amazon
+    search: "https://www.amazon.in/s?k={q}"
+    home: "https://www.amazon.in"
+  flipkart:
+    name: Flipkart
+    search: "https://www.flipkart.com/search?q={q}"
+    home: "https://www.flipkart.com"
+  github:
+    name: GitHub
+    search: "https://github.com/search?q={q}"
+    home: "https://github.com"
+    aliases: [git hub]
+  spotify:
+    name: Spotify
+    search: "https://open.spotify.com/search/{q}"
+    home: "https://open.spotify.com"
+  gmail:
+    name: Gmail
+    search: "https://mail.google.com/mail/u/0/#search/{q}"
+    home: "https://mail.google.com"
+    aliases: [google mail, mail]
+  reddit:
+    name: Reddit
+    search: "https://www.reddit.com/search/?q={q}"
+    home: "https://www.reddit.com"
+  stackoverflow:
+    name: Stack Overflow
+    search: "https://stackoverflow.com/search?q={q}"
+    home: "https://stackoverflow.com"
+    aliases: [stack overflow]
+  instagram:
+    name: Instagram
+    home: "https://www.instagram.com"
+    aliases: [insta]

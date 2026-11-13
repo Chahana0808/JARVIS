@@ -1,0 +1,66 @@
+# JARVIS roadmap
+
+Updated 2026-11-13. Phases 0 and 1 are done; Phase 2 is built and waiting for C's live test.
+Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
+downloads, or actions that change things).
+
+| Phase | What | Status |
+|---|---|---|
+| 0 | Setup, benchmarks, choices | Done |
+| 1 | Voice loop, opening apps, time/date/battery/maths, conversation, goodbyes, wake by "Jarvis" / "J" / "Hey J" | Built; live check of the new wake path pending |
+| 2 | Searching sites; choosing the Chrome profile | Built (see below); live check pending |
+| 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Next |
+| 4 | System control: Bluetooth, screen saver, battery, close apps; Calculator keypresses; first screen reading | |
+| 5 | College portal: login, attendance, marks, leave | |
+| 6 | Eyes and hands: reading the screen; messaging; email | |
+| 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |
+
+## C's wishlist (2026-11-13) and where each item lands
+
+### 1. Do things in the real app, not behind its back (Phase 4)
+Today "open Calculator and calculate 5 times 10" opens Calculator but works the sum out in
+code. C wants the keys actually pressed in the app, with the answer showing in its window.
+- Plan: after opening, send the keystrokes to the Calculator window (Windows UI Automation or
+  plain key presses). Same technique later for other apps.
+- Needs yes: installing `pywinauto` (free).
+
+### 2. Seeing the screen (Phase 4 basics, Phase 6 full)
+C asked "which video is open on my YouTube screen?" and JARVIS could not say.
+Cheap first, heavy only if needed:
+1. **Window titles** (Phase 4): the title of the foreground Chrome window includes the page and
+   video name. That alone answers "which video is playing?" with no AI vision. Free, instant.
+2. **Reading text off the screen** (Phase 6): Windows has a built-in text reader (OCR). JARVIS
+   can capture the screen, read it, and answer or summarise with the local model. Free, offline.
+3. **Understanding pictures** (only if 1 and 2 aren't enough): a small local vision model.
+   Memory is tight on this laptop (about 5 GB free), so this is last and needs a test first.
+- Privacy: JARVIS looks at the screen only when asked. Nothing is saved or uploaded.
+
+### 3. Email and messages written for C (Phase 6)
+"Draft an email to X saying ..." and "open WhatsApp and message Jonathan that I'll be late".
+- **Email:** the local model writes the draft; JARVIS opens a Gmail compose window (in the
+  Chrome profile C picks) with it filled in. C reads it and presses Send herself, or says "send
+  it" (a spoken yes is required before anything is sent).
+- **WhatsApp:** the desktop app can open a chat with text filled in, but finding "Jonathan"
+  means driving the app's search box, which is fragile. JARVIS will read the message back
+  ("Message Jonathan: I'll be late for the party. Send it?") and send only after a spoken yes.
+- Both are Tier 2 (outward-facing, can't be unsent). Expect them to break when an app updates.
+
+### 4. Chrome profiles (done in Phase 2)
+- "Open YouTube on my personal profile" uses that profile. With no profile named, JARVIS asks
+  "Which profile? Personal, Work or College?" and carries on with the answer.
+- C has 10 Chrome profiles; two share a name, so JARVIS asks when "that name" is ambiguous.
+- Nicknames live in `config/local_chrome.yaml` (private, never committed).
+- **Next for profiles:** logins. JARVIS never types passwords into chat. When a profile is
+  logged out, it opens the sign-in page and waits.
+
+### 5. Voice (Phase 7)
+C did not like Lewis's voice live and asked to revisit it later: other Kokoro voices, speed,
+or another free voice engine.
+
+## Phase 2 as built
+- Sites JARVIS can search: Google, YouTube, LinkedIn (people search when you add "person"),
+  Wikipedia, Maps, Amazon, Flipkart, GitHub, Spotify, Gmail, Reddit, Stack Overflow.
+  Add more in `config/sites.yaml`.
+- Understands: "search how to bake bread on YouTube", "open LinkedIn and search Satya Nadella",
+  "Google best laptops", "play despacito", "look up Taj Mahal on Wikipedia".
+- Opening a website ("open YouTube") also goes through Chrome and the profile question.

@@ -23,8 +23,6 @@ def test_open_apps(said, apps):
 
 
 @pytest.mark.parametrize("said, feature", [
-    ("Search how to make a birthday card on YouTube", "Web search"),
-    ("Open LinkedIn and search Satya Nadella", "Web search"),
     ("Give me the latest news on technology", "Briefings"),
     ("What are the updates on the stock market", "Briefings"),
     ("What's the weather for the next 5 days? Can I plan a trip?", "Briefings"),
@@ -59,6 +57,7 @@ def test_later_phase_features_are_recognised(said, feature):
     ("Do you have the time?", "time"),
     ("what's the time right now", "time"),
     ("how late is it", "time"),
+    ("is it very late already?", "time"),
     ("what's today?", "date"),
     ("which month is it", "date"),
     ("what day of the week is it", "date"),
