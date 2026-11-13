@@ -3,6 +3,7 @@
 The sites live in config/sites.yaml, so adding one is a few lines there, not code.
 """
 import re
+import urllib.parse
 from urllib.parse import quote_plus
 
 from ..settings import load_yaml
@@ -48,6 +49,18 @@ def site_name(key: str) -> str:
 
 def can_search(key: str) -> bool:
     return "search" in _load()[0].get(key, {})
+
+
+def app_name(key: str) -> str | None:
+    """The desktop app that can search this site by itself (Spotify), if the config names one."""
+    return _load()[0].get(key, {}).get("app")
+
+
+def app_search_uri(key: str, query: str) -> str | None:
+    """A link that makes the DESKTOP app run the search, e.g. spotify:search:billie%20eilish."""
+    template = _load()[0].get(key, {}).get("app_search")
+    query = query.strip(" .,!?")
+    return template.format(q=urllib.parse.quote(query)) if template and query else None
 
 
 def search_url(key: str, query: str) -> str | None:

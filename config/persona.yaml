@@ -163,6 +163,34 @@ lines:
   search_what:
     - "Search for what?"
     - "What shall I look up?"
+  search_what_site:            # {site} = LinkedIn
+    - "What shall I search for on {site}?"
+    - "Search {site} for what?"
+    - "Who or what am I looking up on {site}?"
+
+  # Time in another place. {place} = London   {time} = 2:37 AM
+  time_place:
+    - "It's {time} in {place}."
+    - "{place}: {time_words_ampm}."
+    - "Over in {place} it's {time_words}."
+    - "It's {time_words_ampm} in {place} right now."
+    - "In {place} it's {time}."
+  time_place_many:             # {list} = 2:37 AM in New York, 1:37 AM in Chicago and 11:37 PM in Los Angeles
+    - "It depends where. {list}."
+    - "Right now: {list}."
+    - "That country has several time zones. {list}."
+
+  # Journeys. {dest} {origin} {km} {modes} = "about 9 hours by car, 1 hour 25 minutes by plane, ..."
+  travel_distance:
+    - "{dest} is about {km} kilometres from {origin}. Roughly {modes}. Directions are on the map."
+    - "{origin} to {dest}: about {km} kilometres. Roughly {modes}."
+    - "About {km} kilometres to {dest}. Estimates: {modes}. The map has the real routes."
+  travel_open:
+    - "Opening directions to {dest}."
+    - "Here's the route to {dest}."
+  travel_no_origin:
+    - "Opening directions to {dest}. Put your home city in the settings and I'll estimate the times too."
+    - "Here's the route to {dest}. Set your home city in the settings and I'll give you travel times as well."
   # {options} = personal, college or work   (your nicknames, or your Chrome profile names)
   # The numbered list of profiles is shown on screen; only the question is spoken.
   ask_profile:

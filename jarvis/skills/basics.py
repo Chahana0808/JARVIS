@@ -65,12 +65,57 @@ def part_of_day(now: datetime | None = None) -> str:
     return "at night"
 
 
-def time_values(now: datetime | None = None) -> dict:
-    """Everything a time reply might use. 'late' marks the small hours (midnight to 5 AM)."""
+_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven",
+         "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"]
+_TENS_WORDS = {2: "twenty", 3: "thirty", 4: "forty", 5: "fifty"}
+
+
+def _minutes_in_words(n: int) -> str:
+    """7 -> 'seven', 24 -> 'twenty-four', 40 -> 'forty'"""
+    if n < 20:
+        return _ONES[n]
+    tens, ones = divmod(n, 10)
+    return _TENS_WORDS[tens] + (f"-{_ONES[ones]}" if ones else "")
+
+
+def time_forms(now: datetime | None = None) -> list[tuple[str, int]]:
+    """Every natural way of saying the time, each with the hour it refers to (0-23).
+
+    For 1:07 PM: '7 minutes past one', 'seven past one', 'one oh seven', 'just gone one', ...
+    The first form is always the plain classic one.
+    """
     now = now or datetime.now()
-    return {"time": spoken_time(now), "time_words": time_in_words(now),
-            "time_words_ampm": time_in_words_ampm(now), "ampm": now.strftime("%p"),
-            "part_of_day": part_of_day(now), "late": now.hour < 5}
+    minute, hour, following = now.minute, now.hour, (now.hour + 1) % 24
+    forms = [_time_phrase(now)]
+    this, nxt = _hour_name(hour), _hour_name(following)
+    named = hour in (0, 12)                          # "midnight" / "noon" take no "oh seven"
+    if minute and minute % 5 and minute < 30:
+        forms.append((f"{_minutes_in_words(minute)} past {this}", hour))
+        forms.append((f"{minute} minutes after {this}", hour))
+    if minute > 30 and minute % 5:
+        forms.append((f"{_minutes_in_words(60 - minute)} to {nxt}", following))
+    if 0 < minute and not named:
+        forms.append((f"{this} oh {_minutes_in_words(minute)}" if minute < 10
+                      else f"{this} {_minutes_in_words(minute)}", hour))
+    if 3 <= minute <= 9:
+        forms.append((f"just after {this}", hour))
+    if 21 <= minute <= 27:
+        forms.append((f"nearly half past {this}", hour))
+    return list(dict.fromkeys(forms))
+
+
+def time_values(now: datetime | None = None, rng=None) -> dict:
+    """Everything a time reply might use. 'late' marks the small hours (midnight to 5 AM).
+
+    With rng (a random generator) the spoken wording changes every time; without it the
+    plain classic wording is used (what the tests rely on).
+    """
+    now = now or datetime.now()
+    phrase, hour = rng.choice(time_forms(now)) if rng else _time_phrase(now)
+    named = hour in (0, 12)
+    return {"time": spoken_time(now), "time_words": phrase,
+            "time_words_ampm": phrase if named else f"{phrase} {'AM' if hour < 12 else 'PM'}",
+            "ampm": now.strftime("%p"), "part_of_day": part_of_day(now), "late": now.hour < 5}
 
 
 def spoken_date(now: datetime | None = None) -> str:

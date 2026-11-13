@@ -74,6 +74,13 @@ or another free voice engine.
   before he asks again.
 - "Open Chrome" asks for a profile too, and "open Chrome on my extra profile" uses it.
 
+## Maps and travel (C's request, 2026-11-13) — first version built
+- "How long will it take to go from here to Mumbai" opens Google Maps directions and speaks rough times by car,
+  plane, bike and on foot; the same figures print on screen. Maps shows the real routes.
+- **Later, with the HUD (Phase 3):** an on-screen map C can zoom and pan, and the four modes side by side. That needs
+  the interface, so it waits for Phase 3.
+- Needs from C: set `home.city` in `config/settings.yaml` so "from here" has a starting point.
+
 ## Open question: a cloud brain (asked 2026-11-13)
 C asked whether the slow answers are a system limit, and whether the DeepSeek API is safe.
 - Slow answers are the laptop plus the local model: about 12 words a second on a 15 W

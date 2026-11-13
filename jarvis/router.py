@@ -172,7 +172,8 @@ def is_wake_like(text: str) -> bool:
         return False
     if route_rules(text, follow_up=True) is not None:
         return False
-    return words[0] in _GREETINGS or any(_sounds_like_jarvis(w) for w in words)
+    # "okay, no worries" is not a call; "hey ..." and anything that sounds like Jarvis is
+    return words[0] in ("hey", "hi", "hello", "yo") or any(_sounds_like_jarvis(w) for w in words)
 
 
 def clean(text: str, follow_up: bool = False) -> str:
@@ -233,6 +234,64 @@ def split_profile(t: str) -> tuple[str, str | None]:
     return t, None
 
 
+_HOME_WORDS = {"here", "my location", "my place", "home", "my home", "where i am", "current location",
+               "my current location", "my city", "this place"}
+_MODES = [("flight", r"\b(?:flight|flights|fly|flying|plane|by air)\b"),
+          ("driving", r"\b(?:by car|car|drive|driving|by road)\b"),
+          ("bicycling", r"\b(?:by bike|bike|bicycle|cycle|cycling|by cycle)\b"),
+          ("walking", r"\b(?:on foot|foot|walk|walking)\b"),
+          ("transit", r"\b(?:by train|train|bus|by bus|metro|transit|public transport)\b")]
+_TRAVEL_TRIGGER = re.compile(
+    r"\b(?:how long|how much time|how many (?:hours|minutes|days)|what time (?:will|would|does|do|is it going to)|"
+    r"time (?:to travel|it takes|taken|required)|travel time|journey time|distance|how far|directions?|route|"
+    r"navigate|take me|way to|travel|journey|trip|drive|driving|fly|flying|walk|walking|cycle|cycling|reach)\b")
+
+
+# A destination never starts with a verb: "...to learn guitar", "...to finish the project".
+_NOT_A_PLACE = {"learn", "do", "make", "finish", "complete", "read", "write", "cook", "bake", "fix", "build",
+                "study", "become", "be", "have", "buy", "see", "watch", "get", "go", "find", "know", "understand",
+                "play", "use", "start", "stop", "clean", "wash", "charge", "sleep", "eat", "drink", "pay", "solve",
+                "prepare", "pass", "win", "improve", "master", "install", "download", "upload", "save", "recover",
+                "heal", "lose", "gain", "reach", "travel", "think", "work", "wait", "cool", "heat", "boil", "dry"}
+
+
+def _place(text: str | None) -> str | None:
+    """Tidy a spoken place: 'mumbai by car' -> 'mumbai'; 'here' -> None (meaning: from home)."""
+    if not text:
+        return None
+    text = re.sub(r"\s+(?:by|on|via|using|with)\s+(?:a |the )?(?:car|bike|bicycle|cycle|foot|train|bus|flight|plane|"
+                  r"air|road|metro)\b.*$", "", text.strip())
+    text = re.sub(r"\s+(?:right now|now|today|please|for me|tomorrow)$", "", text).strip(" .,?")
+    text = re.sub(r"^(?:the|a)\s+", "", text)
+    return None if text in _HOME_WORDS or not text else text
+
+
+def parse_travel(t: str) -> dict | None:
+    """Understand a journey question. Returns {'origin': ..., 'destination': ..., 'mode': ...} or None.
+
+        "what time will it take me to go from here to Mumbai"    "how far is Goa from Vadodara"
+        "how long does it take to get to Delhi by car"          "directions to Mumbai"
+    """
+    if not _TRAVEL_TRIGGER.search(t):
+        return None
+    origin = dest = None
+    if m := re.search(r"\bhow far (?:away )?(?:is|from here is)\s+(?P<d>.+?)(?:\s+from\s+(?P<o>.+))?$", t):
+        dest, origin = m.group("d"), m.group("o")
+    elif m := re.search(r"\bfrom\s+(?P<o>.+?)\s+to\s+(?P<d>.+)$", t):
+        origin, dest = m.group("o"), m.group("d")
+    elif m := re.search(r"^.*\b(?:to|towards)\s+(?P<d>[a-z][a-z .'-]*)$", t):      # the LAST "to": "get to Delhi"
+        dest = m.group("d")
+        if m2 := re.match(r"^(?P<d>.+?)\s+from\s+(?P<o>.+)$", dest):       # "to Mumbai from Delhi"
+            dest, origin = m2.group("d"), m2.group("o")
+    if not dest:
+        return None
+    mode = next((key for key, pattern in _MODES if re.search(pattern, t)), None)
+    dest, origin = _place(dest), _place(origin)
+    if not dest or dest.split()[0] in _NOT_A_PLACE:       # "how much time to learn guitar" is not a trip
+        return None
+    return {"origin": origin, "destination": dest, "mode": mode}
+
+
 def parse_search(t: str) -> dict | None:
     """Understand a search request. Returns {'site': 'youtube', 'query': '...'} or None.
 
@@ -243,7 +302,12 @@ def parse_search(t: str) -> dict | None:
     from .skills import web
 
     def result(site, query):
-        query = re.sub(r"^(?:for|about)\s+", "", query.strip(" .,!?")).strip()
+        query = query.strip(" .,!?")
+        query = re.sub(r"^(?:on |in )?the (?:web|internet|net)\s+(?:for |about )?", "", query)   # "the web for X"
+        query = re.sub(r"^online\s+(?:for|about)\s+", "", query)
+        query = re.sub(r"^(?:for|about)\s+", "", query)
+        query = re.sub(r"\s+(?:on|in) (?:it|there|that|this)$", "", query)                       # "X on it"
+        query = re.sub(r"\s+(?:on|in|over) the (?:web|internet|net)$", "", query).strip()
         return {"site": site, "query": query} if query and site else None
 
     if m := re.match(rf"^open\s+(?P<s>.+?)\s+and\s+(?:then\s+)?{_VERB}\s+(?:for\s+)?(?P<q>.+)$", t):
@@ -350,6 +414,26 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     if re.search(r"\bwhat (?:all )?(?:can|could) you do\b|\bwhat are you (?:able|capable)\b|\byour (?:skills|abilities|features)\b", t) or t == "help":
         return Command("capabilities")
 
+    # Journeys: "how long does it take to get to Mumbai", "directions to Delhi", "how far is Goa"
+    # (checked before the clock, so "what time will it take..." is not "what time is it")
+    trip = parse_travel(t)
+    if trip:
+        if profile:
+            trip["profile"] = profile
+        return Command("travel", trip, tier=1)
+
+    # "open linkedin and search" / "search on linkedin": the site is known, the words come next
+    if m := re.fullmatch(rf"open\s+(?P<s>.+?)\s+and\s+(?:then\s+)?{_VERB}(?:\s+(?:something|for something|there|on it|in it|for))?"
+                         rf"|{_VERB}\s+(?:on|in)\s+(?P<s2>[a-z ]+)", t):
+        from .skills import web
+
+        site = web.find_site(m.group("s") or m.group("s2"))
+        if site:
+            args = {"site": site}
+            if profile:
+                args["profile"] = profile
+            return Command("search_what", args)
+
     # Searches: "search X on youtube", "open linkedin and search X", "play X"
     if re.fullmatch(rf"{_VERB}(?: something| for something| for)?", t):
         return Command("search_what")
@@ -382,7 +466,9 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
 
     # Small built-ins. Each has many ways of being asked; add more here when you find
     # one that JARVIS misses. (Truly unusual wordings are caught later by the language model.)
-    if _TIME.search(t) or t in ("time", "the time", "time please", "clock"):
+    if m := _TIME_IN.search(t):                        # "what time is it in London"
+        return Command("time", {"place": m.group("p").strip()})
+    if (_TIME.search(t) and not _TRAVEL_WORDS.search(t)) or t in ("time", "the time", "time please", "clock"):
         return Command("time")
     if _DATE.search(t):
         return Command("date")
@@ -395,8 +481,15 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
 _TIME = re.compile(
     r"\bwhat(?:'s| is)? ?(?:the )?(?:current |exact )?time\b|\btime is it\b|\bcurrent time\b|\btime (?:right )?now\b|"
     r"\b(?:tell|give) me the time\b|\b(?:got|have) the time\b|\bdo you know the time\b|"
-    r"\b(?:the |my )?clock\b|\bwhat(?:'s| is)? the hour\b|\bwhat hour\b|\bhow late is it\b|\bhow early is it\b|"
+    r"\bclock (?:say|says|show|shows|showing|reading|reads)\b|\bwhat(?:'s| is) the clock\b|\bwhat(?:'s| is)? the hour\b|\bwhat hour\b|\bhow late is it\b|\bhow early is it\b|"
     r"\bcheck the time\b|\bis it (?:very |too |really |already |so )*(?:late|early)\b")
+# "What time is it in London?" asks about another place, not about here.
+_TIME_IN = re.compile(
+    r"\b(?:what(?:'s| is)? ?(?:the )?(?:current |exact )?time|what time is it|time right now|current time|"
+    r"tell me the time)\s+(?:is it\s+)?(?:right now\s+)?(?:in|at|over in)\s+(?:the\s+)?"
+    r"(?P<p>[a-z .'-]+?)(?:\s+(?:right now|now|currently|today|please))?$")
+# Words that turn "how much time..." into a question about a journey, not the clock.
+_TRAVEL_WORDS = re.compile(r"\b(?:take|takes|taking|travel|travelling|journey|trip|drive|driving|reach|flight|fly|walk)\b")
 _DATE = re.compile(
     r"\bwhat(?:'s| is)? ?(?:the |today'?s )?date\b|\bwhat day\b|\bwhich day\b|\btoday'?s date\b|\bdate today\b|"
     r"\bwhat(?:'s| is) today\b|\bday (?:is it|today)\b|\bday of the week\b|\bwhat month\b|\bwhich month\b|"

@@ -17,8 +17,8 @@ from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
 from .settings import load_settings
-from .skills import basics, chrome, web
-from .skills.apps import AppIndex, Match, find_all, open_apps_split
+from .skills import basics, chrome, timezones, travel, web
+from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .speak import Voice
 from .stt import Transcriber
 
@@ -46,6 +46,10 @@ class Jarvis:
         # The numbering you can say ("second one"): your `order:` list in local_chrome.yaml first.
         self.profile_order = chrome.ordered(self.profiles, self.chrome_cfg.get("order"), self.chrome_aliases)
         self.pending = None                             # a question JARVIS has asked and is waiting on
+        # Where trips start from ("here"): your city, set under `home:` in config/settings.yaml.
+        self.home_city = str(getattr(getattr(self.cfg, "home", None), "city", "") or "").strip()
+        country = str(getattr(getattr(self.cfg, "home", None), "country", "") or "").strip().upper()
+        self.geocode = lambda name: travel.geocode(name, country or None)   # place -> coordinates (tests replace this)
         self.voice = Voice(self.cfg.voice, output_device=self.cfg.audio.output_device, mute=mute)
         self.brain = Brain(self.cfg.llm, self.persona)
         self.stt = Transcriber(self.cfg.stt)
@@ -138,6 +142,17 @@ class Jarvis:
             if (second is not None and second.intent == "open_apps"
                     and len(self._unknown_apps(second)) < len(self._unknown_apps(cmd))):
                 self.emit("heard", f"{careful}   (second opinion)")
+                heard, heard_by, cmd = careful, "careful", second
+                cmd.source = "careful"
+
+        # A search is only as good as its words, and the fast model misheard them in testing
+        # ("stop my good news"), so double-check searches with the more accurate model.
+        if cmd is not None and cmd.intent == "web_search" and audio is not None:
+            self.voice.chime("thinking")
+            careful = self.stt.careful(audio)
+            second = router.route_rules(careful, follow_up)
+            if second is not None and second.intent == "web_search" and second.args != cmd.args:
+                self.emit("heard", f"{careful}   (second opinion, for accuracy)")
                 heard, heard_by, cmd = careful, "careful", second
                 cmd.source = "careful"
 
@@ -247,21 +262,53 @@ class Jarvis:
         elif cmd.intent == "web_search":
             site, query = cmd.args["site"], cmd.args["query"]
             url = web.search_url(site, query)
+            app_uri = web.app_search_uri(site, query)
+            app = self.apps.find(web.app_name(site)) if app_uri else None
+            if app is not None and app.kind == "app":
+                # The site has a desktop app that can search by itself (Spotify): search INSIDE
+                # the app. No Chrome, so no profile question.
+                open_uri(app_uri, self.dry_run)
+                reply = p.line("search_done", site=app.name, query=query)
+                result = {"site": site, "query": query, "app": app.name}
+            else:
+                def finish(profile, url=url, site=site, query=query):
+                    chrome.open_url(url, profile.dir if profile else None, self.dry_run)
+                    return (self.persona.line("search_done", site=web.site_name(site), query=query),
+                            {"url": url, "profile": profile.name if profile else None})
 
-            def finish(profile, url=url, site=site, query=query):
-                chrome.open_url(url, profile.dir if profile else None, self.dry_run)
-                return (self.persona.line("search_done", site=web.site_name(site), query=query),
-                        {"url": url, "profile": profile.name if profile else None})
-
-            reply, extra = self._with_profile(cmd.args.get("profile"), finish)
-            result = {"site": site, "query": query, **(extra or {})}
+                reply, extra = self._with_profile(cmd.args.get("profile"), finish)
+                result = {"site": site, "query": query, **(extra or {})}
         elif cmd.intent == "search_what":
-            reply = p.line("search_what")
+            site = cmd.args.get("site")
+            if site:                                     # "open LinkedIn and search": ask what, then search there
+                self.pending = {"kind": "query", "site": site, "profile": cmd.args.get("profile"), "tries": 0}
+                reply = p.line("search_what_site", site=web.site_name(site), address=False)
+            else:
+                reply = p.line("search_what")
+        elif cmd.intent == "travel":
+            reply, result = self._travel(cmd)
         elif cmd.intent == "time":
-            values = basics.time_values()
-            late = values.pop("late")
-            use_late = late and p.lines.get("time_late") and p.rng.random() < 0.5
-            reply = p.line("time_late" if use_late else "time", **values)
+            place = cmd.args.get("place")
+            zones = timezones.place_times(place) if place else None
+            if place and zones is None:
+                # A place with no time zone on file: let Google answer it.
+                return self._execute(Command("web_search", {"site": "google", "query": f"time in {place}"},
+                                             tier=1, source=cmd.source), text)
+            if zones:                                    # "what time is it in London / the US"
+                if len(zones) == 1:
+                    name, local = zones[0]
+                    values = basics.time_values(local, p.rng)
+                    values.pop("late")
+                    reply = p.line("time_place", place=name, **values)
+                else:
+                    parts = [f"{basics.spoken_time(when)} in {name}" for name, when in zones]
+                    reply = p.line("time_place_many", list=join_names(parts))
+                result = {"place": place}
+            else:
+                values = basics.time_values(rng=p.rng)   # a different wording each time
+                late = values.pop("late")
+                use_late = late and p.lines.get("time_late") and p.rng.random() < 0.5
+                reply = p.line("time_late" if use_late else "time", **values)
         elif cmd.intent == "date":
             reply = p.line("date", **basics.date_values())
         elif cmd.intent == "battery":
@@ -362,8 +409,41 @@ class Jarvis:
                 found = chrome.match(default, profiles, self.chrome_aliases, self.profile_order)
                 if len(found) == 1:
                     return finish(found[0])
-        self.pending = {"finish": finish, "tries": 0}
+        self.pending = {"kind": "profile", "finish": finish, "tries": 0}
         return self._ask_profile_line(retry=bool(spoken)), {"asked": "profile"}
+
+    # ------------------------------------------------------------------ journeys
+    def _show_trip(self, trip: dict):
+        rows = [f"  {trip['origin']} -> {trip['destination']}   about {trip['km']} km in a straight line",
+                f"    Car      {travel.hours_phrase(trip['car'])}"]
+        if trip.get("flight"):
+            rows.append(f"    Plane    {travel.hours_phrase(trip['flight'])}  (in the air)")
+        rows += [f"    Bike     {travel.hours_phrase(trip['bike'])}", f"    On foot  {travel.hours_phrase(trip['walk'])}"]
+        self.emit("travel", "\n" + "\n".join(rows) + "\n  (rough estimates; the map shows real routes)")
+
+    def _travel(self, cmd: Command):
+        """Open directions in Google Maps (in the profile you choose) and give rough times."""
+        args, p = cmd.args, self.persona
+        dest = args["destination"]
+        origin = args.get("origin") or self.home_city or None
+        mode = args.get("mode")
+        trip = travel.trip(origin, dest, lookup=self.geocode) if origin else None
+        url = travel.flights_url(origin, dest) if mode == "flight" else travel.maps_url(origin, dest, mode)
+
+        def finish(profile):
+            chrome.open_url(url, profile.dir if profile else None, self.dry_run)
+            if trip:
+                self._show_trip(trip)
+                reply = p.line("travel_distance", dest=trip["destination"], origin=trip["origin"],
+                               km=trip["km"], modes=travel.describe(trip))
+            elif origin:
+                reply = p.line("travel_open", dest=dest.title())
+            else:
+                reply = p.line("travel_no_origin", dest=dest.title())
+            return reply, {"url": url, "profile": profile.name if profile else None, "trip": trip}
+
+        reply, extra = self._with_profile(args.get("profile"), finish)
+        return reply, {"destination": dest, **(extra or {})}
 
     def _profile_choice(self, cleaned: str) -> list:
         """What the words mean as a profile choice: [profile], [None] for "any", or [] / several."""
@@ -374,6 +454,40 @@ class Jarvis:
         return chrome.match(cleaned, self.profiles, self.chrome_aliases, self.profile_order)
 
     def _answer_pending(self, text: str, follow_up: bool, audio=None) -> bool:
+        """JARVIS asked something and is waiting. Two kinds of question: which Chrome profile,
+        and what to search for. A complete new command is never swallowed as an answer."""
+        pending = self.pending
+        if pending.get("kind") != "query":
+            return self._answer_profile_pending(text, follow_up, audio)
+        p = self.persona
+        cmd = router.route_rules(text, follow_up)
+        if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
+            self.pending = None
+            self.say(p.line("cancel", address=False))
+            return cmd.intent == "cancel"
+        if cmd is not None:                              # a whole new command: drop the question
+            self.pending = None
+            return self.handle(text, audio, follow_up)
+        query = re.sub(r"^(?:search |look up |find |for |about )+", "", router.clean(text, follow_up)).strip()
+        if not query or router.is_noise(text):
+            pending["tries"] += 1
+            if pending["tries"] >= 2:
+                self.pending = None
+                self.say(p.line("cancel", address=False))
+                return False
+            self.say(p.line("search_what_site", site=web.site_name(pending["site"]), address=False))
+            return True
+        self.pending = None
+        args = {"site": pending["site"], "query": query}
+        if pending.get("profile"):
+            args["profile"] = pending["profile"]
+        command = Command("web_search", args, tier=1)
+        reply, keep, result, _ = self._execute(command, text)
+        self.last = self.audit.write(heard=text, intent="web_search", args=args, result=result, reply=reply,
+                                     dry_run=self.dry_run)
+        return keep
+
+    def _answer_profile_pending(self, text: str, follow_up: bool, audio=None) -> bool:
         """You were asked which profile to use: understand the answer."""
         pending = self.pending
         p = self.persona
@@ -398,6 +512,9 @@ class Jarvis:
             self.last = self.audit.write(heard=text, intent="profile_choice", result=extra or {}, reply=reply,
                                          dry_run=self.dry_run)
             return True
+        if len(found) != 1 and cmd is not None:          # a whole new command, not an answer: drop the question
+            self.pending = None
+            return self.handle(text, audio, follow_up)
         pending["tries"] += 1
         if pending["tries"] >= 2:                        # twice unclear: give up politely
             self.pending = None
@@ -515,7 +632,7 @@ class Jarvis:
                         break
                     self.vad_gain = gain_for(rec.audio)
                     self.emit("heard", f"{text}   (understood in {self.stt_seconds:.1f}s)")
-                    if router.is_wake_like(text):
+                    if self.pending is None and router.is_wake_like(text):
                         # You said "Hey Jarvis" again (heard as, say, "Hey, Joe is"): just answer.
                         self.say(self.persona.line("wake_ack"))
                         continue

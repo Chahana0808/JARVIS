@@ -138,6 +138,19 @@ def launch(match: Match, dry_run: bool = False) -> bool:
         return False
 
 
+def open_uri(uri: str, dry_run: bool = False) -> bool:
+    """Hand a link such as spotify:search:cats to Windows, which gives it to the right app."""
+    if dry_run:
+        return True
+    try:
+        import os
+
+        os.startfile(uri)                  # Windows only
+        return True
+    except (OSError, AttributeError):
+        return False
+
+
 def find_all(spoken: str, index: AppIndex) -> list[Match]:
     """Usually one app. But speech-to-text sometimes drops the commas, giving
     'whatsapp linkedin': then we look for a way to cut the words into known apps.

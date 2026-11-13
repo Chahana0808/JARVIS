@@ -47,6 +47,9 @@ sites:
     aliases: [git hub]
   spotify:
     name: Spotify
+    # If the Spotify app is installed, searches run INSIDE the app (no Chrome, no profile question).
+    app: Spotify
+    app_search: "spotify:search:{q}"
     search: "https://open.spotify.com/search/{q}"
     home: "https://open.spotify.com"
   gmail:

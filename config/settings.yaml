@@ -41,6 +41,11 @@ llm:
   max_reply_tokens: 60    # keeps spoken replies short
   max_reply_sentences: 2  # conversation replies stop after this many sentences
 
+home:
+  city: ""                # your home city, e.g. Vadodara. It is where "from here" trips start, and
+                          # it gives travel-time estimates. Leave empty and Maps uses your current location.
+  country: IN             # two-letter country code, tried first when looking up place names (IN = India)
+
 goodbye:
   action: quit            # what "bye", "goodnight", "see you later" do after JARVIS answers:
                           #   quit  = JARVIS shuts down completely (start him again from the terminal)

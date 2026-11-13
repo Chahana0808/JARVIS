@@ -104,8 +104,12 @@ def ordered(profiles: list[Profile], order: list | None = None, aliases: dict | 
     return result + [p for p in profiles if p not in result]
 
 
+_COMMAND_WORDS = re.compile(r"\b(?:open|use|take|pick|choose|select|go|with|on|in|then|just|lets|let|it|that|this|"
+                            r"for|me|as|please|to|from|switch|launch)\b")
+
+
 def match(spoken: str, profiles: list[Profile], aliases: dict | None = None,
-          numbered: list[Profile] | None = None) -> list[Profile]:
+          numbered: list[Profile] | None = None, _retry: bool = False) -> list[Profile]:
     """Which profile(s) did you mean? One result = clear. Several = ask again. None = unknown.
 
     numbered: the on-screen list. If given, "first", "second one", "number 5" pick by position.
@@ -142,6 +146,10 @@ def match(spoken: str, profiles: list[Profile], aliases: dict | None = None,
         scored = sorted(((fuzz.ratio(q, _key(p.name)), p) for p in profiles), key=lambda s: -s[0])
         if scored and scored[0][0] >= 70 and (len(scored) == 1 or scored[1][0] < scored[0][0]):
             return [scored[0][1]]
+    if not _retry:                       # "open the main profile": try again without the command words
+        stripped = re.sub(r"\s+", " ", _COMMAND_WORDS.sub(" ", q)).strip()
+        if stripped and stripped != q:
+            return match(stripped, profiles, aliases, numbered, _retry=True)
     return []
 
 

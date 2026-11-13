@@ -246,6 +246,34 @@ them", "Force none, profile" and "Je hu do wu". Reading five names aloud every t
 - A site name keeps its capitals when a name is added ("C, YouTube, searching...").
 - Tests: 298 quick tests pass. Real-profile checks were dry runs: nothing was opened in her Chrome.
 
+### 2026-11-13 (evening) — fixes from the fourth live session
+
+**What the log showed, and what was done**
+| Problem | Fix |
+|---|---|
+| "Search the web for stock market news" searched for "the web for stock market news" | Search words are cleaned ("the web for", "about", "on it", "on the web"). Searches are also re-checked by the more accurate speech model (the fast one heard "stop my good news") |
+| "Open LinkedIn and search" opened the LinkedIn app, then asked on a Google profile | It now asks "What shall I search for on LinkedIn?" and searches on LinkedIn (in Chrome, in the profile she picks). LinkedIn's desktop app has no search link we can use |
+| "Open Spotify and search X on it" searched on the web | If the Spotify app is installed, the search runs **inside the app** (`spotify:search:X`), so no Chrome and no profile question. Falls back to the website if it isn't installed |
+| A new command ("Open YouTube and search Minecraft...") was swallowed as an answer to the profile question and cancelled | A full command while a question is open now drops the question and runs. "Open the main profile" and "use the second one please" are understood as answers (command words are ignored) |
+| A repeated "Hey Jarvis" shortcut also skipped open questions | It no longer applies while a question is open |
+| "Okay, no worries" got "At your service" | Only "hey/hi/hello/yo..." or something sounding like Jarvis counts as calling him |
+| "What time is it?" gave the same time wording three times | The time is said in many ways: "7 minutes past one", "seven past one", "one oh seven", "just after one", "1:07 PM", and so on. Measured: 6+ different replies in 12 asks |
+| "What time is it in the US?" gave the local time | "Time in <place>": a built-in table with summer-time rules for about 150 place names, no install needed. "The US" gives New York, Chicago and Los Angeles. Unknown places become a Google search |
+| "How much time will it take me to go from here to Mumbai" gave the clock time | Journeys are recognised before the clock. They open Google Maps directions (in the chosen profile) and give rough times by car, plane, bike and on foot, printed on screen. "By bike/car/foot/train/flight" picks the Maps mode; "flight" opens Google Flights |
+| "Why does the clock shoot?" counted as a time question | The word "clock" alone no longer does |
+
+**Travel estimates are rough** and only given for real cities (population over 50,000). Reason: the free place
+lookup first returned Genoa for "Goa" and then a village named Goa in Rajasthan; a confidently wrong distance is
+worse than none, so for towns, states and regions Maps still opens but no estimate is spoken. Estimates are
+straight-line distance stretched 25% for roads, at 55 km/h by car, 15 by bike, 5 on foot, and 800 km/h plus
+half an hour by plane. The place lookup (Open-Meteo) sends only the two place names.
+
+**New settings (`config/settings.yaml`):** `home.city` (starting point for "from here", empty for now: Maps then starts from
+her current location) and `home.country` (IN).
+
+**Still hard:** the fast speech model mishears short Chrome-profile names ("Double", "Postman"). Numbers ("first",
+"second one") avoid that, and answers get a second opinion from the careful model.
+
 **C's questions about the language model** (details in `docs/ROADMAP.md`)
 - Why are model-based answers slow? The laptop and the local model (see Phase 0 numbers); not a bug.
 - DeepSeek via API: its policy (read 2026-11-13) says data is stored in the People's Republic of China,
