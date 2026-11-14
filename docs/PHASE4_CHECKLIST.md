@@ -37,3 +37,8 @@ If his own voice ever stops him, raise `interrupt.margin` in `config/settings.ya
 * Whether the busy warning feels right (it looks at processor use and commands running underneath).
 * Whether night light, hotspot and energy saver read correctly for how you have them set.
 * Anything he cannot find or says wrongly.
+
+## Added 2026-11-14 (third round)
+* **Pop-ups leave by themselves** a few seconds after he finishes speaking; a question (which profile? close these apps?) vanishes the moment you answer; pointing at one keeps it open. Change the waits under `hud:` in `config/settings.yaml`.
+* **System answers (what's open, status, settings, Bluetooth, volume, folders, closing) never bring the JARVIS screen up** by themselves. Weather, news, markets and "show me your screen" still do.
+* **Say it your own way**: "show me yourself", "where are you", "turn off the Bluetooth", "get Claude out of here", "I can't hear you", "how much room is left on my hard drive"... If a rule does not know the wording the language model rewrites it and the rules run it (the terminal prints `(understood as)`). Tell me any wording that still fails.

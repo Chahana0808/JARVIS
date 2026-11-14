@@ -515,3 +515,47 @@ done (see below). Her changes and what was done:
 **Tests:** 721 quick tests pass (`tests/test_phase4.py` rewritten for the new rules, 106; `tests/test_stop2.py`, 37) and the 12 replays of her recorded voice pass.
 
 **Still to do:** Calculator keypresses; Wi-Fi / brightness / shut down / restart; then Phase 5 (college portal).
+
+### 2026-11-14 — C's third live session ("everything looks good"), and the polish round (branch `phase-4-polish`)
+
+**Her verdict:** stop works ("he won't stop whenever I said, and he also continued"), close with the busy warning, status, settings,
+Bluetooth, volume, lock, folders and the screen all worked. Four things to correct, plus a standing rule.
+
+| She said / the log showed | Cause and fix |
+|---|---|
+| **Pop-ups must go away by themselves** (the open-apps list, the market, weather and trip screens, the Bluetooth card...) "once Jarvis stops speaking or the decision is made"; "I need to cross it out every time" | Sheets were on fixed timers (45 s to 150 s) and the Chrome-profile list left the trip table behind. Now **every sheet leaves a few seconds after he finishes speaking** (4.5 s, 9 s for the big news and market sheets; `hud.grace_seconds` and `hud.grace_wide_seconds`), with a thin countdown bar; a **question** (which profile? close these apps?) waits for its answer and **vanishes the moment it is answered**; pointing at a sheet keeps it open while you read and it leaves 3.5 s after the pointer does; Esc and the x still work. The old long timers are only a safety net. Tested in the browser pane with sample events: stays while he speaks, leaves 1.2 s after (shortened for the test), a confirm waits and dismisses on the answer, a choices list closes when answered, the pointer holds it |
+| **The JARVIS screen came up when she only asked "what's on my screen"** | The system sheets (open apps, status, settings, Bluetooth, volume, folders, closing) opened and raised the screen. Now they are drawn **only if the screen is already open and never opened or raised**; the spoken answer is complete without them. Briefings (weather, news, markets, trip) still bring it up, as they did, and "show me your screen" always does |
+| **Aliases for everything** ("show me yourself", "where are you", "turn off the Bluetooth" as well as "turn Bluetooth off") | See "Many ways of saying it" below |
+| "Now close, Claude." went to the language model and said "That's beyond me for now" | The comma after the verb ("close, claude") and the leading "now" defeated the rules. Fixed in `clean()`; "you can close it, do it" now means close the window in front |
+| Crash `RuntimeError: deque mutated during iteration` in the stop listener (the thread died, so "stop" was deaf for the rest of that reply) | The listener read the player's loudness record while the sound-card thread was writing to it. It reads a copy now, and one odd frame can never end the listening (a "listener hiccup" line is logged and it carries on). Tested with a thread hammering the record |
+| "File Explorer is running cmd, python. Close it anyway?" | Explorer is the parent of everything launched from it (including JARVIS). Launchers (Explorer, the Windows shell) are now judged on their own process only |
+| "The time is now 8:45 AM" tacked on after unrelated chat answers (twice in the log) | The clock was handed to the chat model with every message. It is now given only when the question mentions time, a date, a day, a month, and the like |
+| (her log) "open downloads on file explorer" looked for an app called "downloads on file explorer" | Folder phrasing now covers "in / on file explorer", "file explorer to / at X", "take me to / navigate to / go to X" for the usual folder names (before the journey rule, so "take me to my pictures" is not a trip) |
+
+**Many ways of saying it** (her standing rule: every feature gets aliases): `jarvis/router_system.py` now holds all the Phase 3 and 4
+sentence parsing, built on a small **normaliser**: a toggle with its state at the end is moved to the front ("turn the Bluetooth off"
+= "turn off Bluetooth"), and the verbs are folded together (shut off / power off / switch off / disable / deactivate / stop / kill;
+switch on / power on / enable / activate / start). Padding is dropped: okay, so, now, can you, could you please, I want you to,
+go ahead and, just, you can, let's, please, for me, right now. New and widened wordings include: the JARVIS screen (show me your
+face / yourself, let me see you, I want to see you, come up, where are you, reveal yourself...), what is open (what all is open,
+which app am I in...), closing (quit, exit, kill, terminate, dismiss, get rid of, shut X down, turn X off, close both X and Y,
+close it / that / this one, close all of them, end all tasks...), volume (louder, quieter, too loud, I can't hear you, speak up,
+crank it up, max / half / zero volume, sound on / off, unmute), storage and memory (how much space is left on my laptop...),
+system check, settings (is my wifi connected, what network am I on, am I online...), lock (secure my laptop, lock the device),
+folders, "read the rest", "finish reading". App names have aliases too (the browser, calc, files, vscode, visual studio code,
+microsoft word, music, notes, the claude app...).
+* **A test table of about 600 base phrasings x 15 paddings** (`tests/test_phrasings.py`, 6,500 cases, 7 seconds) proves it, plus
+  a table of ordinary sentences that must NOT become commands ("how do I lock a bike", "the volume of a sphere", "my internet provider
+  is expensive") and a table of the old commands that must keep their meaning.
+* **"Say it another way"** (the safety net for wordings no rule knows): if no rule and no second opinion understood a sentence and it
+  sounds like a request, the local language model rewrites it as one of 30 exact commands and **the rules run that** (the model never
+  acts by itself). Tried live on this laptop: 21 of 24 paraphrases right ("get Claude out of here" -> close claude, "my ears hurt, it's
+  blaring" -> volume down, "how much room is left on my hard drive" -> check my storage, "is the bluetooth thing working"), 0 of 13
+  ordinary sentences wrongly turned into commands, about 1.1 s per call. Safeguards: it can never lead to "close everything" (it once
+  turned "hide yourself" into that) or to opening apps, searching, shut down or restart; the engine prints `(understood as)` with the
+  rewritten command so a wrong guess is visible; an offline model simply falls through to the old behaviour.
+
+**Tests:** 7,329 quick tests (new: `tests/test_phrasings.py`, `tests/test_fixes7.py`) and the 12 replays of her recorded voice pass.
+
+**Not done:** Calculator keypresses ("let's calculate it" after opening Calculator still says it cannot yet); Wi-Fi / brightness / shut
+down / restart. Her next ask: Phase 5.

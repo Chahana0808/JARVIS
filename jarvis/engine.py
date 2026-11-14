@@ -33,6 +33,15 @@ from .speak import Voice
 from .stt import Transcriber
 
 _COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
+# The clock is only handed to the language model when the question is about time or dates: given it every time, the
+# small model kept announcing "The time is now 8:58 AM" after unrelated answers (seen in C's live log).
+_TIME_TALK = re.compile(r"\b(?:time|date|day|today|tonight|tomorrow|yesterday|week|weekend|month|year|morning|afternoon|evening|"
+                        r"night|late|early|clock|o'?clock|birthday|schedule|holiday|monday|tuesday|wednesday|thursday|friday|"
+                        r"saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b",
+                        re.IGNORECASE)
+# What the language model's "say it another way" may lead to (everything else must be asked for in words the rules know)
+_REWRITE_OK = {"show_hud", "windows", "close_apps", "open_folder", "status", "setting", "bluetooth", "volume", "screen", "resume",
+               "time", "date", "briefing_weather", "briefing_news", "briefing_markets"}
 _MY_SCREEN = "The JARVIS screen"             # how system.py names JARVIS's own window (always protected)
 _SYSTEM_INTENTS = {"windows", "close_apps", "status", "screen", "bluetooth", "volume", "setting", "open_folder",
                    "not_allowed"}                                                       # Phase 4
@@ -198,7 +207,9 @@ class Jarvis:
                            config={"home": self.home_city, "topics": self.briefings.topics,
                                    "user": getattr(self.persona, "user_name", "C"),
                                    "voice": str(getattr(self.cfg.voice, "name", "")),
-                                   "brain": str(getattr(self.cfg.llm, "model", "")), "wake": "hey_jarvis"})
+                                   "brain": str(getattr(self.cfg.llm, "model", "")), "wake": "hey_jarvis",
+                                   "grace": [float(getattr(cfg, "grace_seconds", 4.5)),
+                                             float(getattr(cfg, "grace_wide_seconds", 9))]})
             self.hud.start()
             self.hud.publish("state", {"orb": "sleeping"})
         if open_window:
@@ -325,6 +336,13 @@ class Jarvis:
                 if cmd:
                     cmd.source = "careful"
 
+        # Slow path 1b: "say it another way". If no rule understood the sentence but it sounds like a request, the language model
+        # rewrites it as one of the commands the rules know ("get Claude out of here" -> "close claude"), and the RULES run that.
+        if cmd is None and router.clean(heard, follow_up) and router.might_be_a_command(heard):
+            cmd = self._rewritten(heard, follow_up)
+            if cmd is not None:
+                heard_by = "rewritten"
+
         # Slow path 2: the language model.
         if cmd is None:
             if not router.clean(heard, follow_up):
@@ -370,6 +388,22 @@ class Jarvis:
         if then:                              # "open calculator AND calculate 5 x 5": now the second half
             return self.handle(then, follow_up=follow_up)
         return keep_listening
+
+    def _rewritten(self, text: str, follow_up: bool = False) -> Command | None:
+        """The language model's "say it another way" (see llm.Brain.rewrite). Only commands that are safe to reach this way are
+        accepted: never "close everything" (that needs your own clear words), never anything that opens an app or searches."""
+        try:
+            said = self.brain.rewrite(router.strip_wake_words(text, follow_up))
+        except BrainOffline:
+            return None
+        if not said:
+            return None
+        cmd = router.route_rules(said, follow_up=True)
+        if cmd is None or cmd.intent not in _REWRITE_OK or (cmd.intent == "close_apps" and cmd.args.get("all")):
+            return None
+        self.emit("heard", f"{said}   (understood as)")
+        cmd.source = "llm"
+        return cmd
 
     def _ask_brain_to_route(self, text: str) -> Command:
         try:
@@ -763,8 +797,9 @@ class Jarvis:
                  "front": a["front"], "protected": a["protected"], "closing": a["name"] in closing} for a in apps]
 
     def _show_sheet(self, data: dict):
-        """Put a system-control sheet on the screen (opening and raising the screen if need be)."""
-        self._show_hud_for_briefing()
+        """Put a system-control sheet on the JARVIS screen IF it is already open. It is never opened or brought in front
+        for these (C's rule: asking "what's on my screen" or opening a folder must not make the JARVIS screen jump up);
+        the spoken answer is complete without it."""
         self._to_hud("briefing", data)
 
     def _system(self, cmd: Command):
@@ -1237,7 +1272,7 @@ class Jarvis:
             # This runs in the voice's background thread, so problems are noted here
             # and dealt with below rather than raised.
             try:
-                for sentence in self.brain.chat(text, name, now=self._now_note()):
+                for sentence in self.brain.chat(text, name, now=self._now_note() if _TIME_TALK.search(text) else ""):
                     self.emit("jarvis", sentence)
                     spoken.append(sentence)
                     yield sentence
