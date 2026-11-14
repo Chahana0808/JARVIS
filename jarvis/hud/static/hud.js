@@ -301,16 +301,19 @@ const WIDE = new Set(["digest", "deep", "news", "markets"]);       // sheets tha
 const SYS = new Set(["windows", "confirm", "status", "action"]);   // system-control sheets (system.js)
 function closeSheet() {
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
-  S.sheet = null;
+  S.sheet = null; S.hover = false;
   Sheets.caption("");
+  $(".autoclose").style.visibility = "hidden";
   $("#overlay").hidden = true;
 }
-function openSheet(kind, html, autoCloseMs) {
+/* maxMs is only a safety net. A sheet really goes away when he has finished speaking (see idleClose below), or as soon as
+   the question it asked has been answered. */
+function openSheet(kind, html, maxMs) {
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
   const changed = S.sheet !== kind;
   S.sheet = kind;
   $("#sheet-body").innerHTML = html;
-  const ov = $("#overlay"), bar = $("#autoclose-bar");
+  const ov = $("#overlay");
   if (ov.hidden) { ov.hidden = false; }
   const sheet = $(".sheet");
   sheet.classList.toggle("wide", WIDE.has(kind));
@@ -318,26 +321,33 @@ function openSheet(kind, html, autoCloseMs) {
   sheet.classList.toggle("small", kind === "action");
   sheet.classList.toggle("loading", kind === "loading");
   if (changed) { sheet.style.animation = "none"; void sheet.offsetWidth; sheet.style.animation = ""; }
-  bar.style.transition = "none"; bar.style.transform = "scaleX(1)";
-  $(".autoclose").style.visibility = autoCloseMs ? "visible" : "hidden";
-  if (autoCloseMs) {
-    requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `transform ${autoCloseMs}ms linear`; bar.style.transform = "scaleX(0)"; }));
-    S.sheetTimer = setTimeout(closeSheet, autoCloseMs);
-  }
+  $(".autoclose").style.visibility = "hidden";
+  if (maxMs) S.sheetTimer = setTimeout(closeSheet, maxMs);
   countUp($("#sheet-body"));
   Sheets.focus(S.focus);
 }
-/* A long briefing stays up while JARVIS is reading it, and closes itself a couple of minutes after he has finished. */
-function idleClose(ms = 150000) {
+/* Sheets are visitors (C's rule): they leave by themselves a few seconds after he has finished speaking, and at once when a
+   question they asked (which Chrome profile? close these apps?) has been answered. Questions wait for the answer, and a
+   sheet you are pointing at stays while you read it. */
+const DECISION = new Set(["choices", "confirm", "loading"]);
+const GRACE = { small: 4500, wide: 9000 };                       // milliseconds after the last word (settings: hud.grace_seconds)
+function idleClose(ms) {
   clearTimeout(S.idleTimer);
-  if (WIDE.has(S.sheet)) S.idleTimer = setTimeout(closeSheet, ms);
+  const bar = $("#autoclose-bar");
+  if (!S.sheet || DECISION.has(S.sheet) || S.hover) { $(".autoclose").style.visibility = "hidden"; return; }
+  ms = ms || (WIDE.has(S.sheet) ? GRACE.wide : GRACE.small);
+  bar.style.transition = "none"; bar.style.transform = "scaleX(1)";
+  $(".autoclose").style.visibility = "visible";
+  requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `transform ${ms}ms linear`; bar.style.transform = "scaleX(0)"; }));
+  S.idleTimer = setTimeout(closeSheet, ms);
 }
 $("#close").addEventListener("click", closeSheet);
 $(".scrim").addEventListener("click", closeSheet);
 addEventListener("keydown", (e) => { if (e.key === "Escape") { if (S.orb === "speaking") stopSpeaking(); else closeSheet(); } });
 $(".sheet").addEventListener("mouseenter", () => {           // reading? then don't close it under the reader
-  clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer); $(".autoclose").style.visibility = "hidden";
+  S.hover = true; clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer); $(".autoclose").style.visibility = "hidden";
 });
+$(".sheet").addEventListener("mouseleave", () => { S.hover = false; if (S.orb !== "speaking") idleClose(3500); });
 
 function weatherSheet(d) {
   const c = d.current, days = d.days;
@@ -410,7 +420,7 @@ function onEvent(ev) {
   switch (kind) {
     case "state":
       setOrb(data.orb, data.detail);
-      if (data.orb === "speaking") { clearTimeout(S.idleTimer); } else if (data.orb !== "thinking") idleClose();
+      if (data.orb === "speaking") { clearTimeout(S.idleTimer); $(".autoclose").style.visibility = "hidden"; } else if (data.orb !== "thinking") idleClose();
       break;
     case "emit": {
       const { state, detail } = data;
@@ -431,28 +441,24 @@ function onEvent(ev) {
     case "briefing":
       if (!fresh) break;
       S.focus = null;
-      if (data.type === "weather") openSheet("weather", weatherSheet(data), 45000);
-      else if (data.type === "news") { S.topics = data.topics || S.topics; openSheet("news", newsSheet(data), 0); }
-      else if (data.type === "digest") { S.topics = data.topics || S.topics; openSheet("digest", Sheets.digest(data), 0); }
-      else if (data.type === "deepdive") openSheet("deep", Sheets.deep(data), 0);
-      else if (data.type === "markets") openSheet("markets", marketsSheet(data), 0);
-      else if (data.type === "windows") openSheet("windows", SystemSheets.windows(data), 45000);
-      else if (data.type === "confirm") openSheet("confirm", SystemSheets.confirm(data), 60000);
-      else if (data.type === "status") openSheet("status", SystemSheets.status(data), 40000);
-      else if (data.type === "action") openSheet("action", SystemSheets.action(data), 9000);
+      if (data.type === "weather") openSheet("weather", weatherSheet(data), 120000);
+      else if (data.type === "news") { S.topics = data.topics || S.topics; openSheet("news", newsSheet(data), 300000); }
+      else if (data.type === "digest") { S.topics = data.topics || S.topics; openSheet("digest", Sheets.digest(data), 300000); }
+      else if (data.type === "deepdive") openSheet("deep", Sheets.deep(data), 300000);
+      else if (data.type === "markets") openSheet("markets", marketsSheet(data), 300000);
+      else if (data.type === "windows") openSheet("windows", SystemSheets.windows(data), 90000);
+      else if (data.type === "confirm") openSheet("confirm", SystemSheets.confirm(data), 120000);
+      else if (data.type === "status") openSheet("status", SystemSheets.status(data), 90000);
+      else if (data.type === "action") openSheet("action", SystemSheets.action(data), 30000);
       else if (data.type === "dismiss") closeSheet();
-      idleClose();
       break;
     case "travel":
       S.travel = { data, t: ev.t };
-      if (fresh) openSheet("travel", `<h1>Trip</h1>${travelBlock(data)}`, 30000);
+      if (fresh) openSheet("travel", `<h1>Trip</h1>${travelBlock(data)}`, 90000);
       break;
     case "choices":
       if (data.items && data.items.length) { if (fresh) openSheet("choices", choicesSheet(data), 0); }
-      else if (S.sheet === "choices") {
-        if (S.travel && Date.now() / 1000 - S.travel.t < 90) openSheet("travel", `<h1>Trip</h1>${travelBlock(S.travel.data)}`, 20000);
-        else closeSheet();
-      }
+      else if (S.sheet === "choices") closeSheet();                 // the question was answered: the list goes away
       break;
     case "system": onSystem(data); break;
   }
@@ -476,6 +482,7 @@ function connect() {
     if (cfg.voice) $("#co-voice").textContent = String(cfg.voice).replace(/^[a-z]{2}_/, "");
     if (cfg.brain) $("#co-brain").textContent = String(cfg.brain).split(":")[0];
     if (cfg.wake) $("#co-wake").textContent = cfg.wake;
+    if (cfg.grace) { GRACE.small = cfg.grace[0] * 1000; GRACE.wide = cfg.grace[1] * 1000; }
   } catch { /* the screen still works with defaults */ }
   setTimeout(() => document.body.classList.remove("booting"), 200);
   connect();

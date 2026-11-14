@@ -44,6 +44,25 @@ _ROUTE_PROMPT = (
     "apps is an empty list unless intent is open_apps."
 )
 
+# The "say it another way" net. When no rule understands a sentence, the model rewrites it as ONE of the exact commands the
+# rules know (or "none"). The rules then run it, so the model never decides facts or actions on its own.
+_REWRITE_SCHEMA = {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}
+_REWRITE_PROMPT = (
+    "You turn a spoken sentence into one exact command for a laptop assistant, or the word none. Answer with JSON only: "
+    '{"command": "..."}. The commands (replace <app> with the app name, <folder> with the folder name, <number> with a number):\n'
+    "show your screen | what's open | which window is in front | which video is playing | close <app> | close <app> and <app> | "
+    "close everything | close this window | open the <folder> folder | check my storage | check my memory | check my cpu | "
+    "how is my laptop doing | is my internet on | which wifi am i connected to | is my energy saver on | is my hotspot on | "
+    "is night light on | is airplane mode on | is bluetooth on | turn bluetooth on | turn bluetooth off | volume up | volume down | "
+    "mute | unmute | set the volume to <number> | lock my laptop | continue | what time is it | what's the weather | "
+    "what's the news | how is the stock market doing\n"
+    'Examples: "now close claude" -> close claude. "get rid of the calculator" -> close calculator. "i cannot hear you" -> volume up. '
+    '"where are you" -> show your screen. "shut the bluetooth off" -> turn bluetooth off. "show me what i have running" -> what is open. '
+    '"secure my machine" -> lock my laptop. "is my wifi connected" -> which wifi am i connected to. "tell me a joke" -> none. '
+    '"what is the capital of france" -> none. "open spotify" -> none. Use none for conversation, questions about the world, '
+    "opening apps or websites, searches, and anything not in the list."
+)
+
 # Tags the model may answer with during chat, and the skill each one stands for.
 TAGS = {"TIME": "time", "DATE": "date", "BATTERY": "battery", "BYE": "farewell"}
 _TAG = re.compile(r"^\W*\[?\s*(TIME|DATE|BATTERY|BYE)\s*\]", re.IGNORECASE)
@@ -214,6 +233,27 @@ class Brain:
         except Exception as exc:
             self._server_ok = False                  # check again (and restart) next time
             raise BrainOffline(str(exc)) from exc
+
+    def rewrite(self, text: str) -> str:
+        """Say a sentence the rules did not understand as one of the commands they do know. "" if it is not one."""
+        try:
+            import ollama
+
+            self.ensure_server()
+            reply = ollama.chat(
+                model=self.cfg.model,
+                messages=[{"role": "system", "content": _REWRITE_PROMPT}, {"role": "user", "content": text}],
+                format=_REWRITE_SCHEMA,
+                options={"temperature": 0, "num_ctx": 2048, "num_predict": 40},
+                keep_alive=self.cfg.keep_alive,
+            )
+            command = str(json.loads(reply["message"]["content"]).get("command", "")).strip().lower()
+        except (ValueError, KeyError, AttributeError):
+            return ""
+        except Exception as exc:
+            self._server_ok = False
+            raise BrainOffline(str(exc)) from exc
+        return "" if command in ("none", "") or "<" in command else command
 
     def chat(self, text: str, name: str | None = None, now: str = ""):
         """Yield JARVIS's reply one finished sentence at a time, as the model writes it.

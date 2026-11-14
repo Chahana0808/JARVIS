@@ -23,7 +23,7 @@ CASES = [
     ("close calculator", "close_apps", {"names": ["calculator"], "all": False}),
     ("close file explorer", "close_apps", {"names": ["file explorer"], "all": False}),
     ("please close Spotify and Zoom", "close_apps", {"names": ["spotify", "zoom"], "all": False}),
-    ("Now, can you close the calculator and WhatsApp?", "close_apps", {"names": ["the calculator", "whatsapp"], "all": False}),
+    ("Now, can you close the calculator and WhatsApp?", "close_apps", {"names": ["calculator", "whatsapp"], "all": False}),
     ("close everything", "close_apps", {"names": [], "all": True}),
     ("Turn off all the open apps and end all tasks", "close_apps", {"names": [], "all": True}),
     ("Turn up all the open apps and end all tasks.", "close_apps", {"names": [], "all": True}),   # a real mishearing
@@ -132,7 +132,7 @@ class FakeApi(DryApi):
     def hung(self, hwnd):
         return hwnd in self.hung_windows
 
-    def probe(self, pids, seconds=0.6):
+    def probe(self, pids, seconds=0.6, descend=True):
         cpu, tasks = 0, []
         for pid in pids:
             seen = self.load.get(pid, {})

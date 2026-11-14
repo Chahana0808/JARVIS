@@ -40,7 +40,9 @@ _J_PREFIX = re.compile(r"^\s*(?:hey[\s,]+)?(?:j|jay|g|gee)\b[\s,.!?]+", re.IGNOR
 _POLITE = re.compile(r"\b(?:please|kindly|for me)\b", re.IGNORECASE)
 # ...and request openers, dropped only at the START ("can you open Word"), so that
 # "what can you do" keeps its meaning.
-_POLITE_OPENER = re.compile(r"^(?:can you|could you|would you|will you|i want you to|i need you to|i'd like you to)\b[\s,]*")
+_POLITE_OPENER = re.compile(r"^(?:can you|could you|would you|would you mind|will you|i want you to|i need you to|i'd like you to|i would like you to|"
+                            r"go ahead and|go on and|just|you can|you could|you should|why don't you|do me a favou?r and|how about you|"
+                            r"let's|let us|try to|try and)\b[\s,]*")
 _LEADING_FILLER = re.compile(r"^(?:(?:hey|hi|hello|ok|okay|so|uh|um|well|now|and|then|alright|all right)[\s,]+)+")
 
 # Whisper invents these when it hears only noise. Ignored in the follow-up window.
@@ -186,9 +188,13 @@ def clean(text: str, follow_up: bool = False) -> str:
     # and colons inside numbers ("2.5 times 4", "10:24").
     text = re.sub(r"[!?;\"]|(?<!\d)[.:]|[.:](?!\d)", " ", text)
     text = re.sub(r"\s+", " ", text).strip(" ,")
-    text = _LEADING_FILLER.sub("", text)         # "hey, so, open word" -> "open word"
-    text = _POLITE_OPENER.sub("", text)          # "can you open word" -> "open word"
+    for _ in range(3):                           # "okay, can you just go ahead and open word" -> "open word"
+        text = _LEADING_FILLER.sub("", text)     # "hey, so, open word" -> "open word"
+        text = _POLITE_OPENER.sub("", text)      # "can you open word" -> "open word"
     text = _POLITE.sub(" ", text)                # "open word for me, please" -> "open word"
+    text = re.sub(r"^(close|open|launch|start|quit|exit|lock|mute|show|turn|switch|set|go|play|search|find|check|kill|end),\s+", r"\1 ", text.strip())   # "close, claude"
+    trimmed = re.sub(r"\s+(?:right now|now)$", "", text.strip())             # "turn the volume up now"
+    text = trimmed if trimmed not in ("not", "no", "nope", "") and not trimmed.endswith(" for") else text   # ("not now", "for now" stay)
     return re.sub(r"\s+", " ", text).strip(" ,")
 
 
@@ -217,127 +223,21 @@ _LATER = [
         r"\b(?:wi-?fi|brightness|shut ?down (?:the |my )?(?:laptop|computer|pc)|restart|reboot|hibernate)\b")),
 ]
 
-# --- system control (Phase 4) -------------------------------------------------------------
-_CLOSE_VERB = r"(?:close|quit|exit|end|kill|terminate|turn (?:off|of|up)|switch off|shut(?: down)?)"
-_THINGS = r"(?:apps?|applications?|programs?|windows?|tasks?|things|everything)"
-_WIN_LIST = re.compile(
-    r"\b(?:what|which)\b.*\b(?:apps?|windows?|programs?|applications?)\b.*\b(?:open|running|opened)\b|"
-    r"\bwhat(?:'s| is| do i have| have i got) (?:currently |now )?(?:open|running)\b|\bwhat am i running\b|"
-    r"\b(?:show|list|tell) (?:me )?(?:all )?(?:the |my )?(?:open |running )?(?:apps|windows|programs)\b")
-_WIN_FRONT = re.compile(
-    r"\b(?:which|what)\b.*\b(?:window|app|program)\b.*\b(?:front|active|focus|top|using|looking at|up|showing|on screen|on my screen)\b|"
-    r"\bwhat am i (?:looking at|doing)\b|\bwhat(?:'s| is) (?:on|in) (?:my |the )?(?:screen|front)\b")
-_PLAYING = re.compile(r"\b(?:which|what)\b.*\b(?:video|song|track|music|playing|watching|listening)\b")
-_STATUS_THING = re.compile(r"\b(?:storage|disk space|disk|hard (?:drive|disk)|ssd|drive space|ram|memory|cpu|processor)\b")
-_STATUS_CUE = re.compile(r"\b(?:how much|how is|how are|how's|check|look(?:ing)? at|what(?:'s| is)|show|tell me|any|is my|usage|"
-                         r"free|left|space|status|full|using|performance)\b")
-_STATUS_WHOLE = re.compile(r"\bsystem (?:status|info|information|health|stats)\b|\bhow(?:'s| is) (?:my |the )?(?:laptop|computer|pc|"
-                           r"system|machine)\b|\b(?:laptop|computer|pc) (?:status|health|performance)\b")
-_VOLUME = re.compile(r"\b(?:volume|louder|quieter|softer|mute|unmute)\b|\bturn (?:it|that|the music|the sound) (?:up|down)\b")
-
-
-_SETTINGS = [
-    ("energy_saver", re.compile(r"\b(?:energy|battery|power) sav(?:er|ing|e)\b")),
-    ("hotspot", re.compile(r"\b(?:hot ?spot|tethering)\b")),
-    ("night_light", re.compile(r"\b(?:night ?light|blue light)\b")),
-    ("airplane", re.compile(r"\b(?:air ?plane|aeroplane|flight) mode\b")),
-    ("wifi", re.compile(r"\b(?:wi-?fi|wireless)\b")),
-    ("internet", re.compile(r"\b(?:internet|online|network)\b")),
-]
-_CHANGE = re.compile(r"\b(?:turn|switch|put|set|enable|disable|toggle|start|stop|activate|deactivate)\b")
-_ASKING = re.compile(r"^(?:is|are|am|do|does|which|what|what's|whats|check|tell me|how's|hows|can you (?:check|see|tell|read)|"
-                     r"(?:okay|ok|alright|so|and) )|\bconnected\b|\bturned on\b|\bswitched on\b|\b(?:on|off) (?:right now|now)\b")
-
-
-def _parse_setting(t: str):
-    """Questions about settings are answered (read-only). Changing them is politely declined."""
-    for name, pattern in _SETTINGS:
-        if pattern.search(t):
-            if _CHANGE.search(t) and not _ASKING.search(t.replace("turned on", "").replace("switched on", "")):
-                if name in ("wifi", "internet"):
-                    return None                                         # "turn the wifi off": handled as not yet
-                return Command("not_allowed", {"what": name})
-            if _ASKING.search(t) and not re.search(r"\b(?:news|weather|market|stock|search|open)\b", t):
-                return Command("setting", {"name": "wifi" if name == "internet" and re.search(r"\b(?:which|what|name)\b", t) else name})
-            return None
-    return None
-
-
-_FOLDER_WORDS = r"(?:pictures|photos|documents|downloads?|desktop|music|videos|movies|onedrive|this pc|my computer|recycle bin|[a-z] drive)"
+# --- system control (Phase 4): the parsing lives in router_system.py (many ways of saying each thing) ------------
+def parse_system(t: str):
+    from .router_system import parse_system as parse
+    return parse(t)
 
 
 def parse_folder(t: str):
-    """"open the pictures folder", "open file explorer and open the downloads folder in it", "open my documents"."""
-    verb = r"(?:please )?(?:open|show|go to|navigate to|take me to|bring up|launch|start)(?: me)?"
-    name = r"[a-z0-9:_.' -]+?"
-    for pattern in (
-        rf"{verb} (?:the |my )?(?:file )?explorer(?: and| then)?(?: open| go to| navigate to| show)? (?:the |my )?(?P<f>{name})(?: folder| directory)?(?: in (?:it|there))?",
-        rf"{verb} (?:the |my )?(?P<f>{name})(?: folder| directory)(?: in (?:it|file explorer|explorer|the file explorer))?",
-        rf"(?:open|go to|show)(?: me)? (?:the |my )?(?P<f>{_FOLDER_WORDS})",
-    ):
-        if m := re.fullmatch(pattern, t):
-            folder = m.group("f").strip()
-            if folder and folder not in ("the", "a", "file", "explorer", "it", "that"):
-                return Command("open_folder", {"name": folder}, tier=1)
-    return None
+    from .router_system import parse_folder as parse
+    return parse(t)
 
 
-def parse_system(t: str):
-    """Phase 4 commands: what is open, closing apps, laptop status, Bluetooth, locking, volume. None if not one."""
-    if re.search(r"\bbluetooth\b", t) and not re.match(r"(?:please )?(?:open|launch|show)\b", t):
-        if re.search(r"\b(?:is|are|check|status|connected|state)\b", t) and not re.search(r"\b(?:turn|switch|put|enable|disable)\b", t):
-            return Command("bluetooth", {"state": None})
-        if re.search(r"\b(?:off|disable|deactivate)\b", t):
-            return Command("bluetooth", {"state": "off"}, tier=1)
-        if re.search(r"\b(?:on|enable|activate|start)\b", t):
-            return Command("bluetooth", {"state": "on"}, tier=1)
-        return Command("bluetooth", {"state": None})
-    if re.search(r"\block\b.*\b(?:screen|laptop|computer|pc|system|windows)\b", t):
-        return Command("screen", {"kind": "lock"}, tier=1)
-    # C's rule: JARVIS only LOCKS the screen. No turning the display off, no screen saver.
-    if re.search(r"\b(?:turn|switch|put|shut) off (?:the |my )?(?:screen|display|monitor)\b|\b(?:screen|display) off\b|\bscreen ?saver\b|"
-                 r"\b(?:sleep|hibernate) (?:the )?(?:screen|display)\b", t):
-        return Command("not_allowed", {"what": "screen"})
-    # Settings JARVIS may READ (never change): internet, Wi-Fi, energy saver, hotspot, night light, airplane mode
-    if setting := _parse_setting(t):
-        return setting
-    if _VOLUME.search(t) and not re.search(r"\b(?:news|weather|market)\b", t):
-        if m := re.search(r"\b(?:set|put|make|change)?\s*(?:the )?volume (?:to|at)\s+(\d{1,3})\b|\bvolume (\d{1,3})\b", t):
-            return Command("volume", {"action": "set", "level": int(m.group(1) or m.group(2))}, tier=1)
-        steps = 3 if re.search(r"\b(?:little|bit|slightly|touch)\b", t) else 10 if re.search(r"\b(?:lot|much|way|max)\b", t) else 5
-        if re.search(r"\bunmute\b", t):
-            return Command("volume", {"action": "unmute"}, tier=1)
-        if re.search(r"\bmute\b", t):
-            return Command("volume", {"action": "mute"}, tier=1)
-        if re.search(r"\b(?:up|louder|increase|raise|higher|more)\b", t):
-            return Command("volume", {"action": "up", "steps": steps}, tier=1)
-        if re.search(r"\b(?:down|quieter|softer|decrease|lower|reduce|less)\b", t):
-            return Command("volume", {"action": "down", "steps": steps}, tier=1)
-    if _PLAYING.search(t) and not re.search(r"\b(?:news|weather|market|stock)\b", t):
-        return Command("windows", {"mode": "playing"})
-    if _WIN_FRONT.search(t):
-        return Command("windows", {"mode": "front"})
-    if _WIN_LIST.search(t):
-        return Command("windows", {"mode": "list"})
-    # Closing: "close calculator", "close spotify and zoom", "close everything", "turn off all the open apps and end all tasks"
-    if re.search(rf"\b{_CLOSE_VERB}\b.*\b(?:all|every|everything)\b", t) and re.search(rf"\b{_THINGS}\b", t) \
-            or re.fullmatch(rf"(?:please )?{_CLOSE_VERB} (?:down )?everything", t):
-        return Command("close_apps", {"names": [], "all": True}, tier=2)
-    if m := re.fullmatch(rf"(?:please )?(?:close|quit|exit|end|kill|terminate|shut(?: down)?) (?P<x>.+?)(?: please)?", t):
-        target = m.group("x").strip()
-        if re.fullmatch(r"(?:this|the (?:current|front|active|top)|that)(?: (?:window|app|program|application))?|"
-                        r"(?:this|the current|the front|the active) (?:window|app|program)", target):
-            return Command("close_apps", {"names": [], "all": False, "front": True}, tier=1)
-        if not re.search(r"\b(?:jarvis|tab|tabs|door|conversation|chat|loop|deal|gap|laptop|computer|pc|machine|system|device)\b", target):
-            names = [n.strip() for n in re.split(r",|\band\b|\bthen\b|\bplus\b", target) if n.strip()]
-            if 0 < len(names) <= 4:
-                return Command("close_apps", {"names": names, "all": False}, tier=1)
-    if _STATUS_WHOLE.search(t):
-        return Command("status", {"focus": "all"})
-    if _STATUS_THING.search(t) and _STATUS_CUE.search(t):
-        focus = ("storage" if re.search(r"storage|disk|drive|ssd", t) else "memory" if re.search(r"\bram\b|memory", t) else "cpu")
-        return Command("status", {"focus": focus})
-    return None
+def parse_show_hud(t: str):
+    from .router_system import parse_show_hud as parse
+    return parse(t)
+
 
 # --- briefings: weather, news, markets -------------------------------------------------
 _WEATHER_WORDS = re.compile(r"\b(?:weather|forecast|rain|raining|rainy|temperature|how hot|how cold|climate)\b")
@@ -603,6 +503,22 @@ _SKILL_HINT = re.compile(
     r"finished|later)\b")
 
 
+# Words that suggest a sentence MIGHT be a request for one of the things JARVIS does, said in a way no rule knows. Only then is the
+# language model asked to say it another way (about a second), so ordinary conversation is not slowed down.
+_COMMANDISH = re.compile(
+    r"\b(?:open|close|quit|exit|kill|end|dismiss|hide|show|reveal|display|lock|secure|turn|switch|put|set|make|get rid|shut|stop|start|"
+    r"volume|louder|quieter|softer|loud|quiet|silent|sound|audio|mute|hear|bluetooth|blue tooth|wifi|wi-fi|wireless|internet|network|online|"
+    r"storage|disk|drive|memory|ram|cpu|processor|slow|laptop|computer|machine|folder|photos|pictures|downloads|documents|desktop|window|"
+    r"windows|app|apps|program|programs|screen|face|dashboard|yourself|battery saver|energy|hotspot|night light|airplane|flight|playing|"
+    r"song|video|continue|resume|rest|where|running|doing|get|take|pull|bring|blaring|ears|too|hurts|hurt|whisper|can you|could you|"
+    r"would you|please|i want you|i need you|go ahead)\b")
+
+
+def might_be_a_command(text: str) -> bool:
+    cleaned = clean(text)
+    return 1 <= len(cleaned.split()) <= 14 and bool(_COMMANDISH.search(cleaned))
+
+
 def has_skill_hint(text: str) -> bool:
     cleaned = clean(text)
     return len(cleaned.split()) <= 14 and bool(_SKILL_HINT.search(cleaned))
@@ -668,6 +584,8 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
                     r"finish|keep reading|keep talking|read on)(?: please)?(?: (?:with|reading|talking|the|my|that|it|where you left off|"
                     r"from where you (?:left off|stopped)|what you were (?:saying|reading)))*(?: (?:news|market|markets|stocks?|"
                     r"weather|briefing|story|stories|headlines|summary|analysis|report))?|where were we|what were you saying|"
+                    r"(?:read|tell me|give me|finish|say|play)(?: me)?(?: the)? (?:rest|remaining|remainder)(?: of (?:it|that|the (?:news|market|story|summary)))?|"
+                    r"finish (?:reading|it|that|the (?:news|market|story))|"
                     r"(?:pick|carry|go|start) (?:up|on|back) (?:from )?where you (?:left off|stopped)|continue (?:from )?where you (?:left off|stopped))"
                     r"(?: please)?", t):
         return Command("resume")
@@ -712,6 +630,16 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
             args["then"] = re.sub(r"^\s*and\s+(?:then\s+)?", "", m.group("rest")) + f" on my {m.group('p')} profile"
         return Command("open_apps", args, tier=1)
 
+    # The JARVIS screen ("show me your face", "where are you"), folders in File Explorer ("open the pictures folder", "take me to
+    # my downloads") and system control (what is open, closing apps, status, Bluetooth, locking, volume) come before journeys,
+    # so "take me to my pictures" is a folder and not a trip.
+    if hud := parse_show_hud(t):
+        return hud
+    if folder := parse_folder(t):
+        return folder
+    if system := parse_system(t):
+        return system
+
     # Journeys: "how long does it take to get to Mumbai", "directions to Delhi", "how far is Goa"
     # (checked before the clock, so "what time will it take..." is not "what time is it")
     trip = parse_travel(t)
@@ -740,15 +668,6 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         if profile:
             search["profile"] = profile
         return Command("web_search", search, tier=1)
-
-    # Folders in File Explorer: "open the pictures folder" (before "open ...", which would look for an app)
-    if folder := parse_folder(t):
-        return folder
-
-    # System control (Phase 4): what is open, closing apps, laptop status, Bluetooth, locking, volume
-    system = parse_system(t)
-    if system:
-        return system
 
     # Open apps and websites: "open whatsapp, linkedin and spotify"
     m = _OPEN.match(t)

@@ -125,13 +125,19 @@ class BargeIn:
             frame = self.source.read(0.1)
             if frame is None or len(frame) != FRAME:
                 continue
-            if self.step(frame, getattr(self.source, "frame_wall", 0.0) or self.clock()):
-                return
+            try:
+                if self.step(frame, getattr(self.source, "frame_wall", 0.0) or self.clock()):
+                    return
+            except Exception as exc:                  # one odd frame must never end the listening for the whole reply
+                self._say(f"({type(exc).__name__})", "listener hiccup, carrying on")
 
     def _out_at(self, wall: float) -> float:
         """How loud his voice should be in this frame's echo: what he was playing `lag` seconds ago."""
         if self.out_window is not None:
-            return float(self.out_window(wall - FRAME_S - self.lag, wall - self.lag))
+            try:
+                return float(self.out_window(wall - FRAME_S - self.lag, wall - self.lag))
+            except Exception as exc:                  # (the sound card thread was writing: use the instant level this once)
+                self._say(f"({type(exc).__name__})", "listener hiccup, carrying on")
         return float(self.out_level())
 
     def _fit(self):
@@ -182,7 +188,10 @@ class BargeIn:
         if not self._segment and not loud:
             self._echo_frames.append((wall, level))        # nobody else speaking: this is his echo and the room
             if self._frames % 12 == 0:
-                self._fit()
+                try:
+                    self._fit()
+                except Exception as exc:
+                    self._say(f"({type(exc).__name__})", "listener hiccup, carrying on")
         if self._segment:
             self._segment.append(frame)
             if out > 0.01:

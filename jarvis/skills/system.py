@@ -42,11 +42,32 @@ DEFAULT_PROTECTED = {
     "python", "pythonw", "py", "windowsterminal", "wt", "cmd", "powershell", "pwsh", "conhost", "openconsole",
     "searchhost", "startmenuexperiencehost", "shellexperiencehost", "textinputhost", "lockapp",
 }
+# Other names people use for apps (a spoken name is matched against these as well as the real names)
+_BROWSER_NAMES = ("chrome", "edge", "firefox", "brave", "opera")
+APP_ALIASES = {
+    "browser": _BROWSER_NAMES, "web browser": _BROWSER_NAMES, "internet browser": _BROWSER_NAMES, "google": ("chrome",),
+    "calc": ("calculator",), "calculater": ("calculator",), "calculators": ("calculator",),
+    "files": ("file explorer",), "file manager": ("file explorer",), "windows explorer": ("file explorer",),
+    "my files": ("file explorer",), "folders": ("file explorer",),
+    "vscode": ("vs code", "code"), "visual studio code": ("vs code", "code"), "visual studio": ("vs code", "code"), "code": ("vs code",),
+    "microsoft word": ("word",), "ms word": ("word",), "winword": ("word",), "word processor": ("word",),
+    "microsoft excel": ("excel",), "ms excel": ("excel",), "spreadsheet": ("excel",),
+    "powerpoint": ("powerpnt", "powerpoint"), "microsoft powerpoint": ("powerpoint",), "ppt": ("powerpoint",), "slides": ("powerpoint",),
+    "microsoft teams": ("teams",), "ms teams": ("teams",),
+    "whats app": ("whatsapp",), "what app": ("whatsapp",), "whatsapp web": ("whatsapp",),
+    "notes": ("notepad",), "note pad": ("notepad",), "text editor": ("notepad",),
+    "paint": ("mspaint", "paint"), "snipping": ("snipping tool",), "screenshot tool": ("snipping tool",),
+    "music": ("spotify",), "music player": ("spotify",), "spotify app": ("spotify",),
+    "claude code": ("claude",), "claude app": ("claude",), "claude desktop": ("claude",),
+    "task manager": ("taskmgr", "task manager"),
+}
 # Closing these can lose several tabs or windows at once, so they are confirmed even when named
 BROWSERS = {"chrome", "msedge", "firefox", "brave", "opera"}
 # Programs a busy app may be running underneath (a command, a build, a script): seeing one means "a task is running"
 TASK_PROGRAMS = {"node", "python", "pythonw", "powershell", "pwsh", "cmd", "bash", "git", "npm", "pip", "dotnet", "java",
                  "cargo", "rustc", "gcc", "make", "ffmpeg", "7z", "robocopy"}
+# Launchers: their process tree holds everything started from them, so only the program itself is judged busy or not
+NO_DESCEND = {"explorer", "applicationframehost", "searchhost", "startmenuexperiencehost"}
 SKIP_TITLES = {"program manager", "windows input experience", "microsoft text input application", "settings"}
 
 WM_CLOSE = 0x0010
@@ -120,13 +141,15 @@ class WinApi:
     def hung(self, hwnd: int) -> bool:
         return bool(ctypes.windll.user32.IsHungAppWindow(hwnd))
 
-    def probe(self, pids: list[int], seconds: float = 0.6) -> dict:
-        """How busy are these programs and everything they started? {'cpu': percent of one core, 'tasks': [program names]}"""
+    def probe(self, pids: list[int], seconds: float = 0.6, descend: bool = True) -> dict:
+        """How busy are these programs and everything they started? {'cpu': percent of one core, 'tasks': [program names]}
+        (descend=False looks at the programs themselves only: File Explorer is the parent of everything you ever launched
+        from it, which says nothing about whether Explorer itself is busy.)"""
         procs: dict[int, psutil.Process] = {}
         for pid in pids:
             try:
                 top = psutil.Process(pid)
-                for p in [top, *top.children(recursive=True)]:
+                for p in [top, *(top.children(recursive=True) if descend else [])]:
                     procs[p.pid] = p
             except psutil.Error:
                 continue
@@ -354,7 +377,7 @@ class DryApi:
     def hung(self, hwnd: int) -> bool:
         return False
 
-    def probe(self, pids, seconds: float = 0.6) -> dict:
+    def probe(self, pids, seconds: float = 0.6, descend: bool = True) -> dict:
         return {"cpu": 0, "tasks": []}
 
     def lock(self):
@@ -455,20 +478,22 @@ class SystemControl:
 
     # -------------------------------------------------- closing
     def match(self, spoken: str) -> list[dict]:
-        """Open apps that the spoken name refers to ("calculator", "chrome", "file explorer"; the caller splits "a and b")."""
+        """Open apps that the spoken name refers to ("calculator", "chrome", "the browser", "file explorer"; the caller splits
+        "a and b"). Common other names work too (see APP_ALIASES)."""
         want = _norm(spoken)
-        want = re.sub(r"^(?:the |my |a )+", "", want).strip()
-        want = re.sub(r"\s+(?:app|application|program|window|windows)$", "", want).strip()
+        want = re.sub(r"^(?:the |my |a |an |this |that )+", "", want).strip()
+        want = re.sub(r"\s+(?:app|application|program|window|windows|thing)$", "", want).strip()
         if len(want) < 2:
             return []
+        wants = {want} | set(APP_ALIASES.get(want, ()))
         hits = []
         for app in self.apps():
             if app["name"] == MY_SCREEN and "jarvis" not in want:
                 continue                                                  # "close chrome" is never about JARVIS's own window
             forms = {_norm(app["name"]), app["exe"], *(_norm(t) for t in app["titles"])}
-            if any(want == f or re.search(rf"\b{re.escape(want)}\b", f) for f in forms if f):
+            if any(w == f or re.search(rf"\b{re.escape(w)}\b", f) for w in wants for f in forms if f):
                 hits.append(app)
-        exact = [a for a in hits if want in (_norm(a["name"]), a["exe"])]
+        exact = [a for a in hits if any(w in (_norm(a["name"]), a["exe"]) for w in wants)]
         return exact or hits
 
     def closable(self, apps: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -486,7 +511,7 @@ class SystemControl:
             if any(self.api.hung(h) for h in app["hwnds"]):
                 out[app["name"]] = "is not responding"
                 continue
-            probe = self.api.probe(app.get("pids") or [])
+            probe = self.api.probe(app.get("pids") or [], descend=app["exe"] not in NO_DESCEND)
             if probe["tasks"]:
                 shown = ", ".join(probe["tasks"][:2])
                 out[app["name"]] = f"is running {shown}"

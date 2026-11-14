@@ -83,7 +83,7 @@ class Player:
         if stop <= start:
             return 0.0
         power = 0.0
-        for began, loudness, samples in reversed(self._levels):          # newest first
+        for began, loudness, samples in reversed(list(self._levels)):    # (a copy: the sound card thread is adding to it)
             end = began + samples / self.rate
             if began >= stop:
                 continue
