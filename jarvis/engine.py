@@ -565,7 +565,10 @@ class Jarvis:
         elif cmd.intent == "capabilities":
             reply = p.line("capabilities", address=False)
         elif cmd.intent == "not_yet":
-            reply = p.line("not_yet", **cmd.args)
+            if cmd.args.get("phase") is None:                # set aside for now (the college portal), not scheduled
+                reply = p.line("on_hold", feature=cmd.args.get("feature", "That"))
+            else:
+                reply = p.line("not_yet", **cmd.args)
         elif cmd.intent == "cant_yet":
             reply = p.line("cant_yet")
         elif cmd.intent == "guest_mode":

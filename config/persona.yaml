@@ -702,6 +702,9 @@ lines:
     - "Not yet. {feature} comes in phase {phase}."
     - "{feature} is still on the workbench. Phase {phase}."
     - "I can't do that yet. {feature} is planned for phase {phase}."
+  on_hold:                     # {feature}: something set aside for now, with no date
+    - "{feature} is on hold for now."
+    - "{feature} isn't something I do yet. It's been set aside for later."
   cant_yet:
     - "I can't do that yet."
     - "That's beyond me for now."

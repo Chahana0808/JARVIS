@@ -559,3 +559,33 @@ microsoft word, music, notes, the claude app...).
 
 **Not done:** Calculator keypresses ("let's calculate it" after opening Calculator still says it cannot yet); Wi-Fi / brightness / shut
 down / restart. Her next ask: Phase 5.
+
+### 2026-11-14 (later) — speed, Wi-Fi and brightness; the college portal set aside
+
+**Her fourth live session:** everything worked, but "Jarvis is really really slow". She also asked for Wi-Fi and brightness.
+
+* **Why it was slow (measured on her laptop, on battery):** after 5 idle minutes the language model unloaded and the next chat reply
+  took about 18 s (5 s loading, 11 s reading the prompt). A warm reply takes 2 to 3 s (10 tokens a second), which is this model's floor
+  here. One sentence could trigger two model calls; the prompt was re-read (about 10 s) whenever a reply was allowed to use her name;
+  in a noisy room the stop listener transcribed every background voice while he spoke.
+* **Fixed:** the model and its prompts are loaded in the background at start-up and kept for 30 minutes; the chat prompt is identical
+  every time; one model call per sentence; the stop listener transcribes at most once every 1.2 s; the persona's list of abilities
+  was out of date ("I can't check your system") and is corrected. Not yet timed in a live session.
+* **Added:** Wi-Fi on/off (read back), joining a saved network by name, screen brightness (read, set, step), with phrasings and tests.
+  Volume never goes above 100 ("volume 240" had set it to full), "by 40 points" is relative, and the log says why the volume keys were
+  used when Windows' audio could not be reached.
+* **Brain options put to her** (her choice, later): keep the local model; a smaller local model; Claude Haiku through the API for
+  conversation only (fastest and best, but paid and no longer local-only); DeepSeek (cheap, but data stored in China and used for training).
+
+**The college portal is set aside (her decision, future scope).** I had spent far too long on it without reporting, and she
+called it off: "I do not want any attendance, any marks or anything from this." Removed: the `keyring` package and its five
+dependencies (installed that day with her approval, nothing was ever stored in Windows Credential Manager), the page-reader helper,
+the plan document, and her saved sample page (it was her Profile page and held personal details). The roadmap keeps two lines of
+notes for later. Asking about attendance or marks now answers "the college portal is on hold for now".
+
+**Space:** she asked to save as much space as possible. Tests are 0.2 MB and use no memory when JARVIS runs, so they stay (they are
+how changes are checked without her voice). Cleared: pip's download cache (1.75 GB), the JARVIS screen's throw-away Chrome profile
+(188 MB; Chrome is now started with flags that stop it filling up again), test caches. Left for her to decide: `Echo-shareable.zip`
+(212 MB, her friend's project) and the spoken-line cache (69 MB, it makes ready-made lines instant).
+
+**Lesson for me:** report findings early and in a few lines; do not build for hours on a plan she has not seen working.
