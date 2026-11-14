@@ -11,7 +11,7 @@ downloads, or actions that change things).
 | 2 | Searching sites; choosing the Chrome profile | Done (live-tested 2026-11-13) |
 | 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Done (live-tested and accepted 2026-11-13: "doing pretty good, much better than before") |
 | 4 | System control: what is open, close apps (confirmation, a warning when a task is running, only the terminal and the JARVIS screen protected), laptop status, read-only settings (internet, Wi-Fi, energy saver, hotspot, night light), Bluetooth, volume, lock only, folders in File Explorer, "stop" by meaning and "continue" | Done and accepted 2026-11-13. Left over from Phase 4: Calculator keypresses; shut down / restart / brightness; her re-test of "stop" at a normal volume (`docs/PHASE4_CHECKLIST.md`) |
-| 5 | College portal: login, attendance, marks, leave | |
+| 5 | College portal: login, attendance, marks, leave | Planned 2026-11-14 on branch `phase-5-college-portal`: see `docs/PHASE5_PLAN.md` (waiting on C's answers: the policy check, the approach and the `keyring` install, what to ask for, and saved page samples) |
 | 6 | Eyes and hands: reading the screen; messaging; email | |
 | 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |
 
