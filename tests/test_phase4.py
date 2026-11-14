@@ -92,7 +92,7 @@ def test_the_latest_news_is_not_a_topic_called_on():
 
 def test_things_that_are_not_built_yet_still_say_so():
     assert route_rules("shut down the laptop").intent == "not_yet"
-    assert route_rules("turn the wifi off").intent == "not_yet"
+    assert route_rules("restart the laptop").intent == "not_yet"
     assert route_rules("close Jarvis").intent == "quit"                       # never mistaken for closing an app
     assert route_rules("stop").intent == "cancel"
 
@@ -512,8 +512,8 @@ def test_volume_in_the_engine(jarvis):
     assert said(jarvis)[-1] in jarvis.persona.lines["volume_muted"]
     jarvis.handle("unmute")
     assert said(jarvis)[-1] in jarvis.persona.lines["volume_unmuted"]
-    jarvis.handle("set the volume to 200")
-    assert "100 percent" in said(jarvis)[-1]
+    jarvis.handle("set the volume to 200")                                     # never a blast: asked to say it again
+    assert said(jarvis)[-1] in jarvis.persona.lines["volume_range"]
 
 
 def test_a_folder_is_opened_by_name(jarvis):

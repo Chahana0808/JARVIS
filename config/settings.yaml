@@ -40,7 +40,8 @@ voice:
 
 llm:
   model: "qwen3:4b-instruct-2507-q4_K_M"
-  keep_alive: 5m          # the model leaves memory after this much idle time (frees about 2.9 GB)
+  keep_alive: 30m         # the model leaves memory after this much idle time (frees about 2.9 GB). A cold start costs
+                          # about 18 seconds, so it is kept longer and loaded in the background when JARVIS starts
   max_reply_tokens: 60    # keeps spoken replies short
   max_reply_sentences: 2  # conversation replies stop after this many sentences
 
@@ -55,13 +56,14 @@ hud:                      # the JARVIS screen: an animated page in its own windo
   bring_to_front: true    # ...and bring it in front of other apps (also for "show me your screen")
   port: 8765
   theme: arc              # arc (cyan-blue) or violet (neon purple). You can also switch on the screen itself.
-  grace_seconds: 4.5      # a pop-up goes away by itself this long after he has finished speaking (pointing at it keeps it)
-  grace_wide_seconds: 9   # ...and the big ones (news, markets) this long
+  grace_seconds: 2      # a pop-up goes away by itself this long after he has finished speaking (pointing at it keeps it)
+  grace_wide_seconds: 10   # ...and the big ones (news, markets) this long
 
 interrupt:                # saying "stop" while JARVIS is talking cuts him off at once. It also hears "that's enough",
                           # "I'm done", "thank you Jarvis" and the like (see jarvis/interrupt.py)
   enabled: true           # (uses a little extra processor while he speaks)
   floor: 0.012            # how loud (0 to 1) your voice must be, at the least, to be noticed over the room
+  min_gap_seconds: 1.2    # at most one listen-and-transcribe this often, so a noisy room cannot slow his speech
   margin: 1.4             # how much louder than his own echo (arriving about a fifth of a second late) your voice must
                           # be. Raise it if his voice from the speakers cuts him off by itself; lower it if "stop" is
                           # often missed. The terminal shows [overheard] lines with what was heard and what was done

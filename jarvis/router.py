@@ -220,7 +220,7 @@ _NEXT_COMMAND = re.compile(
 _LATER = [
     ("The college portal", 5, re.compile(r"\b(?:attendance|marks|result|results|apply (?:for )?(?:a )?leave|leave application|portal)\b")),
     ("The rest of system control", 4, re.compile(
-        r"\b(?:wi-?fi|brightness|shut ?down (?:the |my )?(?:laptop|computer|pc)|restart|reboot|hibernate)\b")),
+        r"\b(?:shut ?down (?:the |my )?(?:laptop|computer|pc)|restart|reboot|hibernate)\b")),
 ]
 
 # --- system control (Phase 4): the parsing lives in router_system.py (many ways of saying each thing) ------------

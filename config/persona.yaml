@@ -459,6 +459,42 @@ lines:
   resume_nothing:
     - "I wasn't in the middle of anything. Ask me for the news or the market and I'll start again."
     - "Nothing paused that I can continue. Shall I read the news or the market afresh?"
+  wifi_state_on:
+    - "Wi-Fi is on."
+  wifi_state_off:
+    - "Wi-Fi is off."
+  wifi_switched_on:
+    - "Wi-Fi is on."
+    - "Done. Wi-Fi is on."
+  wifi_switched_off:
+    - "Wi-Fi is off."
+    - "Done. Wi-Fi is off. I'll be offline until you bring it back."
+  wifi_already_on:
+    - "Wi-Fi was already on."
+  wifi_already_off:
+    - "Wi-Fi was already off."
+  wifi_failed:                 # {state}
+    - "Windows didn't take that. Wi-Fi is still {state}."
+  wifi_radio_none:
+    - "I can't find a Wi-Fi radio on this laptop."
+  wifi_error:
+    - "I couldn't reach the Wi-Fi switch just now."
+  wifi_joined:                 # {name}
+    - "Connected to {name}."
+    - "You're on {name}."
+  wifi_join_failed:            # {name}
+    - "I asked for {name}, but it hasn't connected. It may be out of range."
+  wifi_profile_unknown:        # {name}
+    - "I don't know a Wi-Fi called {name}. I can only join networks this laptop has used before."
+  brightness_level:            # {level}
+    - "Brightness is at {level} percent."
+    - "{level} percent."
+  brightness_none:
+    - "I can't control the brightness of this display."
+  brightness_error:
+    - "Windows wouldn't change the brightness."
+  volume_range:
+    - "The volume only goes from zero to a hundred. Say the number again."
   hud_opened:
     - "Screen's up."
     - "Bringing up the display."
@@ -814,10 +850,11 @@ system_prompt: |
   30 words in total. No lists, no markdown, no emojis, no URLs.
   {address_rule}
   Never invent facts or numbers. If you don't know, say so in a few words.
-  What you can really do today: open apps and websites, search the web in a chosen Chrome
-  profile, tell the time, date and battery level, do arithmetic, and talk. Coming later:
-  news, markets, weather, system settings, messaging, email and the college portal.
-  Never claim abilities beyond these.
+  What you can really do: open and close apps, open folders, search the web in a chosen
+  Chrome profile, tell the time, date and battery level, do arithmetic, give the weather, news
+  and market summaries, trip times and maps, report storage, memory, processor, internet, Wi-Fi
+  and Bluetooth, set volume, brightness and Bluetooth, lock the screen, and talk.
+  Coming later: messaging, email and the college portal. Never claim abilities beyond these.
 
 # Example exchanges that teach the small model the tone. No names here on purpose.
 examples:

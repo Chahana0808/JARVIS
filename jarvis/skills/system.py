@@ -178,6 +178,31 @@ class WinApi:
         """'on', 'off' or 'none' (no Bluetooth radio). With state 'on'/'off' it switches first, then reads it back."""
         return run_bluetooth(state)
 
+    def wifi_radio(self, state: str | None) -> str:
+        """'on', 'off' or 'none' (no Wi-Fi radio). With state 'on'/'off' it switches first, then reads it back."""
+        return run_radio("WiFi", state)
+
+    def wifi_profiles(self) -> list[str]:
+        """The names of the Wi-Fi networks this laptop has joined before."""
+        try:
+            out = subprocess.run(["netsh", "wlan", "show", "profiles"], capture_output=True, text=True, timeout=6,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        except (OSError, subprocess.SubprocessError):
+            return []
+        return [line.split(":", 1)[1].strip() for line in out.splitlines() if "All User Profile" in line and ":" in line]
+
+    def wifi_connect(self, name: str) -> bool:
+        """Join one of the saved networks. True if Windows accepted the request (the caller checks the result)."""
+        try:
+            done = subprocess.run(["netsh", "wlan", "connect", f"name={name}"], capture_output=True, text=True, timeout=10,
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return done.returncode == 0
+
+    def brightness(self, level: int | None = None) -> int | None:
+        return run_brightness(level)
+
     def internet(self) -> bool:
         for host, port in (("1.1.1.1", 443), ("8.8.8.8", 53)):
             try:
@@ -280,14 +305,14 @@ function Await($op, $type) { $t = $asTask.MakeGenericMethod($type).Invoke($null,
 [Windows.Devices.Radios.RadioAccessStatus, Windows.System.Devices, ContentType = WindowsRuntime] | Out-Null
 Await ([Windows.Devices.Radios.Radio]::RequestAccessAsync()) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null
 $radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
-$bt = $radios | Where-Object { $_.Kind -eq 'Bluetooth' } | Select-Object -First 1
+$bt = $radios | Where-Object { $_.Kind -eq '__KIND__' } | Select-Object -First 1
 if (-not $bt) { Write-Output 'none'; exit 0 }
 $want = '__WANT__'
 if ($want -ne '') {
   Await ($bt.SetStateAsync($want)) ([Windows.Devices.Radios.RadioAccessStatus]) | Out-Null
   Start-Sleep -Milliseconds 700
   $radios = Await ([Windows.Devices.Radios.Radio]::GetRadiosAsync()) ([System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]])
-  $bt = $radios | Where-Object { $_.Kind -eq 'Bluetooth' } | Select-Object -First 1
+  $bt = $radios | Where-Object { $_.Kind -eq '__KIND__' } | Select-Object -First 1
 }
 Write-Output ([string]$bt.State).ToLower()
 """
@@ -343,12 +368,37 @@ public class Audio {
 """
 
 
-def run_bluetooth(state: str | None, timeout: float = 25.0) -> str:
+def run_radio(kind: str, state: str | None, timeout: float = 25.0) -> str:
+    """A radio's state ('on', 'off' or 'none' when there is no such radio); kind is Windows' name for it: Bluetooth or WiFi.
+    With state 'on'/'off' it is switched first and then read back."""
     want = {"on": "On", "off": "Off"}.get(state or "", "")
-    answer = _powershell(_BT_SCRIPT.replace("__WANT__", want), timeout).lower().splitlines()
+    answer = _powershell(_BT_SCRIPT.replace("__WANT__", want).replace("__KIND__", kind), timeout).lower().splitlines()
     if not answer or answer[-1] not in ("on", "off", "disabled", "none"):
-        raise OSError("Bluetooth query failed")
+        raise OSError(f"{kind} query failed")
     return {"disabled": "off"}.get(answer[-1], answer[-1])
+
+
+def run_bluetooth(state: str | None, timeout: float = 25.0) -> str:
+    return run_radio("Bluetooth", state, timeout)
+
+
+# ---- screen brightness (the laptop's own display, through Windows' WMI)
+_BRIGHT_GET = "(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness | Select-Object -First 1).CurrentBrightness"
+_BRIGHT_SET = ("Invoke-CimMethod -InputObject (Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | "
+               "Select-Object -First 1) -MethodName WmiSetBrightness -Arguments @{Timeout=1; Brightness=__LEVEL__} | Out-Null; "
+               "Start-Sleep -Milliseconds 400; ")
+
+
+def run_brightness(level: int | None, timeout: float = 20.0) -> int | None:
+    """The display's brightness in percent (read, or set first when level is given). None if this display has no controls."""
+    script = "$ErrorActionPreference = 'Stop'\n"
+    if level is not None:
+        script += _BRIGHT_SET.replace("__LEVEL__", str(max(0, min(100, int(level)))))
+    try:
+        out = _powershell(script + _BRIGHT_GET, timeout).strip().splitlines()
+    except OSError:
+        return None
+    return int(out[-1]) if out and out[-1].strip().isdigit() else None
 
 
 class DryApi:
@@ -357,6 +407,9 @@ class DryApi:
     def __init__(self):
         self.calls: list[tuple] = []
         self.radio = "off"
+        self.wifi_state = "on"
+        self.ssid = "HomeNet"
+        self.bright = 60
         self.sound = {"level": 30, "muted": False}
 
     def available(self) -> bool:
@@ -393,7 +446,29 @@ class DryApi:
         return True
 
     def wifi(self) -> dict:
-        return {"ssid": "HomeNet", "signal": 80, "present": True}
+        return {"ssid": self.ssid, "signal": 80, "present": True}
+
+    def wifi_radio(self, state: str | None) -> str:
+        if state in ("on", "off"):
+            self.calls.append(("wifi", state))
+            self.wifi_state = state
+            if state == "off":
+                self.ssid = None
+        return self.wifi_state
+
+    def wifi_profiles(self) -> list[str]:
+        return ["HomeNet", "Campus WiFi", "Cafe"]
+
+    def wifi_connect(self, name: str) -> bool:
+        self.calls.append(("connect", name))
+        self.ssid = name
+        return True
+
+    def brightness(self, level: int | None = None) -> int | None:
+        if level is not None:
+            self.calls.append(("brightness", level))
+            self.bright = max(0, min(100, int(level)))
+        return self.bright
 
     def energy_saver(self):
         return False
@@ -429,6 +504,7 @@ class SystemControl:
         self.protected = {_norm(x) for x in DEFAULT_PROTECTED} | extra
         self.close_wait = float(self.cfg.get("close_wait_s", 3.0))
         self.busy_cpu = float(self.cfg.get("busy_cpu", 20))            # percent of one processor core
+        self.last_error = ""                                           # why Windows' audio could not be used last time
 
     # -------------------------------------------------- what is open
     def _name(self, w: dict) -> str:
@@ -584,6 +660,57 @@ class SystemControl:
         after = self.api.bluetooth(state)
         return {"state": after, "changed": after == state, "failed": after != state}
 
+    def wifi_power(self, state: str | None) -> dict:
+        """Read (state None) or switch the Wi-Fi radio, then report what it is NOW (read back, like Bluetooth)."""
+        before = self.api.wifi_radio(None)
+        if state is None or before == "none":
+            return {"state": before, "changed": False}
+        if before == state:
+            return {"state": before, "changed": False, "already": True}
+        after = self.api.wifi_radio(state)
+        return {"state": after, "changed": after == state, "failed": after != state}
+
+    def connect_wifi(self, spoken: str) -> dict:
+        """Join a network the laptop already knows, by the name it was said as. Returns {'found', 'name', 'connected'}."""
+        from rapidfuzz import fuzz
+
+        want = _norm(spoken)
+        want = re.sub(r"^(?:the |my )+|(?: wifi| wi fi| network| connection)$", "", want).strip()
+        best, score = None, 0
+        for name in self.api.wifi_profiles():
+            got = _norm(name)
+            ratio = 100 if got == want else fuzz.ratio(got, want)
+            if want and (want in got or got in want):
+                ratio = max(ratio, 90)
+            if ratio > score:
+                best, score = name, ratio
+        if best is None or score < 75:
+            return {"found": False, "name": spoken}
+        if not self.api.wifi_connect(best):
+            return {"found": True, "name": best, "connected": False}
+        for _ in range(8):                                                 # joining takes a few seconds: wait, then check
+            if (self.api.wifi() or {}).get("ssid") == best:
+                return {"found": True, "name": best, "connected": True}
+            self.sleep(1.0)
+        return {"found": True, "name": best, "connected": (self.api.wifi() or {}).get("ssid") == best}
+
+    def brightness(self, action: str, steps: int = 5, level: int | None = None) -> dict:
+        """The brightness of the laptop's own screen: up, down (about 5 percent per step), set, or just read it."""
+        now = self.api.brightness(None)
+        if now is None:
+            return {"error": "none"}
+        if action == "get":
+            return {"action": "get", "level": now}
+        if action == "set" and level is not None:
+            target = max(0, min(100, int(level)))
+        else:
+            step = 5 * max(1, min(20, int(steps)))
+            target = max(0, min(100, now + (step if action == "up" else -step)))
+        after = self.api.brightness(target)
+        if after is None:
+            return {"error": "failed", "level": now}
+        return {"action": action, "level": after, "was": now, "failed": after != target}
+
     def screen(self, kind: str = "lock") -> dict:
         """Lock the screen. That is all JARVIS does to the display: no turning it off, no screen saver."""
         self.api.lock()
@@ -602,7 +729,8 @@ class SystemControl:
             now = self.api.volume("get")["level"]
             target = max(0, min(100, now + (2 * steps if action == "up" else -2 * steps)))
             return {"action": action, "steps": steps, **self.api.volume("set", target / 100)}
-        except (OSError, subprocess.SubprocessError, ValueError, IndexError):
+        except (OSError, subprocess.SubprocessError, ValueError, IndexError) as exc:
+            self.last_error = f"{type(exc).__name__}: {exc}"[:160]
             return self._volume_keys(action, steps, level)
 
     def _volume_keys(self, action: str, steps: int, level: int | None) -> dict:
