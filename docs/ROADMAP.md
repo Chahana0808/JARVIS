@@ -1,6 +1,6 @@
 ﻿# JARVIS roadmap
 
-Updated 2026-11-13. Phases 0 to 4 are done and merged into `main` (C accepted Phases 3 and 4 after her live test). Next: Phase 5.
+Updated 2026-11-13. Phases 0 to 4 are done and merged into `main` (C accepted Phases 3 and 4 after her live test). Phase 5 (college portal) is set aside as future scope. Next: Phase 6.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
 downloads, or actions that change things).
 
@@ -11,7 +11,7 @@ downloads, or actions that change things).
 | 2 | Searching sites; choosing the Chrome profile | Done (live-tested 2026-11-13) |
 | 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Done (live-tested and accepted 2026-11-13: "doing pretty good, much better than before") |
 | 4 | System control: what is open, close apps (confirmation, a warning when a task is running, only the terminal and the JARVIS screen protected), laptop status, read-only settings (internet, Wi-Fi, energy saver, hotspot, night light), Bluetooth, volume, lock only, folders in File Explorer, "stop" by meaning and "continue" | Done and accepted 2026-11-13. Left over from Phase 4: Calculator keypresses; shut down / restart / brightness; her re-test of "stop" at a normal volume (`docs/PHASE4_CHECKLIST.md`) |
-| 5 | College portal: login, attendance, marks, leave | |
+| 5 | College portal: login, attendance, marks, timetable, holidays | **Set aside by C on 2026-11-14 (future scope).** Nothing is installed or stored for it. Notes for later: the login page is a plain form with no CAPTCHA (an OTP step can appear on re-login); the menu on the profile page lists every page address |
 | 6 | Eyes and hands: reading the screen; messaging; email | |
 | 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |
 

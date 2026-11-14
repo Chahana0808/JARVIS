@@ -23,7 +23,6 @@ def test_open_apps(said, apps):
 
 
 @pytest.mark.parametrize("said, feature", [
-    ("turn the wifi off", "The rest of system control"),
     ("restart the laptop", "The rest of system control"),
     ("what's my attendance", "The college portal"),
 ])

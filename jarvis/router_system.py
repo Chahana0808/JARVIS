@@ -150,6 +150,8 @@ def parse_volume(t: str):
         if m := re.search(r"\bvolume (?:to |at |=)?\s*(\d{1,3})\b|\b(\d{1,3}) ?(?:%|percent)(?: volume)?\b|\bto (\d{1,3}) ?(?:%|percent)?\b", t):
             return Command("volume", {"action": "set", "level": int(m.group(1) or m.group(2) or m.group(3))}, tier=1)
     steps = 3 if re.search(r"\b(?:little|bit|slightly|touch|tad)\b", t) else 10 if re.search(r"\b(?:lot|much|way|max)\b", t) else 5
+    if by := re.search(r"\bby (\d{1,3}) ?(?:points?|percent|%|percentage)?\b", t):             # "turn it down by 40 points"
+        steps = max(1, min(25, round(int(by.group(1)) / 2)))
     up = r"\b(?:up|louder|increase|raise|higher|more|bump|crank|boost)\b"
     down = r"\b(?:down|quieter|softer|decrease|lower|reduce|less|drop)\b"
     if mentions or re.search(rf"\bturn (?:it|that|this|the music|the sound) (?:up|down)\b|\b(?:louder|quieter|softer)\b|\b(?:lower|raise) it\b|"
@@ -158,6 +160,68 @@ def parse_volume(t: str):
             return Command("volume", {"action": "up", "steps": steps}, tier=1)
         if re.search(r"\btoo loud\b|\bnot so loud\b", t) or re.search(down, t):
             return Command("volume", {"action": "down", "steps": steps}, tier=1)
+    return None
+
+
+# ------------------------------------------------------------------ Wi-Fi on/off, joining a network, brightness
+_WIFI = r"(?:wi-?fi|wi fi|wireless)"
+
+
+def parse_wifi(t: str):
+    """"turn off the wifi", "wifi on", "enable wifi", "connect to the Campus WiFi network", "switch to Home wifi"."""
+    if not re.search(rf"\b{_WIFI}\b|\bnetwork\b", t):
+        return None
+    # joining a saved network: needs the word wifi or network, so "connect to my headphones" stays something else
+    if m := re.fullmatch(rf"(?:connect|join|switch|change|go)(?: back)?(?: me)?(?: to| onto| on)? (?:the |my )?(?P<n>.+?)(?: {_WIFI})?(?: network| connection| hotspot)?", t):
+        name = m.group("n").strip()
+        if (re.search(rf"\b{_WIFI}\b|\bnetwork\b", t) and name and not re.search(
+                r"\b(?:bluetooth|headphones|earphones|earbuds|airpods|speaker|device|printer|phone|internet|the internet|vpn)\b", name)
+                and name not in ("wifi", "wi-fi", "the wifi", "network", "a network", "another network", "wireless")):
+            name = re.sub(rf"^{_WIFI} ", "", name)
+            return Command("wifi_connect", {"name": name}, tier=1)
+    if re.search(r"\b(?:is|are|check|status|connected|which|what|am i|do i|name|called)\b", t) and not re.search(
+            r"\b(?:turn|switch|put|enable|disable|start|stop|kill|activate|deactivate)\b", t):
+        return None                                                      # a question: the settings reader answers it
+    if re.search(rf"\b{_WIFI}\b", t):
+        if re.search(r"\b(?:off|disable|deactivate|stop|kill|shut|disconnect)\b", t):
+            return Command("wifi", {"state": "off"}, tier=1)
+        if re.search(r"\b(?:on|enable|activate|start)\b", t):
+            return Command("wifi", {"state": "on"}, tier=1)
+    return None
+
+
+_BRIGHT_LEVELS = {"max": 100, "maximum": 100, "full": 100, "half": 50, "minimum": 0, "min": 0, "lowest": 0, "highest": 100}
+
+
+def parse_brightness(t: str):
+    """"brightness to 50", "make it brighter", "dim the screen", "it's too dark", "what's the brightness"."""
+    bright = re.search(r"\bbright(?:ness|er|en)?\b", t)
+    dim = re.search(r"\b(?:dim|dimmer|dimmed|darker)\b", t)
+    if not bright and not dim and not re.search(r"\b(?:screen|display) (?:is )?(?:too )?(?:dark|dim|bright)\b|\bit'?s too (?:dark|dim|bright)\b", t):
+        return None
+    if not (re.search(r"\bbrightness\b", t) or re.search(r"\b(?:screen|display|monitor|it)\b", t)
+            or re.match(r"(?:dim|brighter|dimmer|brighten|darker)\b", t)
+            or re.search(r"\b(?:make|turn|set|put|raise|lower|increase|decrease|reduce|dim|brighten)\b", t)):
+        return None                                                   # "my brother is bright", "I like a bright room"
+    steps = 2 if re.search(r"\b(?:little|bit|slightly|touch|tad)\b", t) else 5 if re.search(r"\b(?:lot|much|way)\b", t) else 3
+    if re.search(r"\btoo (?:dark|dim)\b", t):
+        return Command("brightness", {"action": "up", "steps": steps}, tier=1)
+    if m := re.search(r"\bbrightness (?:to |at |of |=)?(?:the )?(?P<w>max|maximum|full|half|minimum|min|lowest|highest)\b|"
+                      r"\b(?P<w2>max|maximum|full|half|minimum|min|lowest|highest) brightness\b", t):
+        return Command("brightness", {"action": "set", "level": _BRIGHT_LEVELS[m.group("w") or m.group("w2")]}, tier=1)
+    if m := re.search(r"\bbrightness (?:to |at |of |=)?\s*(\d{1,3})\b|\b(\d{1,3}) ?(?:%|percent)? ?brightness\b|\bto (\d{1,3}) ?(?:%|percent)\b", t):
+        return Command("brightness", {"action": "set", "level": int(m.group(1) or m.group(2) or m.group(3))}, tier=1)
+    if m := re.search(r"\b(?:up|increase|raise|higher|more) (?:the )?brightness (?:by )?(\d{1,3})\b|\bbrightness (?:up|down|by) (\d{1,3})\b", t):
+        points = int(m.group(1) or m.group(2))
+        return Command("brightness", {"action": "down" if re.search(r"\bdown\b|decrease|lower|reduce|less", t) else "up",
+                                      "steps": max(1, round(points / 5))}, tier=1)
+    if re.search(r"\b(?:what|how)\b.*\bbright(?:ness)?\b|\bbrightness (?:level|status)\b|\bcheck (?:the |my )?brightness\b", t) \
+            and not re.search(r"\b(?:up|down|increase|decrease|raise|lower|reduce|make|set|turn)\b", t):
+        return Command("brightness", {"action": "get"})
+    if dim or re.search(r"\b(?:down|decrease|lower|reduce|less|lowering|too bright|dimmer|darker)\b", t) and not re.search(r"\b(?:up|increase|raise|higher|more|brighter)\b", t):
+        return Command("brightness", {"action": "down", "steps": steps}, tier=1)
+    if re.search(r"\b(?:up|increase|raise|higher|more|brighter|too dark|too dim)\b", t) or bright:
+        return Command("brightness", {"action": "up", "steps": steps}, tier=1)
     return None
 
 
@@ -197,6 +261,10 @@ def parse_system(t: str):
     if re.search(r"\b(?:turn|switch) off (?:the |my |this )?(?:screen|display|monitor)\b|\b(?:screen|display) off\b|\bscreen ?saver\b|"
                  r"\b(?:sleep|hibernate) (?:the |my )?(?:screen|display)\b|\b(?:put|send) (?:the |my )?(?:screen|display) (?:to sleep|asleep)\b", t):
         return Command("not_allowed", {"what": "screen"})
+    if wifi := parse_wifi(t):
+        return wifi
+    if brightness := parse_brightness(t):
+        return brightness
     if setting := parse_setting(t):
         return setting
     if volume := parse_volume(t):

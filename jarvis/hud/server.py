@@ -122,7 +122,10 @@ class Hud:
         if not exe:
             return False
         args = [exe, f"--app={self.url}", "--window-size=1320,840", "--no-first-run", "--no-default-browser-check",
-                "--disable-extensions", "--disable-sync"]
+                "--disable-extensions", "--disable-sync",
+                # keep the throw-away profile small: without these Chrome fills it with about 190 MB of its own downloads
+                "--disable-component-update", "--disable-background-networking", "--disable-default-apps",
+                "--disable-features=OptimizationHints,OptimizationGuideModelDownloading,Translate,MediaRouter"]
         if profile_dir:
             profile_dir.mkdir(parents=True, exist_ok=True)
             args.append(f"--user-data-dir={profile_dir}")

@@ -218,9 +218,9 @@ _NEXT_COMMAND = re.compile(
 # Features that belong to later phases: recognised now so JARVIS can say so honestly,
 # instead of handing them to the language model, which would make something up.
 _LATER = [
-    ("The college portal", 5, re.compile(r"\b(?:attendance|marks|result|results|apply (?:for )?(?:a )?leave|leave application|portal)\b")),
+    ("The college portal", None, re.compile(r"\b(?:attendance|marks|result|results|apply (?:for )?(?:a )?leave|leave application|portal)\b")),
     ("The rest of system control", 4, re.compile(
-        r"\b(?:wi-?fi|brightness|shut ?down (?:the |my )?(?:laptop|computer|pc)|restart|reboot|hibernate)\b")),
+        r"\b(?:shut ?down (?:the |my )?(?:laptop|computer|pc)|restart|reboot|hibernate)\b")),
 ]
 
 # --- system control (Phase 4): the parsing lives in router_system.py (many ways of saying each thing) ------------

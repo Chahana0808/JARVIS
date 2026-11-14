@@ -190,7 +190,8 @@ def test_the_screen_is_told_how_long_to_wait():
     from jarvis.engine import Jarvis
 
     j = Jarvis(dry_run=True, mute=True, log=False, quiet=True)
-    assert getattr(j.cfg.hud, "grace_seconds") == 4.5 and getattr(j.cfg.hud, "grace_wide_seconds") == 9
+    small, wide = getattr(j.cfg.hud, "grace_seconds"), getattr(j.cfg.hud, "grace_wide_seconds")      # (C may tune these)
+    assert 0 < small <= wide
 
 
 # ------------------------------------------------------------------ "now close, Claude" and friends (C's real sentences)

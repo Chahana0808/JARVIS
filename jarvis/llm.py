@@ -55,7 +55,7 @@ _REWRITE_PROMPT = (
     "how is my laptop doing | is my internet on | which wifi am i connected to | is my energy saver on | is my hotspot on | "
     "is night light on | is airplane mode on | is bluetooth on | turn bluetooth on | turn bluetooth off | volume up | volume down | "
     "mute | unmute | set the volume to <number> | lock my laptop | continue | what time is it | what's the weather | "
-    "what's the news | how is the stock market doing\n"
+    "what's the news | how is the stock market doing | what's the date | what's my battery | goodbye\n"
     'Examples: "now close claude" -> close claude. "get rid of the calculator" -> close calculator. "i cannot hear you" -> volume up. '
     '"where are you" -> show your screen. "shut the bluetooth off" -> turn bluetooth off. "show me what i have running" -> what is open. '
     '"secure my machine" -> lock my laptop. "is my wifi connected" -> which wifi am i connected to. "tell me a joke" -> none. '
@@ -198,6 +198,7 @@ class Brain:
         self.persona = persona
         self.history: deque = deque(maxlen=6)    # the last 3 exchanges, for context
         self._server_ok = False
+        self.warm = False                         # True once warm_up() has loaded the model and read its prompts
 
     def ensure_server(self) -> bool:
         """Start Ollama if it isn't running (waits a few seconds the first time it has to)."""
@@ -234,6 +235,26 @@ class Brain:
             self._server_ok = False                  # check again (and restart) next time
             raise BrainOffline(str(exc)) from exc
 
+    def warm_up(self):
+        """Load the model and read each of its fixed prompts once, in the background at start-up, so the first real reply
+        does not pay the 15 to 20 seconds that a cold start costs (loading the model, then reading the prompt)."""
+        try:
+            import ollama
+
+            self.ensure_server()
+            system = self.persona.system_prompt.replace("{address_rule}", _NO_NAME) + "\n" + _NOW_RULE
+            messages = [{"role": "system", "content": system}]
+            for example in self.persona.examples:
+                messages.append({"role": "user", "content": example["user"]})
+                messages.append({"role": "assistant", "content": example["jarvis"]})
+            messages.append({"role": "user", "content": "Hello."})
+            ollama.chat(model=self.cfg.model, messages=messages, options={"temperature": 0, "num_ctx": 2048, "num_predict": 1},
+                        keep_alive=self.cfg.keep_alive)
+            self.rewrite("warm up")
+            self.warm = True
+        except Exception:
+            self.warm = False
+
     def rewrite(self, text: str) -> str:
         """Say a sentence the rules did not understand as one of the commands they do know. "" if it is not one."""
         try:
@@ -264,10 +285,11 @@ class Brain:
              (Found in testing: without it, the model announced the wrong day of the week.)
         Raises SkillRequested when the model recognises a skill request (see the top of this file).
         """
-        address_rule = _WITH_NAME.format(name=name) if name else _NO_NAME
         # (The tag rules are no longer sent: a 4B model used them unreliably. Odd phrasings
         # are now classified by route() instead. The tag code stays, harmlessly, for later.)
-        system = self.persona.system_prompt.replace("{address_rule}", address_rule) + "\n" + _NOW_RULE
+        # The system prompt is IDENTICAL every time, so the model's evaluation of it is kept between replies (reading it afresh
+        # costs about 10 seconds on this laptop). The rare "you may use her name" goes in front of the user's message instead.
+        system = self.persona.system_prompt.replace("{address_rule}", _NO_NAME) + "\n" + _NOW_RULE
         messages = [{"role": "system", "content": system}]
         for example in self.persona.examples:
             messages.append({"role": "user", "content": example["user"]})
@@ -275,7 +297,8 @@ class Brain:
         messages.extend(self.history)
         # The note is added to this message only (not remembered in the history), and it
         # comes last so the unchanging start of the prompt stays cached and fast.
-        messages.append({"role": "user", "content": f"[Now: {now}]\n{text}" if now else text})
+        notes = (f"[{_WITH_NAME.format(name=name)}]\n" if name else "") + (f"[Now: {now}]\n" if now else "")
+        messages.append({"role": "user", "content": notes + text})
 
         limit = int(getattr(self.cfg, "max_reply_sentences", 2))
         spoken: list[str] = []

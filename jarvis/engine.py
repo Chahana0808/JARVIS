@@ -41,10 +41,11 @@ _TIME_TALK = re.compile(r"\b(?:time|date|day|today|tonight|tomorrow|yesterday|we
                         re.IGNORECASE)
 # What the language model's "say it another way" may lead to (everything else must be asked for in words the rules know)
 _REWRITE_OK = {"show_hud", "windows", "close_apps", "open_folder", "status", "setting", "bluetooth", "volume", "screen", "resume",
-               "time", "date", "briefing_weather", "briefing_news", "briefing_markets"}
+               "time", "date", "battery", "farewell", "briefing_weather", "briefing_news", "briefing_markets",
+               "wifi", "brightness"}
 _MY_SCREEN = "The JARVIS screen"             # how system.py names JARVIS's own window (always protected)
 _SYSTEM_INTENTS = {"windows", "close_apps", "status", "screen", "bluetooth", "volume", "setting", "open_folder",
-                   "not_allowed"}                                                       # Phase 4
+                   "not_allowed", "wifi", "wifi_connect", "brightness"}                 # Phase 4
 _SETTING_LABELS = {"internet": "Internet", "wifi": "Wi-Fi", "energy_saver": "Energy saver", "hotspot": "Mobile hotspot",
                    "night_light": "Night light", "airplane": "Airplane mode"}
 _SETTING_ICONS = {"internet": "◎", "wifi": "◎", "energy_saver": "⚡", "hotspot": "◉",
@@ -163,6 +164,7 @@ class Jarvis:
             self._barge = BargeIn(self.source, self.barge_vad, self.stt.verify, self._on_stop, lambda: list(self.recent_said),
                                   self.voice.output_level, gain=lambda: self.vad_gain,
                                   floor=float(getattr(cfg, "floor", 0.012)), margin=float(getattr(cfg, "margin", 1.4)),
+                                  min_gap=float(getattr(cfg, "min_gap_seconds", 1.2)),
                                   out_window=getattr(self.voice.player, "level_between", None), report=self._overheard)
             self._barge.start()
         self._barge_depth += 1
@@ -238,7 +240,7 @@ class Jarvis:
             # Found in testing: Ollama (the language model's server) was not running, so chat said
             # "thinking engine offline". Start it now, in the background, so it is ready when needed.
             self.emit("note", "starting Ollama, the thinking engine...")
-        threading.Thread(target=self.brain.ensure_server, daemon=True).start()
+        threading.Thread(target=self.brain.warm_up, daemon=True).start()          # loads the model and reads its prompts, in the background
         self.stt.warm_up()
         self.wake = WakeDetector(self.cfg.wake, verify=self.stt.verify)
         self.vad = load_vad()
@@ -338,7 +340,9 @@ class Jarvis:
 
         # Slow path 1b: "say it another way". If no rule understood the sentence but it sounds like a request, the language model
         # rewrites it as one of the commands the rules know ("get Claude out of here" -> "close claude"), and the RULES run that.
+        rewrite_tried = False
         if cmd is None and router.clean(heard, follow_up) and router.might_be_a_command(heard):
+            rewrite_tried = True
             cmd = self._rewritten(heard, follow_up)
             if cmd is not None:
                 heard_by = "rewritten"
@@ -348,7 +352,10 @@ class Jarvis:
             if not router.clean(heard, follow_up):
                 self.say(self.persona.line("didnt_catch"))
                 return True
-            wants_classifier = router.looks_actionable(heard) or router.has_skill_hint(heard)
+            # One model call is enough: when "say it another way" has already looked at the sentence and found no command in it,
+            # only an "open ..." (the old classifier knows misheard app names) or a time/date/battery/goodbye hint is asked again.
+            wants_classifier = router.has_skill_hint(heard) or (
+                router.looks_actionable(heard) and (not rewrite_tried or re.match(r"(?:open|launch|start|run)\b", router.clean(heard, follow_up))))
             cmd = self._ask_brain_to_route(heard) if wants_classifier else Command("chat", source="llm")
 
         self.emit("understood", f"{cmd.intent} {cmd.args or ''} (via {cmd.source})")
@@ -558,7 +565,10 @@ class Jarvis:
         elif cmd.intent == "capabilities":
             reply = p.line("capabilities", address=False)
         elif cmd.intent == "not_yet":
-            reply = p.line("not_yet", **cmd.args)
+            if cmd.args.get("phase") is None:                # set aside for now (the college portal), not scheduled
+                reply = p.line("on_hold", feature=cmd.args.get("feature", "That"))
+            else:
+                reply = p.line("not_yet", **cmd.args)
         elif cmd.intent == "cant_yet":
             reply = p.line("cant_yet")
         elif cmd.intent == "guest_mode":
@@ -868,8 +878,51 @@ class Jarvis:
                 return p.line("bluetooth_failed", state=state, address=False), res
             return p.line(f"bluetooth_already_{state}" if res.get("already") else f"bluetooth_switched_{state}", address=False), res
 
+        if cmd.intent == "wifi":
+            want = a.get("state")
+            try:
+                res = ctl.wifi_power(want)
+            except (OSError, subprocess.SubprocessError) as exc:
+                return p.line("wifi_error", address=False), {"error": repr(exc)[:120]}
+            state = res["state"]
+            if state == "none":
+                return p.line("wifi_radio_none", address=False), res
+            self._show_sheet({"type": "action", "title": "Wi-Fi", "value": state.upper(), "icon": "\u25ce",
+                              "tone": "" if state == "on" else "off", "detail": "read back from Windows"})
+            if want is None:
+                return p.line(f"wifi_state_{state}", address=False), res
+            if res.get("failed"):
+                return p.line("wifi_failed", state=state, address=False), res
+            return p.line(f"wifi_already_{state}" if res.get("already") else f"wifi_switched_{state}", address=False), res
+
+        if cmd.intent == "wifi_connect":
+            res = ctl.connect_wifi(a["name"])
+            if not res.get("found"):
+                return p.line("wifi_profile_unknown", name=a["name"], address=False), res
+            if not res.get("connected"):
+                return p.line("wifi_join_failed", name=res["name"], address=False), res
+            self._show_sheet({"type": "action", "title": "Wi-Fi", "value": res["name"].upper()[:24], "icon": "\u25ce",
+                              "detail": "connected"})
+            return p.line("wifi_joined", name=res["name"], address=False), res
+
+        if cmd.intent == "brightness":
+            res = ctl.brightness(a["action"], int(a.get("steps", 3)), a.get("level"))
+            if res.get("error") == "none":
+                return p.line("brightness_none", address=False), res
+            if res.get("error"):
+                return p.line("brightness_error", address=False), res
+            self._show_sheet({"type": "action", "title": "Brightness", "value": f"{res['level']}%", "icon": "\u2600",
+                              "detail": "screen brightness", "level": res["level"]})
+            if res.get("failed"):
+                return p.line("brightness_error", address=False), res
+            return p.line("brightness_level", level=res["level"], address=False), res
+
         if cmd.intent == "volume":
+            if a.get("action") == "set" and int(a.get("level") or 0) > 100:       # "volume 240" (misheard 40?): never a blast
+                return p.line("volume_range", address=False), {"declined": "volume_range"}
             res = ctl.volume(a["action"], int(a.get("steps", 5)), a.get("level"))
+            if res.get("keys"):                                                    # Windows' audio was unreachable: say why in the log
+                self.emit("note", f"volume: Windows' audio could not be used ({ctl.last_error or 'no reason given'}); used the volume keys")
             if res.get("level") is not None:                   # Windows told us the real level
                 muted = bool(res.get("muted"))
                 self._show_sheet({"type": "action", "title": "Volume", "value": "MUTED" if muted else f"{res['level']}%",

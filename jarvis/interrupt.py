@@ -84,11 +84,13 @@ class BargeIn:
 
     def __init__(self, source, vad, transcribe, on_stop, recent_text, out_level, gain=lambda: 1.0,
                  floor: float = 0.012, margin: float = 1.4, vad_threshold: float = 0.5, out_window=None,
-                 report=None, clock=time.monotonic):
+                 report=None, clock=time.monotonic, min_gap: float = 0.0):
         self.source, self.vad, self.transcribe, self.on_stop = source, vad, transcribe, on_stop
         self.recent_text, self.out_level, self.gain = recent_text, out_level, gain
         self.floor, self.margin, self.vad_threshold = floor, margin, vad_threshold
         self.out_window, self.report, self.clock = out_window, report, clock
+        self.min_gap = min_gap                      # seconds between two transcriptions: noisy rooms must not keep the processor busy
+        self._last_judged = -1e9
         self._halt = threading.Event()
         self._thread: threading.Thread | None = None
         self.heard: list[str] = []                  # what it transcribed (handy in tests and logs)
@@ -228,6 +230,9 @@ class BargeIn:
         False = something else; None = it was JARVIS's own voice coming back (so the caller learns from it)."""
         if self._halt.is_set():
             return False
+        if self.min_gap and self.clock() - self._last_judged < self.min_gap:
+            return False                            # (the room is noisy: do not transcribe every burst, it would slow his speech)
+        self._last_judged = self.clock()
         try:
             text = self.transcribe(audio.astype(np.float32) / 32768.0)
         except Exception:

@@ -158,6 +158,32 @@ TABLE = [
         "turn off the screen", "turn the screen off", "turn off the display", "switch off the display", "turn off my monitor", "screen off",
         "display off", "start the screen saver", "start screensaver", "turn on the screen saver", "show the screen saver", "turn on screensaver",
         "put the screen to sleep", "switch the screen off", "turn my screen off", "turn off my screen", "switch off the screen"]),
+    ("wifi", {"state": "on"}, True, [
+        "turn on wifi", "turn wifi on", "turn the wifi on", "turn on the wifi", "switch on wifi", "switch wifi on", "enable wifi",
+        "enable the wi-fi", "activate wifi", "wifi on", "start the wifi", "turn on wi-fi", "turn my wifi on", "power on wifi",
+        "can you turn the wifi on"]),
+    ("wifi", {"state": "off"}, True, [
+        "turn off wifi", "turn wifi off", "turn the wifi off", "turn off the wifi", "switch off wifi", "switch wifi off", "disable wifi",
+        "disable the wi-fi", "deactivate wifi", "wifi off", "stop the wifi", "turn off wi-fi", "turn my wifi off", "shut off the wifi",
+        "kill the wifi"]),
+    ("wifi_connect", {"name": "campus"}, True, [
+        "connect to campus wifi", "connect to the campus wifi network", "switch to campus wifi", "join campus wifi", "join the campus network",
+        "connect me to campus wifi", "change to the campus wifi", "connect to wifi campus"]),
+    ("brightness", {"action": "up"}, True, [
+        "brightness up", "increase the brightness", "raise the brightness", "make it brighter", "make the screen brighter", "turn up the brightness",
+        "brighter", "turn the brightness up", "more brightness", "up the brightness", "increase brightness", "brighten the screen"]),
+    ("brightness", {"action": "up"}, False, ["it's too dark", "the screen is too dark", "it's too dim"]),
+    ("brightness", {"action": "down"}, True, [
+        "brightness down", "decrease the brightness", "lower the brightness", "reduce the brightness", "make it dimmer", "dim the screen",
+        "dim the display", "turn down the brightness", "turn the brightness down", "less brightness", "dimmer", "lower brightness", "dim it"]),
+    ("brightness", {"action": "down"}, False, ["it's too bright", "the screen is too bright"]),
+    ("brightness", {"action": "set", "level": 50}, True, [
+        "set the brightness to 50", "brightness to 50", "brightness at 50", "set brightness to 50 percent", "make the brightness 50",
+        "put the brightness at 50", "brightness 50", "set the brightness to half", "half brightness", "50 percent brightness"]),
+    ("brightness", {"action": "set", "level": 100}, True, ["max brightness", "full brightness", "set the brightness to max", "brightness to maximum",
+                                                          "maximum brightness"]),
+    ("brightness", {"action": "get"}, False, ["what's the brightness", "what is the brightness", "how bright is my screen", "check the brightness",
+                                              "what's my brightness level", "brightness level"]),
     ("resume", {}, True, ["continue", "carry on", "keep going", "go on", "resume", "continue where you left off", "continue with the news",
                           "continue with the market", "keep reading", "go on with the news", "continue the market", "resume reading",
                           "continue from where you stopped", "where were we", "what were you saying", "pick up where you left off",
@@ -201,9 +227,9 @@ def test_older_commands_still_mean_the_same(said, intent):
     "what is infinity minus infinity", "tell me a joke", "who is the prime minister of india", "how are you", "what can you do",
     "should i close the door", "i'd like to turn over a new leaf", "the volume of a sphere is what", "what's the capital of france",
     "i lost my open source project", "my internet provider is expensive", "how do i lock a bike", "what's a good folder structure",
-    "don't you agree", "that's all i've got", "good morning", "thank you", "nope thank you",
+    "don't you agree", "that's all i've got", "the wifi at the cafe was slow", "i like a bright room", "my brother is bright", "good morning", "thank you", "nope thank you",
 ])
 def test_conversation_is_not_mistaken_for_a_command(said):
     cmd = route_rules(said)
     assert cmd is None or cmd.intent not in ("windows", "close_apps", "status", "setting", "bluetooth", "volume", "screen", "not_allowed",
-                                             "open_folder", "show_hud", "resume"), cmd
+                                             "open_folder", "show_hud", "resume", "wifi", "wifi_connect", "brightness"), cmd
