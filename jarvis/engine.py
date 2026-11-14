@@ -25,10 +25,10 @@ from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
 from .settings import CONFIG, ROOT, load_settings, load_yaml
-from .skills import basics, chrome, folders, markets, news, timezones, travel, web
+from .skills import basics, chrome, folders, markets, news, screen, timezones, travel, web
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .skills.briefings import BriefingError, Briefings
-from .skills.system import DryApi, SystemControl
+from .skills.system import BROWSERS, DryApi, SystemControl
 from .speak import Voice
 from .stt import Transcriber
 
@@ -102,6 +102,8 @@ class Jarvis:
                                    home_city=self.home_city)
         # System control (config/system.yaml). A dry run never touches a window, a radio or the volume.
         self.system = SystemControl(load_yaml("system"), api=DryApi() if dry_run else None)
+        # Reading the screen (Phase 6). A dry run "reads" a fixed sample and never looks at the real screen.
+        self.read_screen = screen.dry_read if dry_run else screen.read_window
         self.voice = Voice(self.cfg.voice, output_device=self.cfg.audio.output_device, mute=mute)
         self.brain = Brain(self.cfg.llm, self.persona)
         self.stt = Transcriber(self.cfg.stt)
@@ -502,6 +504,10 @@ class Jarvis:
             reply, result = self._briefing(cmd)
             if result.pop("_spoken", False):                 # a script: already read aloud, story by story
                 return reply, keep, result, then
+        elif cmd.intent == "screen_read":
+            reply, result = self._screen_read(cmd)
+            if result.pop("_spoken", False):
+                return reply, keep, result, then
         elif cmd.intent == "resume":
             reply, result = self._resume()
             if result.pop("_spoken", False):
@@ -758,7 +764,48 @@ class Jarvis:
         spoken = self._speak_script(script, data)
         return spoken, {"briefing": kind, "shown": shown, "stories": len(stories), "_spoken": True}
 
-    def _speak_script(self, script: list[dict], data: dict | None = None) -> str:
+    def _screen_read(self, cmd: Command):
+        """"Read this" / "summarise this page": the window in front is captured, read by Windows' text reader and the picture
+        deleted. Reading aloud stops after about a hundred words and offers to continue. The log keeps only the app's name and
+        the number of words, never the text."""
+        p, mode = self.persona, cmd.args.get("mode", "read")
+        apps = [a for a in self.system.apps() if a["name"] != _MY_SCREEN]
+        target = next((a for a in apps if a["front"]), apps[0] if apps else None)
+        if target is None and not self.dry_run:
+            return p.line("screen_nothing", address=False), {"error": "no_window"}
+        name = target["name"] if target else "the screen"
+        try:
+            page = self.read_screen(target["hwnds"][0] if target else 0, browser=bool(target) and target["exe"] in BROWSERS)
+        except screen.ScreenError as exc:
+            return p.line("screen_failed", address=False), {"error": exc.kind}
+        if page["words"] < 4:
+            return p.line("screen_empty", app=name, address=False), {"app": name, "words": 0}
+        log = {"app": name, "words": page["words"], "mode": mode}
+        if mode == "summary":
+            self.say(p.line("screen_wait", address=False))
+            try:
+                summary = self.brain.summarise(page["text"])
+            except BrainOffline:
+                summary = ""
+            if summary:
+                self.say(summary)
+                return f"(summarised {page['words']} words from {name})", {**log, "_spoken": True}
+            log["mode"] = "read"                             # no summary to be had: read the start instead
+        pieces = screen.passages(page["text"])
+        script = [{"say": p.line("screen_intro", app=name, address=False), "focus": None}]
+        script += [{"say": piece, "focus": None} for piece in pieces]
+        upto, used = 1, 0
+        for piece in pieces:                                 # about a hundred words, then offer the rest
+            if used and used + len(piece.split()) > 110:
+                break
+            used += len(piece.split())
+            upto += 1
+        self._speak_script(script, None, upto=upto)
+        if self.resume and not self.voice.interrupted:
+            self.say(p.line("screen_more", address=False))
+        return f"(read {used} of {page['words']} words from {name})", {**log, "read": used, "_spoken": True}
+
+    def _speak_script(self, script: list[dict], data: dict | None = None, upto: int | None = None) -> str:
         """Read a briefing aloud one passage at a time. Each passage names the story it is about, so the
         screen can light that story up while it is being read. A spoken "stop" ends it at once, and "continue"
         picks it up again from the passage that was cut off."""
@@ -775,13 +822,16 @@ class Jarvis:
                 self._to_hud("focus", {"id": None})
             self.emit("jarvis", passage["say"])
 
+        part = script if upto is None else script[:upto]     # (upto: read only the first passages now, offer the rest)
         with self._barge_in():                               # one listener for the whole briefing
-            started = self.voice.say_script([(p["say"], p) for p in script], begins)
+            started = self.voice.say_script([(p["say"], p) for p in part], begins)
         self._to_hud("focus", {"id": None})
         self._to_hud("state", {"orb": "ready"})
-        if self.voice.interrupted and started < len(script):
+        if self.voice.interrupted and started < len(part):
             # cut off: remember where, so "continue" can carry on (from the start of the passage that was interrupted)
             self.resume = {"script": script, "from": max(started - 1, 0), "data": data, "at": time.monotonic()}
+        elif len(part) < len(script):
+            self.resume = {"script": script, "from": len(part), "data": data, "at": time.monotonic()}   # the rest, for "continue"
         else:
             self.resume = None
         return " ".join(spoken)

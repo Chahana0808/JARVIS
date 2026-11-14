@@ -55,6 +55,44 @@ def parse_show_hud(t: str):
     return None
 
 
+# ------------------------------------------------------------------ reading the screen (Phase 6)
+_PAGE = r"(?:screen|page|window|text|article|paragraph|message|email|mail|document|doc|post|note|pdf|chat|website|site|tab)"
+_THIS = rf"(?:this|that|it|here|(?:this|that|the|my) {_PAGE}|what(?:'s| is) (?:on|in) (?:my |the |this )?{_PAGE}|the text on (?:my |the )?screen)"
+_SCREEN_READ = [
+    rf"read (?:me )?(?:out )?{_THIS}(?: out)?(?: to me| aloud| out loud| loud)?",
+    rf"read (?:out )?(?:to me )?{_THIS}",
+    rf"what does (?:{_THIS}|the screen|my screen) say(?: here| there)?",
+    rf"what(?:'s| is) (?:written|it saying|this saying) (?:here|there|on (?:my |the )?{_PAGE}|in (?:this|the) {_PAGE})",
+    r"what does it say (?:here|there|on (?:my |the )?screen)",
+    r"read (?:it|this|that)(?: out)?(?: to me| aloud| out loud)?",
+    r"read (?:out )?(?:the )?(?:text|words)(?: (?:on|from) (?:my |the )?screen)?",
+    r"read (?:from )?(?:my |the )?screen(?: to me| aloud| out loud)?",
+]
+_SCREEN_SUMMARY = [
+    rf"(?:summari[sz]e|sum up|recap|condense|shorten) {_THIS}(?: for me| to me)?",
+    rf"(?:give|tell) me (?:a |the )?(?:quick |short |brief )?(?:summary|gist|tl ?dr|overview|recap) (?:of|for) {_THIS}",
+    rf"(?:give|tell) me the gist(?: of {_THIS})?",
+    rf"what(?:'s| is) (?:this|that|it|(?:this|that|the|my) {_PAGE}) (?:all )?about",
+    r"tl ?dr(?: this| that| it)?",
+    rf"summari[sz]e(?: (?:it|this|that))?",
+    rf"(?:explain|describe) {_THIS}(?: to me| briefly| in short)?",
+    r"what am i reading",
+]
+
+
+def parse_screen_read(t: str):
+    """"read this", "what does this say", "read my screen" / "summarise this page", "what is this about"."""
+    if re.search(r"\b(?:news|headlines|market|weather|rest)\b", t):
+        return None
+    for pattern in _SCREEN_SUMMARY:
+        if re.fullmatch(pattern, t):
+            return Command("screen_read", {"mode": "summary"})
+    for pattern in _SCREEN_READ:
+        if re.fullmatch(pattern, t):
+            return Command("screen_read", {"mode": "read"})
+    return None
+
+
 # ------------------------------------------------------------------ folders in File Explorer
 _FOLDER_SYN = {"download": "downloads", "pics": "pictures", "photos": "pictures", "photo": "pictures", "pictures": "pictures",
                "docs": "documents", "document": "documents", "movies": "videos", "my computer": "this pc", "computer": "this pc"}

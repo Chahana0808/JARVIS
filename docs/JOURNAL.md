@@ -589,3 +589,17 @@ how changes are checked without her voice). Cleared: pip's download cache (1.75 
 (212 MB, her friend's project) and the spoken-line cache (69 MB, it makes ready-made lines instant).
 
 **Lesson for me:** report findings early and in a few lines; do not build for hours on a plan she has not seen working.
+
+## Phase 6 — eyes and hands (started 2026-11-14, branch `phase-6-screen-reading`)
+
+**Part 1: reading the screen** (`jarvis/skills/screen.py`, nothing installed).
+* The window in front is copied with plain Windows calls (0.1 s), read by Windows' built-in text reader through PowerShell
+  (about 1 s; English only on this laptop), and the temporary picture is deleted at once, even if the reading fails.
+* `main_text()` keeps what reads like sentences and drops menu words, tab titles, buttons, clocks and cut-off labels, using where
+  each line sits (a browser's top strip is skipped). Checked live on a Chrome window: 25 lines found, 174 words kept.
+* "Read this" reads about a hundred words, then offers the rest; "continue" and "stop" work as for briefings.
+  "Summarise this" asks the local model for two sentences: **about 10 s warm, 20 s cold** on battery, the slowest thing JARVIS
+  does. A faster brain would fix that (her decision, pending).
+* Privacy: he looks only when asked; the log records the app and the word count, never the text; the JARVIS screen itself is
+  never read and is not brought up.
+* 20 phrasings tested; 8,634 quick tests pass. Not yet heard by her.

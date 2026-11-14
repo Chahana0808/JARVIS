@@ -239,6 +239,11 @@ def parse_show_hud(t: str):
     return parse(t)
 
 
+def parse_screen_read(t: str):
+    from .router_system import parse_screen_read as parse
+    return parse(t)
+
+
 # --- briefings: weather, news, markets -------------------------------------------------
 _WEATHER_WORDS = re.compile(r"\b(?:weather|forecast|rain|raining|rainy|temperature|how hot|how cold|climate)\b")
 _NEWS_WORDS = re.compile(r"\b(?:news|headlines|updates? (?:on|about)|what(?:'s| is) (?:happening|going on)|current events|"
@@ -250,7 +255,8 @@ _NUMBER_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 
 _NEWS_FILLER = {"the", "latest", "todays", "today's", "top", "breaking", "give", "me", "show", "tell", "any", "some",
                 "recent", "all", "my", "what", "what's", "whats", "is", "are", "are", "there", "get", "fetch", "read",
                 "new", "current", "of", "for", "and", "please", "headlines", "news", "update", "updates", "stories",
-                "on", "in", "about", "from", "with", "at", "to", "around", "okay", "ok", "so", "then", "now"}
+                "on", "in", "about", "from", "with", "at", "to", "around", "okay", "ok", "so", "then", "now",
+                "summarise", "summarize", "summary", "brief", "briefly", "quick", "short"}
 _briefing_cache: dict = {}
 
 
@@ -635,6 +641,8 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     # so "take me to my pictures" is a folder and not a trip.
     if hud := parse_show_hud(t):
         return hud
+    if reading := parse_screen_read(t):                      # "read this", "what does this say", "summarise this page"
+        return reading
     if folder := parse_folder(t):
         return folder
     if system := parse_system(t):

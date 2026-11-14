@@ -63,6 +63,12 @@ _REWRITE_PROMPT = (
     "opening apps or websites, searches, and anything not in the list."
 )
 
+_SUMMARY_PROMPT = (
+    "The user's message is text read off their screen by a text reader. It may contain stray menu words and small "
+    "mistakes; ignore those. Say what it is about in at most two short sentences, under 40 words in total, plainly, "
+    "for reading aloud. No lists, no markdown, no quotation of long passages. Say only what the text says."
+)
+
 # Tags the model may answer with during chat, and the skill each one stands for.
 TAGS = {"TIME": "time", "DATE": "date", "BATTERY": "battery", "BYE": "farewell"}
 _TAG = re.compile(r"^\W*\[?\s*(TIME|DATE|BATTERY|BYE)\s*\]", re.IGNORECASE)
@@ -254,6 +260,28 @@ class Brain:
             self.warm = True
         except Exception:
             self.warm = False
+
+    def summarise(self, text: str) -> str:
+        """Two short sentences on what a piece of screen text is about, for reading aloud. "" if the model has nothing."""
+        try:
+            import ollama
+
+            self.ensure_server()
+            reply = ollama.chat(
+                model=self.cfg.model,
+                messages=[{"role": "system", "content": _SUMMARY_PROMPT}, {"role": "user", "content": text[:1200]}],
+                options={"temperature": 0.2, "num_ctx": 2048, "num_predict": 60},
+                keep_alive=self.cfg.keep_alive,
+            )
+            said = clean_for_speech(str(reply["message"]["content"]).strip())
+            sentences = [s for s in re.split(r"(?<=[.!?])\s+", said) if s.strip()]
+            whole = [s for s in sentences if s.rstrip().endswith((".", "!", "?"))]      # (a cut-off last sentence is dropped)
+            return " ".join((whole or sentences)[:2])
+        except (ValueError, KeyError, AttributeError):
+            return ""
+        except Exception as exc:
+            self._server_ok = False
+            raise BrainOffline(str(exc)) from exc
 
     def rewrite(self, text: str) -> str:
         """Say a sentence the rules did not understand as one of the commands they do know. "" if it is not one."""

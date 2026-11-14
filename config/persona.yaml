@@ -495,6 +495,25 @@ lines:
     - "Windows wouldn't change the brightness."
   volume_range:
     - "The volume only goes from zero to a hundred. Say the number again."
+  screen_intro:                # {app}: said before reading the screen aloud
+    - "Reading from {app}."
+    - "From {app}:"
+    - "Here's what {app} says."
+  screen_more:
+    - "There's more. Say 'continue' and I'll read on."
+    - "That's the first part. Say 'continue' for the rest."
+  screen_wait:
+    - "Let me read it."
+    - "One moment, reading."
+    - "Give me a few seconds to read that."
+  screen_empty:                # {app}
+    - "I can't find any text to read in {app}."
+    - "There's nothing in {app} I can read."
+  screen_failed:
+    - "I couldn't read the screen just now."
+    - "The screen wouldn't give me its text. Try again in a moment."
+  screen_nothing:
+    - "There's no window open for me to read."
   hud_opened:
     - "Screen's up."
     - "Bringing up the display."
@@ -856,8 +875,8 @@ system_prompt: |
   What you can really do: open and close apps, open folders, search the web in a chosen
   Chrome profile, tell the time, date and battery level, do arithmetic, give the weather, news
   and market summaries, trip times and maps, report storage, memory, processor, internet, Wi-Fi
-  and Bluetooth, set volume, brightness and Bluetooth, lock the screen, and talk.
-  Coming later: messaging, email and the college portal. Never claim abilities beyond these.
+  and Bluetooth, set volume, brightness, Wi-Fi and Bluetooth, lock the screen, read or summarise
+  the text on the screen, and talk. Coming later: messaging and email. Never claim abilities beyond these.
 
 # Example exchanges that teach the small model the tone. No names here on purpose.
 examples:
