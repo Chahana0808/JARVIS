@@ -1,0 +1,24 @@
+# JARVIS (C's local voice assistant for Windows)
+
+Read `docs/PROJECT_SUMMARY.md` first (what exists, what fails, what is pending, the rules), then the end of `docs/JOURNAL.md` and
+`docs/ROADMAP.md`. Memory notes in the user's memory folder hold her preferences.
+
+## Hard rules
+* **Do not start the next phase until C clearly says so.** Ask before big builds; report findings in a few lines; short turns.
+* Local-only and free. Ask before installing, downloading, or changing Windows settings. Passwords never through chat.
+* Keep disk and memory low: no unneeded packages or downloads, clear caches after installs.
+* Private GitHub repo: audit before every commit (no secrets, recordings, logs, personal data); journal every phase; one branch per
+  phase, merged into `main` with `--no-ff` only after she accepts.
+* Every feature: short spoken summary, a screen sheet that closes itself, many tested wordings (`tests/test_phrasings.py`), a journal
+  entry. The JARVIS screen must not come to the front unless she asked. She is called "C".
+* Outward or irreversible actions (sending, closing everything) need her spoken yes.
+
+## Practical notes
+* Windows 11, PowerShell/Git Bash. Python 3.12 in `.venv`: run `.\.venv\Scripts\python.exe -m jarvis --hud`; tests
+  `.\.venv\Scripts\python.exe -m pytest -m "not slow"` (about 8,600, under a minute) and `-m slow` (12 voice replays).
+* **Edit files with the Write/Edit tools, not bash heredoc Python:** the shell layer halves backslashes (`\\b` became a backspace
+  character in regexes, `\\1` a control character). Write patch scripts to a file if a script is needed.
+* Commit messages: write to a file and use `git commit -F`; end with the Co-Authored-By trailer given in the session.
+* The microphone and audio service are not reachable from Claude's own process, so voice behaviour cannot be heard here; use
+  simulation and tests, and her live test logs (she pastes terminal output).
+* Her config edits are hers (e.g. `hud.grace_seconds`); keep them.
