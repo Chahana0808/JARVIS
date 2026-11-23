@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS architecture</title>
+<style>
+  :root { --bg:#050914; --panel:#0b1730; --line:#1d4d6e; --a:#22d3ee; --b:#3b82f6; --text:#d6f4fb; --dim:#7fa0b5; --warm:#ffb040; --good:#5bf0a0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 "Segoe UI", system-ui, sans-serif; padding:24px 16px 60px; }
+  main { max-width:1180px; margin:0 auto; }
+  h1 { font-size:26px; letter-spacing:.14em; text-transform:uppercase; color:#e0fbff; text-shadow:0 0 14px var(--a); margin:0 0 4px; }
+  h2 { font-size:17px; letter-spacing:.12em; text-transform:uppercase; color:var(--a); margin:40px 0 6px; }
+  p.sub, .note { color:var(--dim); margin:0 0 14px; }
+  .grid4 { display:grid; grid-template-columns:repeat(4, 1fr); gap:26px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px 14px; position:relative; }
+  .box h3 { margin:0 0 6px; font-size:14px; letter-spacing:.1em; text-transform:uppercase; color:#e0fbff; }
+  .box ul { margin:0; padding-left:18px; color:var(--text); } .box li { margin:2px 0; }
+  .box small, .file { color:var(--dim); font:12px/1.4 Consolas, monospace; display:block; margin-top:6px; }
+  .stage > .box::after { content:"\25B6"; position:absolute; right:-21px; top:46%; color:var(--a); font-size:14px; }
+  .stage > .box:last-child::after { content:""; }
+  .n1 { border-top:3px solid var(--a); } .n2 { border-top:3px solid var(--b); } .n3 { border-top:3px solid var(--good); } .n4 { border-top:3px solid var(--warm); }
+  .base { margin-top:14px; display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
+  .base .box { border-style:dashed; text-align:center; color:var(--dim); }
+  .base b { color:var(--text); display:block; }
+  .you { text-align:center; color:var(--dim); letter-spacing:.2em; text-transform:uppercase; font-size:12px; margin:6px 0; }
+  ol.steps { list-style:none; padding:0; margin:0; border-left:2px solid var(--line); }
+  ol.steps li { margin:0 0 10px 0; padding:4px 0 4px 18px; position:relative; }
+  ol.steps li::before { content:attr(data-n); position:absolute; left:-13px; top:3px; width:24px; height:24px; border-radius:50%; background:var(--bg); border:1px solid var(--a); color:var(--a); font-size:12px; display:grid; place-items:center; }
+  ol.steps b { color:#e0fbff; } .t { float:right; color:var(--warm); font:12px Consolas, monospace; margin-left:12px; }
+  .ladder .rung { display:flex; gap:12px; align-items:flex-start; margin:0 0 6px; padding:10px 12px; background:var(--panel); border:1px solid var(--line); border-radius:6px; }
+  .ladder .rung + .rung::before { content:""; }
+  .tag { flex:none; width:30px; height:30px; border-radius:6px; display:grid; place-items:center; font-weight:700; color:#06101f; }
+  .free .tag { background:var(--good); } .brain .tag { background:var(--warm); } .wait .tag { background:var(--a); }
+  .rung b { color:#e0fbff; } .rung span { color:var(--dim); display:block; font-size:13px; }
+  .arrow { text-align:center; color:var(--a); line-height:1; margin:-2px 0 4px; font-size:13px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; } th, td { text-align:left; padding:7px 10px; border-bottom:1px solid #12304a; vertical-align:top; }
+  th { color:var(--a); font-weight:600; letter-spacing:.06em; text-transform:uppercase; font-size:12px; }
+  td code, .box code { font:12.5px Consolas, monospace; color:#9fe8f7; }
+  .brainrow td { background:rgba(255,176,64,.07); }
+  .legend span { display:inline-block; margin-right:16px; } .dot { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; }
+  @media (max-width: 900px) { .grid4, .grid3, .base { grid-template-columns:1fr; } .stage > .box::after { content:"\25BC"; right:auto; left:50%; top:auto; bottom:-17px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>J.A.R.V.I.S architecture</h1>
+  <p class="sub">Everything runs on your laptop. Only plain look-ups (weather, news, share prices, places, maps) go to the internet.</p>
+
+  <h2>1. The whole system on one page</h2>
+  <div class="you">you speak &nbsp;&rarr;&nbsp; ... &nbsp;&rarr;&nbsp; you hear and see</div>
+  <div class="grid4 stage">
+    <div class="box n1"><h3>1 &middot; Ears</h3><ul><li>microphone</li><li>wake word "Hey Jarvis"</li><li>voice detector</li><li>speech to text</li></ul>
+      <small>audio_in.py &middot; wake.py<br>listen.py &middot; stt.py</small></div>
+    <div class="box n2"><h3>2 &middot; Understand</h3><ul><li><b>Rules</b> (fast, free, exact)</li><li><b>LLM rewrite</b> ("say it another way")</li><li><b>LLM chat</b></li></ul>
+      <small>engine.py &middot; router.py<br>router_system.py &middot; llm.py</small></div>
+    <div class="box n3"><h3>3 &middot; Do (skills)</h3><ul><li>open apps, folders</li><li>search, trips, maps</li><li>weather, news, markets</li><li>system control</li><li>read the screen</li></ul>
+      <small>jarvis/skills/*</small></div>
+    <div class="box n4"><h3>4 &middot; Reply</h3><ul><li><b>words</b>: ready-made lines or the LLM</li><li><b>voice</b>: Kokoro "Lewis"</li><li><b>screen</b>: animated blue display</li><li><b>stop</b> listener</li></ul>
+      <small>speak.py &middot; persona.py<br>hud/ &middot; interrupt.py</small></div>
+  </div>
+  <div class="base">
+    <div class="box"><b>Speech models</b>Whisper &middot; openWakeWord &middot; Silero VAD<br>run inside Python (ONNX / CTranslate2)</div>
+    <div class="box"><b>Ollama + qwen3 4B</b>the brain: a separate program on this laptop<br>(127.0.0.1:11434)</div>
+    <div class="box"><b>Windows, Chrome, internet</b>ctypes, PowerShell, WMI, netsh &middot; your 10 Chrome profiles<br>Open-Meteo, RSS feeds, Yahoo, Maps</div>
+  </div>
+
+  <h2>2. The journey of one spoken command</h2>
+  <p class="sub">Example: "Hey Jarvis, close Calculator"</p>
+  <ol class="steps">
+    <li data-n="1"><b>Hear</b> &ndash; the microphone feeds 80 ms chunks, always flowing <small class="file">audio_in.py</small></li>
+    <li data-n="2"><b>Wake</b> &ndash; openWakeWord scores each chunk for "Hey Jarvis"; 0.5 or more wakes him, 0.15 to 0.5 is double-checked by Whisper tiny <span class="t">instant</span></li>
+    <li data-n="3"><b>Record</b> &ndash; Silero VAD finds where you start and stop talking <small class="file">listen.py</small></li>
+    <li data-n="4"><b>Transcribe</b> &ndash; Whisper base.en turns the audio into text <span class="t">~0.8 s</span></li>
+    <li data-n="5"><b>Understand</b> &ndash; rules first: "close_apps(calculator)" <span class="t">instant</span> <small class="file">engine.handle() &rarr; router.py / router_system.py</small></li>
+    <li data-n="6"><b>Decide</b> &ndash; find the window; protected? busy? does it need your "yes"? <small class="file">engine._close_request()</small></li>
+    <li data-n="7"><b>Do</b> &ndash; ask the window to close, like pressing the x <small class="file">skills/system.py</small></li>
+    <li data-n="8"><b>Words</b> &ndash; one of several ready-made lines: "Calculator closed." <small class="file">persona.py</small></li>
+    <li data-n="9"><b>Speak</b> &ndash; Kokoro makes the audio, the Player streams it; the stop listener watches for "stop" <small class="file">speak.py &middot; interrupt.py</small></li>
+    <li data-n="10"><b>Show</b> &ndash; events go to the screen; a sheet draws, then leaves by itself <small class="file">hud/server.py</small></li>
+    <li data-n="11"><b>Log</b> &ndash; one line: what was heard, understood and said <small class="file">logs/audit.jsonl</small></li>
+    <li data-n="12"><b>Again?</b> &ndash; an 8-second follow-up window: talk again without the wake word</li>
+  </ol>
+
+  <h2>3. How he decides what you meant</h2>
+  <p class="note legend"><span><i class="dot" style="background:var(--good)"></i>free and instant</span><span><i class="dot" style="background:var(--a)"></i>re-listen</span><span><i class="dot" style="background:var(--warm)"></i>uses the brain (LLM)</span></p>
+  <div class="ladder">
+    <div class="rung wait"><div class="tag">A</div><div><b>Is he waiting for an answer?</b><span>Which Chrome profile? Close these apps? Yes or no? &rarr; treat the sentence as that answer</span></div></div>
+    <div class="arrow">&#9660; no</div>
+    <div class="rung free"><div class="tag">B</div><div><b>Rules</b> &ndash; regular expressions<span>open, search, trips, weather, news, markets, time, sums, what's open, close, status, Bluetooth, Wi-Fi, volume, brightness, lock, screen, read this &hellip; (about 600 phrasings x 15 paddings tested)</span></div></div>
+    <div class="arrow">&#9660; no match</div>
+    <div class="rung free"><div class="tag">C</div><div><b>Follow-ups</b><span>"tell me more about the second one", "how about Apple?", "can I plan a trip?"</span></div></div>
+    <div class="arrow">&#9660; no</div>
+    <div class="rung wait"><div class="tag">D</div><div><b>Second opinion</b> &ndash; Whisper small.en (~2.4 s)<span>re-listen with the bigger model, try the rules again (also for app names and search words)</span></div></div>
+    <div class="arrow">&#9660; no</div>
+    <div class="rung brain"><div class="tag">E</div><div><b>"Say it another way"</b> &ndash; LLM rewrite (~1 s)<span>only if it sounds like a request; the RULES run the rewritten command; never "close everything", never opens apps</span></div></div>
+    <div class="arrow">&#9660; nothing</div>
+    <div class="rung brain"><div class="tag">F</div><div><b>Classifier</b> &ndash; LLM<span>only for time, date, battery, goodbye hints and "open &hellip;"</span></div></div>
+    <div class="arrow">&#9660; no</div>
+    <div class="rung brain"><div class="tag">G</div><div><b>Chat</b> &ndash; LLM (2 to 3 s)<span>two short sentences in his personality, spoken as each is written</span></div></div>
+  </div>
+
+  <h2>4. What runs at the same time while he talks</h2>
+  <div class="grid3">
+    <div class="box"><h3>Main thread</h3>decides, runs the skill, hands the reply to the voice</div>
+    <div class="box"><h3>Voice thread</h3>Kokoro prepares the <i>next</i> sentence while the current one plays: no gaps</div>
+    <div class="box"><h3>Sound-card thread</h3>pulls audio from the Player; records how loud he is (to tell his echo from you)</div>
+    <div class="box"><h3>Stop listener</h3>microphone &rarr; Silero VAD &rarr; Whisper tiny &rarr; echo model: "stop", "that's enough", "I'm done"</div>
+    <div class="box"><h3>Screen server</h3>tiny web server on 127.0.0.1:8765 pushes events to the screen (Server-Sent Events)</div>
+    <div class="box"><h3>The screen</h3>a page in a Chrome app window; its STOP button and Esc call back into JARVIS</div>
+    <div class="box"><h3>System sampler</h3>every 2 s: processor, memory, battery for the rings</div>
+    <div class="box"><h3>Ollama</h3>a separate program holding the qwen3 model in memory</div>
+    <div class="box"><h3>Warm-up (at start)</h3>loads the model and reads its prompts once, so the first answer is not 18 s</div>
+  </div>
+
+  <h2>5. Which model does what</h2>
+  <table>
+    <tr><th>Job</th><th>Model</th><th>Size</th><th>Runs</th><th>Speed on your laptop</th></tr>
+    <tr><td>Wake word</td><td>openWakeWord <code>hey_jarvis_v0.1</code></td><td>~4 MB</td><td>in Python</td><td>always on, tiny</td></tr>
+    <tr><td>Speech or not?</td><td>Silero VAD (two copies)</td><td>2 MB</td><td>in Python</td><td>instant</td></tr>
+    <tr><td>Hear every command</td><td>Whisper <b>base.en</b></td><td>141 MB</td><td>in Python</td><td>~0.8 s</td></tr>
+    <tr><td>Second opinion</td><td>Whisper <b>small.en</b></td><td>464 MB</td><td>in Python, on demand</td><td>~2.4 s</td></tr>
+    <tr><td>Wake and "stop" checks</td><td>Whisper <b>tiny.en</b></td><td>75 MB</td><td>in Python</td><td>~0.4 s</td></tr>
+    <tr class="brainrow"><td><b>The brain (LLM)</b></td><td><b>qwen3:4b-instruct-2507, 4-bit (q4_K_M)</b> via <b>Ollama</b></td><td>2.4 GB (2.7 GB in memory)</td><td>separate program, local</td><td>~10 words a second; 2 to 3 s a reply warm, ~18 s cold</td></tr>
+    <tr><td>The voice</td><td>Kokoro v1.0 int8, voice <code>bm_lewis</code></td><td>88 + 27 MB</td><td>in Python</td><td>faster than real time</td></tr>
+    <tr><td>Read the screen</td><td>Windows' built-in text reader (English)</td><td>built in</td><td>Windows</td><td>~1 s</td></tr>
+  </table>
+  <p class="note" style="margin-top:10px">The LLM has four jobs only: chat, rewrite, classify, summarise. It never decides facts, numbers or actions: skills compute those.</p>
+
+  <h2>6. Libraries</h2>
+  <table>
+    <tr><th>Library</th><th>Version</th><th>For</th></tr>
+    <tr><td>faster-whisper (+ ctranslate2)</td><td>1.2.1 (4.9.0)</td><td>speech to text</td></tr>
+    <tr><td>kokoro-onnx</td><td>0.6.1</td><td>the voice</td></tr>
+    <tr><td>onnxruntime</td><td>1.31.1</td><td>runs Kokoro, openWakeWord, Silero</td></tr>
+    <tr><td>openwakeword</td><td>0.6.0</td><td>"Hey Jarvis"</td></tr>
+    <tr><td>sounddevice, soundfile</td><td>0.5.6, 0.14.0</td><td>microphone, speaker, audio files</td></tr>
+    <tr><td>numpy, scipy</td><td>2.5.4, 1.18.1</td><td>audio arithmetic, resampling</td></tr>
+    <tr><td>ollama (Python client)</td><td>0.6.3</td><td>talks to the Ollama program</td></tr>
+    <tr><td>psutil</td><td>7.2.2</td><td>battery, memory, processor, processes</td></tr>
+    <tr><td>PyYAML, RapidFuzz</td><td>6.0.3, 3.14.6</td><td>config files; fuzzy matching of names</td></tr>
+    <tr><td>pytest</td><td>9.2.0</td><td>the automatic checks</td></tr>
+    <tr><td>Python standard library</td><td>3.12</td><td>urllib (look-ups), http.server (the screen), threading, ctypes (Windows), subprocess, re, json, xml</td></tr>
+  </table>
+  <p class="note" style="margin-top:10px">Outside Python: Ollama, Google Chrome, PowerShell and the Windows APIs. The screen's front end is plain HTML, CSS and JavaScript (fonts Orbitron and Rajdhani, bundled).</p>
+
+  <h2>7. Where information comes from</h2>
+  <div class="grid3">
+    <div class="box"><h3>Inside the laptop</h3>Windows (windows, volume, Bluetooth, Wi-Fi, brightness, battery, folders) &middot; Chrome (10 profiles) &middot; Ollama &middot; your config files and logs</div>
+    <div class="box"><h3>The internet (look-ups only)</h3><code>api.open-meteo.com</code> weather, places &middot; publishers' RSS (BBC, The Verge, TechCrunch, NDTV, The Hindu, TOI, Indian Express, Al Jazeera, Mint, ET, ESPNcricinfo) &middot; <code>news.google.com</code> &middot; <code>query1.finance.yahoo.com</code> &middot; <code>google.com/maps</code></div>
+    <div class="box"><h3>Never</h3>your voice, commands and conversation leave the machine. No passwords exist in the project. Screen text is never kept.</div>
+  </div>
+
+  <h2>8. Safety layers</h2>
+  <div class="grid3">
+    <div class="box"><h3>Rules decide actions</h3>The brain can only suggest a rewrite; exact rules run it. Tiers: 0 read, 1 reversible, 2 needs your spoken "yes".</div>
+    <div class="box"><h3>Closing apps</h3>Polite close only, never a kill. Terminal and his own screen protected. A busy app gets a second "still close it?".</div>
+    <div class="box"><h3>Read back, limits</h3>Bluetooth and Wi-Fi are re-read before "done". Lock is all he does to the display. Other settings are read-only. Volume never above 100.</div>
+  </div>
+</main>
+</body>
+</html>
