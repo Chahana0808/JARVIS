@@ -136,19 +136,270 @@ preferences, the rules above, the current state), (2) `CLAUDE.md` in the project
 To resume, open the new chat in `C:\VSCodes\Soul_Projects\JARVIS` and say: **"Read CLAUDE.md and docs/PROJECT_SUMMARY.md, then tell me
 where we are. Do not start the next phase until I say so."**
 
-## 9. Map of the project
-| Where | What |
-|---|---|
-| `jarvis/engine.py` | The loop: listen, understand, act, reply; also the briefing and system-control handlers |
-| `jarvis/router.py`, `router_system.py` | The rules that turn sentences into commands (many wordings) |
-| `jarvis/llm.py` | The local language model: chat, "say it another way", summaries, warm-up |
-| `jarvis/skills/` | apps, web, chrome profiles, travel, weather, news, article, markets, system, folders, screen, timezones, maths |
-| `jarvis/hud/` | The animated screen: a small local web server and the page (`static/`) |
-| `jarvis/interrupt.py`, `speak.py`, `stt.py`, `wake.py`, `listen.py` | Stop listener, voice, hearing, wake word |
-| `config/` | Her settings: `settings.yaml`, `persona.yaml`, `apps.yaml`, `briefings.yaml`, `system.yaml` (private Chrome/home files stay out of git) |
-| `docs/` | Journal, roadmap, UI brief, live-test checklists, this summary |
-| `tests/` | The automatic checks (including replays of her recorded voice) |
-| `models/`, `cache/`, `data/`, `logs/` | Downloaded models, spoken-line cache, working files, action log: all kept out of git |
+## 9. Architecture: how JARVIS is built and where your command goes
 
-Run it: `.\.venv\Scripts\python.exe -m jarvis --hud` (add `--type` to type instead of speak). Check it:
-`.\.venv\Scripts\python.exe -m pytest -m "not slow"`.
+*(A prettier, colour version of the main diagrams is `docs/architecture.html`. Open it in Chrome.)*
+
+### 9.1 The whole system on one page
+```
+   YOU speak                                                                       YOU hear and see
+      |                                                                                  ^
+      v                                                                                  |
++---------------+    +-----------------+    +------------------+    +-----------------------------------+
+| 1. EARS       |    | 2. UNDERSTAND   |    | 3. DO            |    | 4. REPLY                          |
+|               |    |                 |    |                  |    |                                   |
+| microphone    |    | RULES  (fast,   |    | SKILLS           |    | WORDS : ready-made lines, or the  |
+| wake word     |--->|  free, exact)   |--->|  open apps       |--->|         language model's reply    |
+| voice detect. |    | LLM REWRITE     |    |  search + maps   |    | VOICE : Kokoro "Lewis" -> speaker |
+| speech->text  |    |  ("say it       |    |  weather / news  |    | SCREEN: animated blue screen      |
+|               |    |   another way") |    |  / markets       |    |         (a local web page shown   |
+|  audio_in.py  |    | LLM CHAT        |    |  system control  |    |          in a Chrome app window)   |
+|  wake.py      |    |                 |    |  read the screen |    |                                   |
+|  listen.py    |    |  engine.py      |    |  jarvis/skills/  |    |  speak.py  persona.py  hud/       |
+|  stt.py       |    |  router*.py     |    |                  |    |                                   |
+|               |    |  llm.py         |    |                  |    |  interrupt.py = "stop" listener   |
++-------+-------+    +--------+--------+    +---------+--------+    +-----------------------------------+
+        |                     |                       |
+        v                     v                       v
+  speech models         OLLAMA (a separate      WINDOWS itself (ctypes, PowerShell,
+  (Whisper, wake        program on this         WMI, netsh), CHROME, and a few public
+   word, VAD) run       laptop) running the     web look-ups (weather, news, share
+   inside Python        qwen3 4B model          prices, maps)
+```
+**Everything runs on your laptop.** The only things that go out to the internet are plain look-ups for weather, news, share prices,
+place names and maps. Your voice, your commands and your conversation never leave the machine.
+
+### 9.2 Every component, in layers (what, which file, which model or library)
+```
+LAYER                 COMPONENT                  FILE                         MODEL / LIBRARY USED
+--------------------  -------------------------  ---------------------------  ----------------------------------------
+HEARING               Microphone input           jarvis/audio_in.py           sounddevice (80 ms chunks, 16 kHz)
+                      Wake word "Hey Jarvis"     jarvis/wake.py               openWakeWord (hey_jarvis model, ONNX)
+                      "Jarvis"/"J" name check    jarvis/wake.py               Whisper tiny.en (checks short sentences)
+                      Where speech starts/ends   jarvis/listen.py             Silero VAD (ONNX, onnxruntime)
+                      Speech to text             jarvis/stt.py                faster-whisper (CTranslate2): base.en first,
+                                                                              small.en second opinion, tiny.en for checks
+--------------------  -------------------------  ---------------------------  ----------------------------------------
+UNDERSTANDING         The main loop + decisions  jarvis/engine.py             plain Python (threads, queues)
+                      Rules: sentence -> command jarvis/router.py             regular expressions + RapidFuzz (fuzzy match)
+                      Rules for system control   jarvis/router_system.py      regular expressions
+                      "Say it another way"       jarvis/llm.py (rewrite)      Ollama + qwen3 4B (JSON answer)
+                      Conversation               jarvis/llm.py (chat)         Ollama + qwen3 4B
+                      Summaries of screen text   jarvis/llm.py (summarise)    Ollama + qwen3 4B
+                      Personality + ready lines  jarvis/persona.py            config/persona.yaml (PyYAML)
+--------------------  -------------------------  ---------------------------  ----------------------------------------
+DOING (skills)        Open apps and websites     skills/apps.py, web.py       Start-menu list + config/apps.yaml, RapidFuzz
+                      Chrome profiles            skills/chrome.py             reads Chrome's own profile list
+                      Trips and maps             skills/travel.py             Open-Meteo place search; Google Maps link
+                      Weather                    skills/weather.py            Open-Meteo (free web service)
+                      News                       skills/news.py, article.py   publishers' RSS feeds, Google News search
+                      Markets                    skills/markets.py            Yahoo Finance (free web service)
+                      Weather+news+markets glue  skills/briefings.py          builds what is shown and what is said
+                      Time, date, battery, sums  skills/basics.py, maths.py   psutil, Python
+                      Time in other cities       skills/timezones.py          Python datetime + a table of places
+                      System control             skills/system.py             ctypes (Windows), PowerShell (Bluetooth, Wi-Fi,
+                                                                              hotspot, volume), WMI (brightness), netsh, psutil
+                      Folders in Explorer        skills/folders.py            Windows shell shortcuts
+                      Read the screen            skills/screen.py             Windows screen copy (GDI) + Windows' built-in
+                                                                              text reader (Windows.Media.Ocr) via PowerShell
+--------------------  -------------------------  ---------------------------  ----------------------------------------
+REPLYING              The voice                  jarvis/speak.py              Kokoro v1.0 (kokoro-onnx + onnxruntime),
+                                                                              voice "bm_lewis", played with sounddevice
+                      Stop listener              jarvis/interrupt.py          Silero VAD + Whisper tiny.en + an echo model
+                      The screen (server)        jarvis/hud/server.py         Python http.server; Server-Sent Events
+                      The screen (page)          jarvis/hud/static/           HTML + CSS + plain JavaScript, canvas;
+                                                                              fonts Orbitron and Rajdhani
+                      Bring the screen forward   jarvis/hud/window.py         ctypes (Windows)
+                      Action log                 jarvis/audit.py              logs/audit.jsonl (one line per command)
+--------------------  -------------------------  ---------------------------  ----------------------------------------
+SETTINGS              Everything you can edit    config/*.yaml                settings, persona, apps, sites, chrome,
+                                                                              briefings, system (+ private local_*.yaml)
+```
+
+### 9.3 Which model does what (and what each costs)
+| Job | Model | Size on disk | Runs where | Typical speed on your laptop |
+|---|---|---|---|---|
+| Wake word "Hey Jarvis" | openWakeWord `hey_jarvis_v0.1` (+ melspectrogram, embedding models) | a few MB | inside Python (onnxruntime) | always on, tiny processor use |
+| Is someone speaking? | Silero VAD (two copies: one for commands, one for the stop listener) | 2 MB | inside Python (onnxruntime) | instant |
+| Hear every command | Whisper **base.en** via faster-whisper | 141 MB | inside Python (CTranslate2, 8 threads) | about 0.8 s |
+| Second opinion / names / searches | Whisper **small.en** | 464 MB (loaded only when needed) | inside Python | about 2.4 s |
+| Wake and "stop" checks | Whisper **tiny.en** | 75 MB | inside Python | about 0.4 s |
+| **The brain** | **qwen3:4b-instruct-2507, 4-bit (q4_K_M)** through **Ollama** | 2.4 GB (2.7 GB in memory) | a separate program, Ollama, on this laptop (`127.0.0.1:11434`) | writes about 10 words a second; 2 to 3 s per reply warm, about 18 s if it had to start cold |
+| The voice | Kokoro v1.0 (int8) + voice pack, voice `bm_lewis` | 88 MB + 27 MB | inside Python (onnxruntime) | faster than real time, so it can be prepared while he talks |
+| Reading text off the screen | Windows' own text reader (English) | built into Windows | Windows | about 1 s |
+
+**The language model (the "LLM") is qwen3 4B, run locally by Ollama.** It does exactly four jobs: (1) *chat* in his personality (two
+short sentences), (2) *say it another way*: turn an oddly worded request into one of 30 exact commands that the rules then run,
+(3) the old *classifier* for time/date/battery/goodbye hints and "open ..." requests, (4) *summarise* screen text in two sentences.
+It never decides facts, numbers or actions on its own: skills compute those. It is loaded and warmed in the background when JARVIS
+starts and kept in memory for 30 minutes (`llm.keep_alive`).
+
+### 9.4 The journey of one spoken command
+```
+ you: "Hey Jarvis, close Calculator"
+  |
+  | 1. HEAR          microphone -> audio_in.py -> 80 ms chunks, always flowing
+  v
+  | 2. WAKE          wake.py: openWakeWord scores each chunk for "Hey Jarvis"           instant
+  v                  (score 0.5+ wakes him; 0.15-0.5 is double-checked by Whisper tiny.en)
+  | 3. RECORD        listen.py: Silero VAD finds where you start and stop talking
+  v
+  | 4. TRANSCRIBE    stt.py: Whisper base.en turns the audio into text                   ~0.8 s
+  v                  "Close calculator."
+  | 5. UNDERSTAND    engine.handle(): rules first (router.py / router_system.py)         instant
+  v                  -> Command(close_apps, names=["calculator"])      (see 9.5 for the full ladder)
+  | 6. DECIDE        engine._close_request(): find the window, protected? busy? needs a yes?
+  v
+  | 7. DO            skills/system.py: ask the window to close (WM_CLOSE, like pressing the x)
+  v
+  | 8. WORDS         persona.py picks one of several ready-made lines: "Calculator closed."
+  v
+  | 9. SPEAK         speak.py: Kokoro makes the audio, the Player streams it to the speaker
+  v                  interrupt.py listens for "stop" while he talks
+  | 10. SHOW         hud/server.py sends events to the screen; a sheet draws, then leaves by itself
+  v
+  | 11. LOG          audit.py appends one line to logs/audit.jsonl (what was heard, understood, said)
+  v
+  | 12. AGAIN?       an 8-second follow-up window: talk again without the wake word
+```
+
+### 9.5 How he decides what you meant: the understanding ladder
+Every sentence goes down this ladder and stops at the first step that understands it (`engine.handle()`):
+```
+  a sentence arrives (already turned into text)
+        |
+        v
+  [A] Is he waiting for an answer?  (which Chrome profile? close these apps? yes/no?)  --yes--> treat it as that answer
+        |no
+        v
+  [B] RULES (router.py, router_system.py): regular expressions, instant, free, exact
+        | covers: quit/sleep/stop/continue/again, goodbyes, open apps and folders, searches, trips, weather, news,
+        | markets, time/date/battery/sums, show the screen, read/summarise the screen, what's open, close apps,
+        | status, Bluetooth, Wi-Fi, volume, brightness, lock, settings questions ... (about 600 phrasings x 15 paddings tested)
+        |no match
+        v
+  [C] FOLLOW-UPS: "tell me more about the second one", "how about Apple?", "can I plan a trip?"  (uses what was just shown)
+        |no
+        v
+  [D] SECOND OPINION: re-listen with the bigger Whisper (small.en, 2.4 s) and try the rules again
+        |    (also used to double-check app names and search words, because they are often misheard)
+        |no
+        v
+  [E] "SAY IT ANOTHER WAY" (only if it sounds like a request): the LLM rewrites it as a known command; the RULES run that
+        |    safeguards: never "close everything", never opens apps or searches this way
+        |nothing
+        v
+  [F] CLASSIFIER (only for time/date/battery/goodbye hints and "open ..."): the LLM names the intent
+        |no
+        v
+  [G] CHAT: the LLM answers in his personality (two short sentences), streamed to the voice as it is written
+```
+Steps A to D are free and fast. E to G use the brain (about 1 s for E, 2 to 3 s for G).
+
+### 9.6 What runs at the same time while he talks
+```
+  MAIN THREAD (engine)        decides, runs the skill, hands the reply to the voice
+  VOICE THREAD (Kokoro)       prepares the NEXT sentence while the current one plays (so there are no gaps)
+  SOUND-CARD THREAD           pulls audio from the Player queue; records how loud he is (used to tell his echo from you)
+  STOP-LISTENER THREAD        reads the microphone, Silero VAD, Whisper tiny.en, echo model: "stop" / "that's enough" / "I'm done"
+  SCREEN SERVER THREADS       tiny web server on 127.0.0.1:8765: pushes events to the screen (Server-Sent Events)
+  SCREEN (Chrome window)      the page draws the orb, sheets and charts; its STOP button and Esc call back into JARVIS
+  SYSTEM SAMPLER THREAD       every 2 s publishes processor, memory and battery to the screen's rings
+  OLLAMA (separate program)   holds the qwen3 model in memory; answers when JARVIS asks
+  WARM-UP THREAD (at start)   loads the model and reads its fixed prompts once, so the first answer is not 18 s
+```
+
+### 9.7 Where the information comes from
+```
+  inside the laptop                          the internet (plain look-ups only, nothing personal sent)
+  -----------------                          ---------------------------------------------------------
+  Windows (windows, volume, Bluetooth,       api.open-meteo.com ........ weather and place search
+   Wi-Fi, brightness, battery, folders)      publishers' RSS feeds ...... BBC, The Verge, TechCrunch, NDTV, The Hindu,
+  Chrome (your 10 profiles)                    Times of India, Indian Express, Al Jazeera, Mint, Economic Times, ESPNcricinfo
+  Ollama (the brain)                         news.google.com ........... news search for other subjects
+  your config files and logs                 query1.finance.yahoo.com .. share prices and company search
+                                             google.com/maps ........... the route page, opened in your own Chrome profile
+```
+
+### 9.8 The safety layers (why he does not do something silly)
+* **Rules before the brain:** anything that does something is decided by exact rules or by rules re-checking the brain's rewrite.
+* **Tiers:** 0 = only reads or answers; 1 = a reversible action you asked for; 2 = needs your spoken "yes" ("close everything").
+* **Closing apps:** polite close only (never a kill); the terminal JARVIS runs in and his own screen are protected; a busy app gets a
+  second "still close it?"; an app showing "save changes?" is reported, not forced.
+* **Read back before claiming:** Bluetooth and Wi-Fi are switched, then read from Windows again before he says "done".
+* **Limits on purpose:** lock is the only thing he does to the display; settings other than Bluetooth, Wi-Fi, volume and brightness
+  are read-only; volume never goes above 100.
+* **Privacy:** the screen reader looks only when asked and deletes its picture at once; the log keeps what was heard and done but
+  never screen text; no passwords exist anywhere in the project; secrets, recordings, logs and models are kept out of git.
+
+### 9.9 The libraries (installed in `.venv`), and what each is for
+| Library | Version | What it is for |
+|---|---|---|
+| faster-whisper (+ ctranslate2) | 1.2.1 (4.9.0) | speech to text (Whisper models, fast on CPU) |
+| kokoro-onnx | 0.6.1 | the voice (text to speech) |
+| onnxruntime | 1.31.1 | runs the ONNX models: Kokoro, openWakeWord, Silero VAD |
+| openwakeword | 0.6.0 | the "Hey Jarvis" wake word |
+| sounddevice, soundfile | 0.5.6, 0.14.0 | microphone input, speaker output, reading and writing audio files |
+| numpy, scipy | 2.5.4, 1.18.1 | audio arithmetic, resampling |
+| ollama (Python client) | 0.6.3 | talks to the Ollama program that runs the brain |
+| psutil | 7.2.2 | battery, memory, processor, processes |
+| PyYAML | 6.0.3 | reads the `config/*.yaml` files |
+| RapidFuzz | 3.14.6 | fuzzy matching of app, place and profile names |
+| pytest | 9.2.0 | the automatic checks |
+| *Python standard library* | 3.12 | urllib (web look-ups), http.server (the screen), threading, ctypes (Windows calls), subprocess (PowerShell, netsh), re, json, xml, html, concurrent.futures |
+
+Programs outside Python: **Ollama** (runs the brain), **Google Chrome** (your profiles, and the window that shows the JARVIS screen),
+**PowerShell** (Windows radios, audio, OCR), Windows APIs (user32, gdi32, dwmapi, kernel32, WMI, the registry, netsh).
+The screen's front end is plain JavaScript, CSS and HTML: no frameworks.
+
+### 9.10 File by file
+| File | Lines | What it does |
+|---|---|---|
+| `jarvis/__main__.py` | 110 | starts JARVIS (`python -m jarvis`, options `--hud`, `--type`, `--dry-run` ...) |
+| `jarvis/engine.py` | 1,480 | **the heart**: the listen loop, the understanding ladder, running skills, briefings, confirmations, closing apps, reading the screen |
+| `jarvis/router.py` | 733 | the rules for everyday commands, cleaning of what was heard, wake-word spellings, goodbyes |
+| `jarvis/router_system.py` | 352 | the rules for system control, the screen, folders, reading the screen (many wordings) |
+| `jarvis/llm.py` | 352 | the brain's four jobs (chat, rewrite, classify, summarise), warm-up |
+| `jarvis/persona.py` | 180 | his personality: lines with variations, when to use your name |
+| `jarvis/wake.py` | 192 | the three ways of waking him |
+| `jarvis/listen.py` | 105 | recording one command (voice detector) |
+| `jarvis/audio_in.py` | 105 | the microphone (and WAV files for tests) |
+| `jarvis/stt.py` | 68 | Whisper: fast, careful, verify |
+| `jarvis/speak.py` | 314 | the voice and the sound player (gapless, can stop at once) |
+| `jarvis/interrupt.py` | 253 | listening for "stop" while he talks |
+| `jarvis/audit.py`, `settings.py` | 35, 52 | the action log; reading the settings |
+| `jarvis/skills/system.py` | 751 | windows, closing, status, settings, Bluetooth, Wi-Fi, volume, brightness, lock |
+| `jarvis/skills/news.py`, `article.py` | 378, 115 | feeds, ranking, merging the same story, reading articles |
+| `jarvis/skills/markets.py` | 309 | prices, averages, RSI, plain-language read |
+| `jarvis/skills/briefings.py` | 270 | weather + news + markets: screen data and the short spoken script |
+| `jarvis/skills/screen.py` | 222 | capture a window, read its text, pick the prose |
+| `jarvis/skills/apps.py`, `web.py`, `chrome.py` | 205, 77, 185 | apps, search addresses, Chrome profiles |
+| `jarvis/skills/travel.py`, `weather.py`, `timezones.py` | 158, 131, 116 | trips and maps, forecast, other cities' time |
+| `jarvis/skills/basics.py`, `maths.py`, `folders.py` | 144, 120, 56 | time/date/battery, sums, folders |
+| `jarvis/hud/server.py`, `window.py`, `sample.py` | 225, 74, 202 | the screen's server, bringing it forward, demo data |
+| `jarvis/hud/static/` | 1,376 | `index.html`, `hud.js` (orb, events, sheets), `sheets.js` (news, markets), `system.js` (system sheets), `hud.css`, fonts |
+| `config/` | | `settings.yaml` (models, timings, screen), `persona.yaml` (every ready-made line), `apps.yaml`, `sites.yaml`, `chrome.yaml`, `briefings.yaml`, `system.yaml`; `local_*.yaml` are private |
+| `tests/` | 4,584 | 18 test files: phrasings, router, system, screen, stop listener, briefings, pipeline replays of your recorded voice |
+| `scripts/` | | Phase 0 benchmarks and recorders (microphone test, speech and wake-word comparisons) |
+| `docs/` | | `JOURNAL.md` (diary), `ROADMAP.md`, `PROJECT_SUMMARY.md` (this file), `UI_DESIGN_BRIEF.md`, live-test checklists, `architecture.html` |
+| `models/`, `cache/`, `data/`, `logs/` | | downloaded models (800 MB speech + the Ollama store 2.4 GB elsewhere), spoken-line cache, working files, `audit.jsonl`: all kept out of git |
+
+### 9.11 Three commands, traced
+1. **"What's the weather in Goa this weekend?"** -> wake -> base.en -> **rules** (`parse_weather`: place Goa, weekend, rain) ->
+   `briefings.weather()` asks Open-Meteo for the place and the forecast -> the screen gets the forecast sheet; one short spoken
+   answer (`weather.spoken`) -> Kokoro -> speaker -> the sheet leaves a few seconds after he finishes.
+2. **"Get Claude out of here"** -> base.en -> no rule -> small.en second opinion -> no rule -> it sounds like a request, so the **LLM
+   rewrites** it as "close claude" -> the **rules** run that -> `system.match("claude")` -> is it busy (processor, commands running)?
+   -> if yes he asks "still want me to close it?" and waits for your "yes" -> polite close -> "Claude closed."
+3. **"Why is the sky blue?"** -> no rule, no second-opinion match, not a request -> **chat**: Ollama / qwen3 4B writes two short
+   sentences in his personality, each sentence is spoken as soon as it is finished while the next is still being written.
+
+### 9.12 Where the speed is lost (so you know what to improve)
+| Step | Time | Fix |
+|---|---|---|
+| Hearing you (Whisper base) | about 0.8 s | already the fast model; a headset gives cleaner audio |
+| Second opinion (Whisper small) | about 2.4 s, only when the rules missed | a stricter first pass |
+| **The brain, per reply** | **2 to 3 s warm; 10 s to summarise; 18 s if cold** | **a faster model or a cloud model (your decision)** |
+| The voice | faster than real time | already pipelined |
+| Everything else (rules, skills, screen) | milliseconds to about 1 s | nothing to gain |
+Battery mode and a nearly full memory (95 percent with Chrome, Claude and WhatsApp open) make every step slower.
