@@ -503,3 +503,25 @@ body.booting [data-boot] { opacity: 0; transform: translateY(14px) scale(.985); 
 .exp-ex small, .exp-take small { display: block; font: 600 10px var(--font-display); letter-spacing: .22em; color: var(--dim); margin-bottom: 4px; }
 .exp-ex pre { margin: 0; font: 600 16px/1.6 Consolas, monospace; color: #9fe8f7; white-space: pre-wrap; }
 .exp-take { padding: 10px 14px; border: 1px solid rgba(91, 240, 160, .4); background: rgba(91, 240, 160, .06); color: var(--hot); font-size: 15px; }
+
+/* ------------------------------------------------------------------ WhatsApp sheets (Phase 6, part 3) */
+.sheet.sys:has(.wa-sec), .sheet.sys:has(.wa-chat) { width: min(900px, 100%); }
+.wa-sec { margin-bottom: 14px; }
+.wa-sec > small { display: block; margin: 4px 0 8px; font: 600 10px var(--font-display); letter-spacing: .24em; color: var(--dim); }
+.wa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.wa-card { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, .025);
+  animation: rise .5s cubic-bezier(.2, .8, .2, 1) backwards; }
+.wa-card b { display: block; font: 600 16px var(--font-body); letter-spacing: .03em; color: var(--hot); }
+.wa-card small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--dim); }
+.wa-card > div { flex: 1; min-width: 0; }
+.wa-av { flex: none; width: 40px; height: 40px; display: grid; place-items: center; font: 700 15px var(--font-display); color: var(--bg); background: var(--a);
+  clip-path: polygon(30% 0, 100% 0, 100% 70%, 70% 100%, 0 100%, 0 30%); }
+.wa-av.grp { background: #7fb2ff; }
+.wa-badge { flex: none; min-width: 26px; padding: 3px 8px; text-align: center; font: 700 14px var(--font-display); font-style: normal; color: #06210f; background: #5bf0a0; border-radius: 13px;
+  box-shadow: 0 0 12px rgba(91, 240, 160, .5); }
+.wa-chat { display: grid; gap: 10px; margin: 6px 0 4px; }
+.wa-msg { max-width: 78%; padding: 10px 15px; font-size: 16px; line-height: 1.5; color: var(--hot); border: 1px solid var(--line); background: rgba(255, 255, 255, .03);
+  animation: rise .5s cubic-bezier(.2, .8, .2, 1) backwards; }
+.wa-msg.them { justify-self: start; border-left: 3px solid var(--a); }
+.wa-msg.you { justify-self: end; border-right: 3px solid #5bf0a0; background: rgba(91, 240, 160, .06); }
+.wa-msg.draft { border-style: dashed; border-right-style: solid; font-size: 18px; }

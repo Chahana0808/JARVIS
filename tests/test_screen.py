@@ -134,8 +134,8 @@ def test_ways_of_asking_what_is_on_the_screen(said):
 
 
 @pytest.mark.parametrize("said, app", [
-    ("what's in WhatsApp", "whatsapp"), ("read whatsapp", "whatsapp"), ("what's on chrome", "chrome"), ("summarize my chrome tab", "chrome"),
-    ("what does the browser say", "browser"), ("describe my whats app", "whatsapp"),
+    ("what's on chrome", "chrome"), ("summarize my chrome tab", "chrome"), ("what does the browser say", "browser"),
+    ("read my notepad", "notepad"), ("describe my word window", "word"),                    # (WhatsApp has its own commands: see test_whatsapp.py)
 ])
 def test_asking_about_one_named_window(said, app):
     cmd = route_rules(said)
@@ -244,8 +244,9 @@ def test_a_failed_explanation_is_said_plainly(jarvis, monkeypatch):
     assert said(jarvis)[-1] in jarvis.persona.lines["explain_failed"] and jarvis.last["result"] == {"error": "no_explanation"}
 
 
-def test_a_chat_is_described_and_nothing_is_offered(jarvis):
-    jarvis.handle("what's in whatsapp")
+def test_a_chat_in_front_is_described_and_nothing_is_offered(jarvis):
+    jarvis.system = control(DESKTOP + [WHATSAPP], front=11)            # WhatsApp in front
+    jarvis.handle("what's on my screen")
     assert jarvis.reads == [11] and jarvis.pending is None
 
 

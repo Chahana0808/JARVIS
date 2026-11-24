@@ -298,7 +298,7 @@ $("#news-box").addEventListener("click", (e) => {
 
 /* ------------------------------------------------------------------ the sheet in front */
 const WIDE = new Set(["digest", "deep", "news", "markets"]);       // sheets that are a whole window, not a card
-const SYS = new Set(["windows", "confirm", "status", "action", "explain"]);   // system-control sheets (system.js)
+const SYS = new Set(["windows", "confirm", "status", "action", "explain", "wa_overview", "wa_messages", "wa_draft"]);   // system-control sheets (system.js)
 function closeSheet() {
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
   S.sheet = null; S.hover = false;
@@ -329,13 +329,13 @@ function openSheet(kind, html, maxMs) {
 /* Sheets are visitors (C's rule): they leave by themselves a few seconds after he has finished speaking, and at once when a
    question they asked (which Chrome profile? close these apps?) has been answered. Questions wait for the answer, and a
    sheet you are pointing at stays while you read it. */
-const DECISION = new Set(["choices", "confirm", "loading"]);
+const DECISION = new Set(["choices", "confirm", "loading", "wa_draft"]);       // (a message waiting for her yes stays until it is answered)
 const GRACE = { small: 4500, wide: 9000 };                       // milliseconds after the last word (settings: hud.grace_seconds)
 function idleClose(ms) {
   clearTimeout(S.idleTimer);
   const bar = $("#autoclose-bar");
   if (!S.sheet || DECISION.has(S.sheet) || S.hover) { $(".autoclose").style.visibility = "hidden"; return; }
-  ms = ms || (WIDE.has(S.sheet) || S.sheet === "explain" ? GRACE.wide : GRACE.small);
+  ms = ms || (WIDE.has(S.sheet) || ["explain", "wa_overview", "wa_messages"].includes(S.sheet) ? GRACE.wide : GRACE.small);
   bar.style.transition = "none"; bar.style.transform = "scaleX(1)";
   $(".autoclose").style.visibility = "visible";
   requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `transform ${ms}ms linear`; bar.style.transform = "scaleX(0)"; }));
@@ -451,6 +451,9 @@ function onEvent(ev) {
       else if (data.type === "status") openSheet("status", SystemSheets.status(data), 90000);
       else if (data.type === "action") openSheet("action", SystemSheets.action(data), 30000);
       else if (data.type === "explain") openSheet("explain", SystemSheets.explain(data), 300000);
+      else if (data.type === "wa_overview") openSheet("wa_overview", SystemSheets.wa_overview(data), 300000);
+      else if (data.type === "wa_messages") openSheet("wa_messages", SystemSheets.wa_messages(data), 300000);
+      else if (data.type === "wa_draft") openSheet("wa_draft", SystemSheets.wa_draft(data), 0);
       else if (data.type === "dismiss") closeSheet();
       break;
     case "travel":

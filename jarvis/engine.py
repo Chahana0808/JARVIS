@@ -25,7 +25,9 @@ from .llm import Brain, BrainOffline, SkillRequested
 from .persona import Persona, join_names
 from .router import Command
 from .settings import CONFIG, ROOT, load_settings, load_yaml
-from .skills import basics, chrome, folders, markets, news, screen, timezones, travel, web
+from .hud import window as hud_window
+from .skills import basics, chrome, folders, hands as hands_skill, markets, news, screen, timezones, travel, web
+from .skills import whatsapp as wa_skill
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .skills.briefings import BriefingError, Briefings
 from .skills.system import BROWSERS, DryApi, SystemControl
@@ -46,6 +48,31 @@ _REWRITE_OK = {"show_hud", "windows", "close_apps", "open_folder", "status", "se
 _YES = re.compile(r"(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|absolutely|definitely|why not|go on|go ahead|do|explain(?: it| that| this| please)?|"
                   r"tell me(?: more)?|that would be (?:nice|great|good)|i(?:'d| would) like that)[\s,]*)+")
 _NO = re.compile(r"(?:no|nope|nah|not now|no thanks?|no thank you|never ?mind|that'?s (?:ok|okay|fine|all)|skip(?: it)?|cancel|stop|leave it)(?: please)?")
+_WA_YES = re.compile(r"(?:(?:yes|yeah|yep|yup|yea|sure|ok|okay|alright|all right|please|absolutely|definitely|affirmative|fine|good|great|"
+                     r"perfect|correct|right|that'?s (?:right|good|fine|correct)|looks good|sounds good|go ahead|go on|send it|send that|"
+                     r"send the message|send it off|send away|send|proceed|confirm(?:ed)?|do it|fire away|ship it|"
+                     r"and send it|and send|and|then|now)[\s,]*)+")
+_WA_STRONG_YES = re.compile(r"\b(?:yes|yeah|yep|yup|yea|sure|ok|okay|alright|all right|absolutely|definitely|affirmative|go ahead|go on|send|"
+                            r"proceed|confirm|confirmed|do it|fire away|ship it|looks good|sounds good|that'?s (?:right|good|fine|correct))\b")
+_WA_READ_YES = re.compile(r"(?:(?:yes|yeah|yep|yup|sure|ok|okay|please)[\s,]+)*(?:read|play)(?: them| it| those| these| all| the messages| them all)?"
+                          r"(?: out| aloud| to me| out loud)*(?: please)?")
+_WA_NO = re.compile(r"(?:no|nope|nah|not yet|not now|wait|hold on|hold it|stop|negative|no thanks?|no thank you|don'?t(?: send(?: it)?)?|"
+                    r"do not(?: send(?: it)?)?|leave it|keep it|not that|never ?mind|that'?s (?:ok|okay|fine|all)|skip(?: it)?)"
+                    r"(?: please| yet| now| for now)?")
+_WA_DROP = re.compile(r"(?:(?:no|ok|okay|yes|please|just)[\s,]+)?(?:throw (?:it|that|this) away|(?:drop|discard|delete|erase|scrap|remove|clear|trash|abort|dismiss|bin|"
+                      r"throw away|cancel|forget)(?: it| that| this| the message| the draft| the reply| the text| it all| everything| all| about it)?"
+                      r"(?: please| now)?)|never ?mind|start over|start again")
+_WA_REPLACE = [re.compile(pattern) for pattern in (
+    r"(?:replace|change|swap|update|edit|rewrite|redo|fix)(?: (?:it|that|this|the (?:message|reply|text|draft)|the previous (?:message|reply|text)|"
+    r"my (?:message|reply)))?(?: (?:with|to|by|into))?(?: (?:this|the new|the following|that|my new) (?:reply|message|text|one|line))? (?P<text>.+)",
+    r"(?:make it|make that|make the (?:message|reply)|say|write|type|put|use)\s+(?P<text>.+)",
+    r"(?:(?:no|actually|instead|wait|sorry|oops|hmm|okay|ok)[\s,]+)+(?:say|write|type|put|send|tell (?:him|her|them)(?: that)?|make it|make that|"
+    r"reply|let'?s say|how about|use|just say|it should (?:be|say|read))\s+(?P<text>.+)",
+    r"(?:say|write|type|put|use|make it|make that|send|reply|tell (?:him|her|them)(?: that)?)\s+(?P<text>.+?)\s+instead",
+    r"the (?:message|reply|text) (?:should|must|needs to) (?:be|say|read)\s+(?P<text>.+)",
+    r"(?:instead(?: of that)?|rather)[\s,]+(?P<text>.+)",
+)]
+_WA_ADD = re.compile(r"(?:add|append|also say|and also say|and add|also add|add to (?:it|that|the message))\s+(?P<text>.+)")
 _MY_SCREEN = "The JARVIS screen"             # how system.py names JARVIS's own window (always protected)
 _SYSTEM_INTENTS = {"windows", "close_apps", "status", "screen", "bluetooth", "volume", "setting", "open_folder",
                    "not_allowed", "wifi", "wifi_connect", "brightness"}                 # Phase 4
@@ -107,6 +134,11 @@ class Jarvis:
         self.system = SystemControl(load_yaml("system"), api=DryApi() if dry_run else None)
         # Reading the screen (Phase 6). A dry run "reads" a fixed sample and never looks at the real screen.
         self.read_screen = screen.dry_read if dry_run else screen.read_window
+        # WhatsApp (Phase 6, part 3): looking at the chats and, only when asked, clicking and typing. A dry run sees a made-up
+        # window and has pretend hands that only write down what they would do.
+        self.read_whatsapp = wa_skill.dry_read if dry_run else screen.read_window
+        self.hands = hands_skill.DryHands() if dry_run else hands_skill.Hands()
+        self.wa = None                                  # what WhatsApp was last found to hold: the chats, who is left to read, the open chat
         self.voice = Voice(self.cfg.voice, output_device=self.cfg.audio.output_device, mute=mute)
         self.brain = Brain(self.cfg.llm, self.persona)
         self.stt = Transcriber(self.cfg.stt)
@@ -304,7 +336,7 @@ class Jarvis:
             return self._answer_pending(text, follow_up, audio)
         heard, heard_by = text, "fast"
         self.voice.reset_interrupt()                    # a new command: forget any earlier "stop"
-        cmd = router.route_rules(heard, follow_up)
+        cmd = self._route(heard, follow_up)
         if cmd is None:                                 # "tell me more", "how about Apple", "can I plan a trip"
             cmd = self._followup(heard, follow_up)
 
@@ -313,7 +345,7 @@ class Jarvis:
         if cmd is not None and cmd.intent == "open_apps" and audio is not None and self._unknown_apps(cmd):
             self.voice.chime("thinking")
             careful = self.stt.careful(audio)
-            second = router.route_rules(careful, follow_up)
+            second = self._route(careful, follow_up)
             if (second is not None and second.intent == "open_apps"
                     and len(self._unknown_apps(second)) < len(self._unknown_apps(cmd))):
                 self.emit("heard", f"{careful}   (second opinion)")
@@ -325,7 +357,7 @@ class Jarvis:
         if cmd is not None and cmd.intent == "web_search" and audio is not None:
             self.voice.chime("thinking")
             careful = self.stt.careful(audio)
-            second = router.route_rules(careful, follow_up)
+            second = self._route(careful, follow_up)
             if second is not None and second.intent == "web_search" and second.args != cmd.args:
                 self.emit("heard", f"{careful}   (second opinion, for accuracy)")
                 heard, heard_by, cmd = careful, "careful", second
@@ -339,7 +371,7 @@ class Jarvis:
                 if careful != heard:
                     self.emit("heard", f"{careful}   (second opinion)")
                 heard, heard_by = careful, "careful"
-                cmd = router.route_rules(heard, follow_up)
+                cmd = self._route(heard, follow_up)
                 if cmd:
                     cmd.source = "careful"
 
@@ -393,7 +425,7 @@ class Jarvis:
         if cmd.intent in _REPEATABLE and "error" not in (result or {}):
             self.last_command = cmd                      # what "do it again" will redo
         self.last = self.audit.write(
-            heard=heard, heard_by=heard_by, intent=cmd.intent, args=cmd.args, tier=cmd.tier,
+            heard=heard, heard_by=heard_by, intent=cmd.intent, args=self._log_args(cmd), tier=cmd.tier,
             source=cmd.source, result=result, reply=reply, dry_run=self.dry_run,
             seconds=round(time.perf_counter() - started, 2))
 
@@ -509,6 +541,10 @@ class Jarvis:
                 return reply, keep, result, then
         elif cmd.intent == "screen_read":
             reply, result = self._screen_read(cmd)
+            if result.pop("_spoken", False):
+                return reply, keep, result, then
+        elif cmd.intent in ("wa_summary", "wa_read", "wa_reply"):
+            reply, result = self._whatsapp(cmd, text)
             if result.pop("_spoken", False):
                 return reply, keep, result, then
         elif cmd.intent == "resume":
@@ -880,6 +916,384 @@ class Jarvis:
             script.append({"say": data["takeaway"], "focus": None})
         spoken = self._speak_script(script, sheet)
         return spoken, {"explained": topic, "steps": len(data["steps"])}
+
+    # ------------------------------------------------------------------ WhatsApp (Phase 6, part 3)
+    def _route(self, text: str, follow_up: bool = False) -> Command | None:
+        """The rules, after the short WhatsApp forms ("what does he want", "tell him I'll do it later", "next one") which only make
+        sense while WhatsApp was just talked about."""
+        if self._wa_fresh():
+            t = router.clean(text, follow_up)
+            found = router.parse_whatsapp_context(t) if t else None
+            if found is not None and self._wa_name_known(found):
+                return found
+        return router.route_rules(text, follow_up)
+
+    def _wa_name_known(self, cmd: Command) -> bool:
+        """A short form that names someone ("what does the fox say", "what did Priya say") only counts when that is a chat she has."""
+        names = [r["name"] for r in (self.wa or {}).get("rows", [])]
+        who = cmd.args.get("who")
+        if cmd.intent == "wa_read" and who and who != "next":
+            return bool(wa_skill.match_name(who, names))
+        if cmd.intent == "wa_reply" and cmd.args.get("rest"):
+            return wa_skill.split_name_and_text(cmd.args["rest"], names) is not None
+        if cmd.intent == "wa_reply" and who:
+            return bool(wa_skill.match_name(who, names))
+        return True
+
+    def _wa_fresh(self, seconds: float = 600) -> bool:
+        return bool(self.wa) and time.monotonic() - self.wa["at"] < seconds
+
+    def _log_args(self, cmd: Command) -> dict:
+        """What the log keeps of a command: never a name or a message from WhatsApp, only that it happened and how long it was."""
+        if cmd.intent == "wa_reply":
+            return {"text_chars": len(str(cmd.args.get("text") or cmd.args.get("rest") or ""))}
+        if cmd.intent == "wa_read":
+            return {"mode": cmd.args.get("mode"), "named": bool(cmd.args.get("who"))}
+        return cmd.args
+
+    def _messenger(self):
+        dry, cfg = self.dry_run, getattr(self.cfg, "whatsapp", None)
+        return wa_skill.Messenger(
+            self.system, self.read_whatsapp, self.hands,
+            front=(lambda hwnd: True) if dry else hud_window.bring_to_front,
+            origin=(lambda hwnd: (0, 0)) if dry else screen.real_origin,
+            sleep=(lambda seconds: None) if dry else time.sleep,
+            pages=int(getattr(cfg, "list_pages", 3)), notches=int(getattr(cfg, "scroll_notches", 8)), dry=dry)
+
+    def _wa_remember(self, **info):
+        base = self.wa or {"rows": [], "queue": [], "open": None, "counts": {}}
+        self.wa = {**base, **info, "at": time.monotonic()}
+
+    def _whatsapp(self, cmd: Command, heard: str = ""):
+        """The overview, reading a chat, writing a reply. Returns (reply, result for the log). `heard` is what she said, so a message
+        keeps its capitals and punctuation."""
+        p = self.persona
+        try:
+            if cmd.intent == "wa_summary":
+                return self._wa_overview()
+            if cmd.intent == "wa_read":
+                return self._wa_read(cmd.args.get("who"), cmd.args.get("mode", "read"))
+            return self._wa_reply(cmd.args, heard)
+        except wa_skill.WhatsAppError as exc:
+            return self._wa_failed(exc, cmd)
+        except screen.ScreenError:
+            reply = p.line("wa_failed", address=False)
+            self.say(reply)
+            return reply, {"error": "screen", "_spoken": True}
+
+    def _wa_failed(self, exc, cmd: Command, name: str | None = None):
+        """A WhatsApp problem, said plainly. 'ambiguous' becomes a question: which one?"""
+        p = self.persona
+        if exc.kind == "ambiguous" and exc.options:
+            options = (", ".join(exc.options[:3]) + " or " + exc.options[3]) if len(exc.options) >= 4 else \
+                (", ".join(exc.options[:-1]) + " or " + exc.options[-1])
+            self.say(p.line("wa_pick", options=options, address=False))
+            self.pending = {"kind": "wa_pick", "options": list(exc.options[:4]), "tries": 0,
+                            "then": lambda chosen: self._whatsapp(Command(cmd.intent, {**cmd.args, "who": chosen, "rest": None}))}
+            return "(asked which chat)", {"error": "ambiguous", "_spoken": True}
+        who = name or cmd.args.get("who") or cmd.args.get("rest") or "that chat"
+        key = {"not_open": "wa_not_open", "no_list": "wa_no_list", "no_front": "wa_no_front", "not_found": "wa_not_found",
+               "changed": "wa_changed", "no_composer": "wa_no_composer"}.get(exc.kind, "wa_failed")
+        reply = p.line(key, name=who, address=False)
+        self.say(reply)
+        return reply, {"error": exc.kind, "_spoken": True}
+
+    @staticmethod
+    def _plural(n: int, word: str, many: str | None = None) -> str:
+        return f"{n} {word if n == 1 else (many or word + 's')}"
+
+    def _wa_overview(self):
+        """"Analyse my WhatsApp": who has unread messages, how many, people or groups; shown on the screen, with an offer to read them."""
+        p = self.persona
+        self.say(p.line("wa_wait", address=False))
+        info = self._messenger().overview()
+        rows, unread = info["rows"], info["unread"]
+        self._wa_remember(rows=rows, queue=[r["name"] for r in unread], open=None,
+                          counts={wa_skill._norm(r["name"]): r["unread"] for r in unread})
+        log = {"chats_seen": len(rows), "unread_chats": len(unread), "unread": info["total"], "people": info["people"], "groups": info["groups"]}
+        card = lambda r: {"name": r["name"], "count": r["unread"], "preview": r["preview"], "group": r["group"]}
+        self._show_sheet({"type": "wa_overview", "total": info["total"], "seen": len(rows), "complete": info["complete"], "exact": info["exact"],
+                          "people": [card(r) for r in unread if not r["group"]], "groups": [card(r) for r in unread if r["group"]],
+                          "latest": [r["name"] for r in rows[:4]]})
+        if not unread:
+            self.say(p.line("wa_none", address=False))
+            if rows:
+                self.say(p.line("wa_latest", names=join_names([r["name"] for r in rows[:3]]), address=False))
+            return "(looked at WhatsApp: nothing unread)", {**log, "_spoken": True}
+        kinds = " and ".join(part for part in (self._plural(info["people"], "person", "people") if info["people"] else "",
+                                               self._plural(info["groups"], "group") if info["groups"] else "") if part)
+        count_text = ("at least " if not info["exact"] else "") + self._plural(info["total"], "unread message")
+        self.say(p.line("wa_overview", count_text=count_text, chats_text=self._plural(len(unread), "chat"), kinds_text=kinds, address=False))
+        if not info["complete"]:
+            self.say(p.line("wa_partial", address=False))
+        names = [r["name"] for r in unread[:5]] + ([f"{len(unread) - 5} more"] if len(unread) > 5 else [])
+        self.say(p.line("wa_from", names=join_names(names), address=False))
+        self.say(p.line("wa_offer_read", address=False))
+        self.pending = {"kind": "wa_offer", "tries": 0}
+        return f"(looked at WhatsApp: {info['total']} unread)", {**log, "_spoken": True}
+
+    def _wa_read(self, who: str | None, mode: str = "read"):
+        """Open a chat and read its new messages aloud (or give the gist). who: a name, None = the chat just talked about, "next"."""
+        p = self.persona
+        ctx = self.wa or {"rows": [], "queue": [], "open": None, "counts": {}}
+        if who == "next" and not ctx["queue"]:
+            self.say(p.line("wa_no_more", address=False))
+            return "(nothing left to read)", {"_spoken": True}
+        if who in (None, "next"):
+            who = ctx["queue"][0] if (who == "next" or not ctx["open"]) and ctx["queue"] else ctx["open"]
+        if not who:
+            self.say(p.line("wa_whose", address=False))
+            return "(asked whose messages)", {"_spoken": True}
+        self.say(p.line("wa_gist_wait" if mode == "gist" else "wa_wait", address=False))
+        counted = wa_skill.match_name(who, list(ctx["counts"]))
+        chat = self._messenger().read_chat(who, ctx["counts"].get(counted[0]) if counted else None)
+        title, messages = chat["title"] or who, chat["messages"]
+        queue = [n for n in ctx["queue"] if not wa_skill.match_name(title, [n]) and not wa_skill.match_name(who, [n])]
+        self._wa_remember(open=title, queue=queue)
+        log = {"messages": len(messages), "group": chat["group"]}
+        if not messages:
+            self.say(p.line("wa_read_none", name=title, address=False))
+            return "(opened a chat, nothing readable)", {**log, "_spoken": True}
+        self._show_sheet({"type": "wa_messages", "title": title, "group": chat["group"], "messages": messages})
+        count_text = self._plural(len(messages), "message")
+        if mode == "gist":
+            transcript = f"Chat with: {title}.\nMessages:\n" + "\n".join(f"{m['side']}: {m['text']}" for m in messages)
+            try:
+                seen = self.brain.describe("chat", title, transcript[:1300])
+            except BrainOffline:
+                seen = {"summary": ""}
+            if seen.get("summary"):
+                self.say(seen["summary"])
+                return f"(gave the gist of a chat)", {**log, "_spoken": True}
+        intro = p.line("wa_read_intro_group" if chat["group"] else "wa_read_intro", name=title, count_text=count_text, address=False)
+        script = [{"say": intro, "focus": None}] + [{"say": m["text"], "focus": None} for m in messages]
+        upto, used = 1, 0
+        for m in messages:                                       # about a hundred words, then offer the rest
+            if used and used + len(m["text"].split()) > 110:
+                break
+            used += len(m["text"].split())
+            upto += 1
+        self._speak_script(script, None, upto=upto)
+        if self.voice.interrupted:
+            return "(read a chat, stopped)", {**log, "_spoken": True}
+        if self.resume:
+            self.say(p.line("screen_more", address=False))
+        elif queue:
+            self.say(p.line("wa_next", name=queue[0], address=False))
+            self.pending = {"kind": "wa_next", "next": queue[0], "tries": 0}
+        else:
+            self.say(p.line("wa_reply_offer", address=False))
+            self.pending = {"kind": "wa_reply_offer", "tries": 0}
+        return "(read a chat)", {**log, "_spoken": True}
+
+    def _wa_reply(self, args: dict, heard: str = ""):
+        """"Tell Sam I'll do it later": open the chat, type the message (not sent), bring WhatsApp to the front and ask for her yes."""
+        p = self.persona
+        who, text, rest = args.get("who"), args.get("text"), args.get("rest")
+        if rest and not (who and text):
+            names = [r["name"] for r in (self.wa or {}).get("rows", [])] or self._messenger().chat_names()
+            split = wa_skill.split_name_and_text(rest, names)
+            if split:
+                who, text = split
+            elif len(rest.split()) >= 3:
+                who, text = rest.split()[0], " ".join(rest.split()[1:])
+        if not who and self._wa_fresh():
+            who = self.wa.get("open")
+        if not who or not text:
+            self.say(p.line("wa_who", address=False))
+            return "(asked who to message)", {"_spoken": True}
+        text = wa_skill.tidy_message(wa_skill.raw_message(heard, text) if heard else text)
+        self.say(p.line("wa_typing", address=False))
+        try:
+            return self._wa_draft(who, text)
+        except wa_skill.WhatsAppError as exc:
+            if exc.kind == "ambiguous":                          # two chats fit the name: ask which, and keep the message
+                return self._wa_failed(exc, Command("wa_reply", {"who": who, "text": text}))
+            raise
+
+    def _wa_draft(self, who: str, text: str, replaced: bool = False):
+        p = self.persona
+        info = self._messenger().type_draft(who, text)
+        name = info["title"] or who
+        self._wa_remember(open=name)
+        self._show_sheet({"type": "wa_draft", "to": name, "text": text, "verified": info["verified"]})
+        if replaced:
+            self.say(p.line("wa_replaced", address=False))
+        self.say(p.line("wa_confirm", name=name, text=text, address=False))
+        if not info["verified"]:
+            self.say(p.line("wa_unverified", address=False))
+        self.pending = {"kind": "wa_draft", "name": name, "text": text, "tries": 0}
+        return "(typed a message, waiting for yes)", {"drafted": True, "chars": len(text), "verified": info["verified"], "_spoken": True}
+
+    def _wa_classify(self, t: str, drafting: bool):
+        """What an answer means: ("yes",), ("no",), ("drop",), ("replace", text), ("add", text) or None."""
+        if not t:
+            return None
+        if drafting:
+            if _WA_DROP.fullmatch(t):
+                return ("drop",)
+            for pattern in _WA_REPLACE:
+                if m := pattern.fullmatch(t):
+                    return ("replace", m.group("text").strip())
+            if m := _WA_ADD.fullmatch(t):
+                return ("add", m.group("text").strip())
+        if _WA_YES.fullmatch(t) and _WA_STRONG_YES.search(t):
+            return ("yes",)
+        if not drafting and _WA_READ_YES.fullmatch(t):            # (only for "shall I read them?"; never counts as a yes to a message)
+            return ("yes",)
+        if _WA_NO.fullmatch(t):
+            return ("no",)
+        return None
+
+    def _answer_wa(self, text: str, follow_up: bool) -> bool:
+        """An answer to one of WhatsApp's questions: send it? read them? the next one? reply? what to say? which one?"""
+        pending, p = self.pending, self.persona
+        t = router.clean(text, follow_up)
+        kind = pending["kind"]
+        if kind == "wa_draft":
+            return self._answer_wa_draft(text, t, follow_up)
+        if kind == "wa_compose":                                 # "What should I say?": whatever she says is the message
+            if _WA_NO.fullmatch(t) or _WA_DROP.fullmatch(t) or not t:
+                self.pending = None
+                self.say(p.line("cancel", address=False))
+                return True
+            self.pending = None
+            reply, result = self._whatsapp(Command("wa_reply", {"who": pending["name"], "text": text.strip()}, tier=2))
+            self.last = self.audit.write(heard="(a message to type)", intent="wa_reply", args={"text_chars": len(text)}, tier=2,
+                                         result={k: v for k, v in result.items() if k != "_spoken"}, reply=reply, dry_run=self.dry_run)
+            return True
+        if kind == "wa_pick":
+            options = pending["options"]
+            chosen = wa_skill.match_name(t, options)
+            ordinal = {"first": 0, "one": 0, "1": 0, "second": 1, "two": 1, "2": 1, "third": 2, "three": 2, "3": 2, "last": len(options) - 1}
+            word = next((w for w in t.split() if w in ordinal), None)
+            if len(chosen) == 1 or word is not None:
+                name = chosen[0] if len(chosen) == 1 else options[min(ordinal[word], len(options) - 1)]
+                self.pending = None
+                reply, result = pending["then"](name)
+                self.last = self.audit.write(heard="(picked a chat)", intent="wa_pick", result={k: v for k, v in result.items() if k != "_spoken"},
+                                             reply=reply, dry_run=self.dry_run)
+                return True
+            if _WA_NO.fullmatch(t) or _WA_DROP.fullmatch(t):
+                self.pending = None
+                self.say(p.line("cancel", address=False))
+                return True
+        else:
+            meaning = self._wa_classify(t, drafting=False)
+            if meaning and meaning[0] == "yes":
+                self.pending = None
+                if kind == "wa_reply_offer":
+                    self.say(p.line("wa_what_say", address=False))
+                    self.pending = {"kind": "wa_compose", "name": (self.wa or {}).get("open"), "tries": 0}
+                    return True
+                who = pending.get("next") or ((self.wa or {}).get("queue") or [None])[0]
+                reply, result = self._whatsapp_safe(Command("wa_read", {"who": who, "mode": "read"}))
+                self.last = self.audit.write(heard=text, intent="wa_read", args={"named": True}, result={k: v for k, v in result.items() if k != "_spoken"},
+                                             reply=reply, dry_run=self.dry_run)
+                return True
+            if meaning and meaning[0] == "no":
+                self.pending = None
+                self.say(p.line("cancel", address=False))
+                return True
+            queue = (self.wa or {}).get("queue") or []
+            bare = re.sub(r"\s+(?:messages?|chat|please)$", "", re.sub(r"^(?:(?:yes|ok|okay|please)[\s,]+)?(?:read|open|show|play|check|go to|pull up)"
+                                                                         r"(?: me)?(?: the)?\s+", "", t))
+            named = wa_skill.match_name(bare, queue) if bare and kind in ("wa_offer", "wa_next") else []
+            if len(named) == 1:                                  # just a name: "Sam"
+                self.pending = None
+                reply, result = self._whatsapp_safe(Command("wa_read", {"who": named[0], "mode": "read"}))
+                self.last = self.audit.write(heard=text, intent="wa_read", args={"named": True}, result={k: v for k, v in result.items() if k != "_spoken"},
+                                             reply=reply, dry_run=self.dry_run)
+                return True
+        if self._route(text, follow_up) is not None:             # a whole new command is not an answer
+            self.pending = None
+            return self.handle(text, None, follow_up)
+        pending["tries"] += 1
+        if pending["tries"] >= 2:
+            self.pending = None
+            self.say(p.line("cancel", address=False))
+            return True
+        self.say(p.line("confirm_unclear", address=False))
+        return True
+
+    def _whatsapp_safe(self, cmd: Command):
+        try:
+            return self._whatsapp(cmd)
+        except Exception as exc:                                 # (a crash inside an answer must not leave her hanging)
+            reply = self.persona.line("error")
+            self.say(reply)
+            return reply, {"error": repr(exc)}
+
+    def _answer_wa_draft(self, text: str, t: str, follow_up: bool) -> bool:
+        """The message is typed and waiting. Yes sends it; no leaves it unsent; drop it erases it; replace it with... or add ... changes it.
+        Nothing is sent without a clear yes."""
+        pending, p = self.pending, self.persona
+        meaning = self._wa_classify(t, drafting=True)
+        name, current = pending["name"], pending["text"]
+        audit = lambda intent, result, reply: setattr(self, "last", self.audit.write(
+            heard=text, intent=intent, args={"confirmed": intent == "wa_send"}, tier=2, result=result, reply=reply, dry_run=self.dry_run))
+        if meaning and meaning[0] == "yes":
+            self.pending = None
+            self._show_sheet({"type": "dismiss"})
+            try:
+                out = self._messenger().send(name)
+            except wa_skill.WhatsAppError as exc:
+                reply, result = self._wa_failed(exc, Command("wa_reply", {}), name)
+                audit("wa_send", {"sent": False, "error": exc.kind}, reply)
+                return True
+            reply = p.line("wa_sent" if out["cleared"] else "wa_sent_unsure", name=name, address=False)
+            self.say(reply)
+            self._wa_remember()
+            audit("wa_send", {"sent": True, "chars": len(current), "seen_gone": bool(out["cleared"])}, "(sent)")
+            return True
+        if meaning and meaning[0] == "no":
+            self.pending = None
+            self._show_sheet({"type": "dismiss"})
+            self.say(p.line("wa_not_sent", address=False))
+            audit("wa_no_send", {"sent": False}, "(not sent)")
+            return True
+        if meaning and meaning[0] == "drop":
+            self.pending = None
+            self._show_sheet({"type": "dismiss"})
+            try:
+                self._messenger().clear_draft(name)
+            except (wa_skill.WhatsAppError, screen.ScreenError) as exc:
+                reply, _ = self._wa_failed(exc, Command("wa_reply", {}), name) if isinstance(exc, wa_skill.WhatsAppError) else (self.persona.line("wa_failed"), None)
+                audit("wa_drop", {"dropped": False}, reply)
+                return True
+            self.say(p.line("wa_dropped", address=False))
+            audit("wa_drop", {"dropped": True}, "(dropped)")
+            return True
+        if meaning and meaning[0] in ("replace", "add"):
+            said_new = wa_skill.raw_message(text, meaning[1])
+            new = said_new if meaning[0] == "replace" else f"{current} {said_new}"
+            self.pending = None
+            reply, result = self._whatsapp_safe_draft(name, wa_skill.tidy_message(new))
+            audit("wa_replace", {k: v for k, v in result.items() if k != "_spoken"}, reply)
+            return True
+        if self._route(text, follow_up) is not None:             # a whole new command: the draft stays in the box, unsent
+            self.pending = None
+            self._show_sheet({"type": "dismiss"})
+            self.say(p.line("wa_unsent", address=False))
+            return self.handle(text, None, follow_up)
+        pending["tries"] += 1
+        if pending["tries"] >= 3:
+            self.pending = None
+            self._show_sheet({"type": "dismiss"})
+            self.say(p.line("wa_unsent", address=False))
+            return True
+        self.say(p.line("wa_unclear", address=False))
+        return True
+
+    def _whatsapp_safe_draft(self, name: str, text: str):
+        try:
+            return self._wa_draft(name, text, replaced=True)
+        except wa_skill.WhatsAppError as exc:
+            return self._wa_failed(exc, Command("wa_reply", {}), name)
+        except screen.ScreenError:
+            reply = self.persona.line("wa_failed", address=False)
+            self.say(reply)
+            return reply, {"error": "screen"}
 
     def _speak_script(self, script: list[dict], data: dict | None = None, upto: int | None = None) -> str:
         """Read a briefing aloud one passage at a time. Each passage names the story it is about, so the
@@ -1365,6 +1779,8 @@ class Jarvis:
             return self._answer_confirm(text, follow_up)
         if pending.get("kind") == "explain":
             return self._answer_explain(text, follow_up)
+        if str(pending.get("kind", "")).startswith("wa_"):
+            return self._answer_wa(text, follow_up)
         if pending.get("kind") == "origin":
             return self._answer_origin(text, follow_up, audio)
         if pending.get("kind") != "query":

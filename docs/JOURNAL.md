@@ -625,3 +625,37 @@ how changes are checked without her voice). Cleared: pip's download cache (1.75 
   pictures, so a chat's photos are not understood, and "who said what" is a guess from layout. The explanation is steps and a
   small example, not drawn diagrams or ChatGPT-style visuals; a faster, richer one needs a bigger brain (her decision, pending).
 * 8,633 quick tests pass (screen tests rewritten: 75 cases for wordings, window choice, the offer and the answer flow).
+
+**Part 3, WhatsApp (2026-11-24), built early because she asked for it after the first test.** Her wish: "analyse my WhatsApp" / "from how
+many people do I have unread messages" / "give me analytics" says how many unread messages from how many people and groups and shows them;
+"read it to me, what does he want" reads a chat; "tell him I'll do it later" types it into that chat, opens WhatsApp so she can see it,
+asks, and sends only after a yes; no leaves it, "drop it" erases it, "replace it with ..." changes it.
+* **Is it possible?** Yes, done the way a person does it: look at the WhatsApp window, click, type. No WhatsApp account, API or login is
+  touched, nothing is installed (Windows' own text reader, `SendInput`, numpy/scipy that were already there).
+* **Measured on her real window first** (printing only a masked layout and counts, no names or messages): the chat list is about 30% of
+  the width, rows 95 px apart, the time at the right end of each name, the preview 30 px below, the unread badge under the time; the
+  left rail's Chats icon carries a badge with the number of unread chats. Her theme is dark.
+* **Windows' text reader cannot read a lone digit** (it answered "aaa" for a "2"), so the unread badges are found by colour (green blobs)
+  and each number is read **by shape**: the digits are drawn with Windows' own Segoe UI font in a few sizes and weights and the badge is
+  matched to them (10/10 on test digits; her live badge read as 2 with a clear margin). Tested on made-up badges in dark and light themes,
+  1 to 3 digits and "99+".
+* **Counting:** unread chats and messages come from the badges; person or group is guessed from the last message ("Sender: text" is a
+  group); if the Chats icon says more chats are unread than are on screen, the list is scrolled down (bounded) and back. The reply says
+  "at least" when a number could not be read and when only part of the list was seen.
+* **Reading a chat:** the open chat's text is split into "you" (right side) and "them" (left side) by position; the "N unread messages"
+  divider marks where the new ones start. Messages are read aloud (about 100 words, then "continue"). "Summarise" or "what is it about"
+  uses the local model; the names and messages never leave the laptop.
+* **Writing:** the chat is opened by clicking its row (or searching), checked by its header, the message is typed into the box **unsent**,
+  WhatsApp is brought forward, and the message is read back. Enter is pressed only after a clear yes, only if the open chat is still the
+  one the message was typed for. The message is typed as she said it (capital first letter, her punctuation).
+* **Safety, in layers:** WhatsApp is brought to the front first; **before every single click or key the program in front is checked
+  again** and everything stops if it is not WhatsApp; weak words ("right", "good", "and", "fine") never count as a yes; a new command
+  leaves the draft unsent; nothing is sent to a chat she did not name; the log keeps only counts and message lengths.
+* **A mistake of mine, said plainly:** while checking the keyboard code I ran two throwaway probes that typed into whichever window was in
+  front without that guard. The probe's own test window had not kept the keyboard, so about 20 characters of test text ("Hello wörld"),
+  and in one run Ctrl+A then Backspace, went into her Chrome window (a Chrome window). That is why the guard now checks before each
+  key, why the real-keyboard test skips unless its own window holds the keyboard, and why the rule is in `CLAUDE.md`. She was told.
+* **Not verified against the real app (honest):** the clicking and typing have been tested against a fake WhatsApp that reacts like the
+  real one, and the Windows input call itself was proven with a harmless key; the first real send has not happened. Her first real test
+  should be a chat with herself. The layout rules can break when WhatsApp updates.
+* 9,019 quick tests pass (about 400 new: wording, layout, badges, names, the safety rules, whole conversations); 12 slow replays pass.

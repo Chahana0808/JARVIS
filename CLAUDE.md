@@ -22,3 +22,7 @@ Read `docs/PROJECT_SUMMARY.md` first (what exists, what fails, what is pending, 
 * The microphone and audio service are not reachable from Claude's own process, so voice behaviour cannot be heard here; use
   simulation and tests, and her live test logs (she pastes terminal output).
 * Her config edits are hers (e.g. `hud.grace_seconds`); keep them.
+* **Never send real keystrokes or clicks from a test or probe without the focus guard** (`Hands.expect(pid)`, which stops the moment another
+  program has the keyboard). On 2026-11-24 an unguarded probe typed into her Chrome because focus had moved. The real-hardware typing test in
+  `tests/test_whatsapp.py` is marked slow and skips unless its own window has the keyboard. Probes of her real WhatsApp print layout and counts
+  only (letters masked), never names or messages.

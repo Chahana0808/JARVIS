@@ -12,7 +12,7 @@ downloads, or actions that change things).
 | 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Done (live-tested and accepted 2026-11-13: "doing pretty good, much better than before") |
 | 4 | System control: what is open, close apps (confirmation, a warning when a task is running, only the terminal and the JARVIS screen protected), laptop status, read-only settings (internet, Wi-Fi, energy saver, hotspot, night light), Bluetooth, volume, lock only, folders in File Explorer, "stop" by meaning and "continue" | Done and accepted 2026-11-13. Left over from Phase 4: Calculator keypresses; shut down / restart / brightness; her re-test of "stop" at a normal volume (`docs/PHASE4_CHECKLIST.md`) |
 | 5 | College portal: login, attendance, marks, timetable, holidays | **Set aside by C on 2026-11-14 (future scope).** Nothing is installed or stored for it. Notes for later: the login page is a plain form with no CAPTCHA (an OTP step can appear on re-login); the menu on the profile page lists every page address |
-| 6 | Eyes and hands: reading the screen; email drafts; WhatsApp messages | **Part 1 (reading the screen) built 2026-11-14** on branch `phase-6-screen-reading`, waiting for C's live test (`docs/PHASE6_CHECKLIST.md`). Next: email drafts, then WhatsApp |
+| 6 | Eyes and hands: understanding the screen; WhatsApp; email drafts | **Part 1 (understanding the screen) built 2026-11-14 and reworked 2026-11-24** after her first live test (right window, interpretation instead of reading words, offer to explain). **Part 3 (WhatsApp: unread overview, read, reply with confirmation, send only after her yes) built 2026-11-24 at her request**, before email. Both on branch `phase-6-screen-reading`, waiting for C's live test (`docs/PHASE6_CHECKLIST.md`). Next: email drafts (part 2), after her test |
 | 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |
 
 ## Phase 3 feedback (C, 2026-11-13 evening) and where each item went
@@ -64,9 +64,7 @@ Cheap first, heavy only if needed:
 - **Email:** the local model writes the draft; JARVIS opens a Gmail compose window (in the
   Chrome profile C picks) with it filled in. C reads it and presses Send herself, or says "send
   it" (a spoken yes is required before anything is sent).
-- **WhatsApp:** the desktop app can open a chat with text filled in, but finding "Jonathan"
-  means driving the app's search box, which is fragile. JARVIS will read the message back
-  ("Message Jonathan: I'll be late for the party. Send it?") and send only after a spoken yes.
+- **WhatsApp (built 2026-11-24):** done the way a person would: JARVIS looks at the WhatsApp window (text by Windows' reader, the green unread badges by shape), opens a chat by clicking its row (or the search box), types the message into the chat's box **without sending**, brings WhatsApp forward and reads it back ("For Sam: I'll be late. Shall I send it?"). Only a clear spoken yes presses Enter; no leaves it, "drop it" erases it, "replace it with ..." changes it. Overview: "analyse my WhatsApp" counts unread messages by person and group. Clicking and typing are checked against the program in front before every key.
 - Both are Tier 2 (outward-facing, can't be unsent). Expect them to break when an app updates.
 
 ### 4. Chrome profiles (done in Phase 2)

@@ -215,11 +215,11 @@ def passages(text: str, words_each: int = 45) -> list[str]:
     return out
 
 
-def dry_read(hwnd: int, browser: bool = False) -> dict:
+def dry_read(hwnd: int, browser: bool = False, badges: bool = False) -> dict:
     """What a dry run "reads": a fixed sample, so nothing on the real screen is ever looked at in tests."""
     text = ("The meeting is moved to Thursday at ten. Please bring the quarterly figures.\n"
             "Lunch will be provided. Reply by Wednesday if you cannot attend.")
-    return {"text": text, "words": len(text.split()), "lines": 4, "raw": [], "size": (0, 0)}
+    return {"text": text, "words": len(text.split()), "lines": 4, "raw": [], "size": (0, 0), "origin": (0, 0), "badges": []}
 
 
 # ------------------------------------------------------------------ understanding what is on the screen
@@ -277,18 +277,37 @@ def describe_input(name: str, exe: str, title: str, page: dict) -> dict:
     return {"kind": "other", "title": plain or name, "hint": "", "text": prose[:1100]}
 
 
-def read_window(hwnd: int, browser: bool = False) -> dict:
-    """Capture one window, read it, delete the picture. {'text': the prose, 'words': how many, 'lines': every line found}."""
+def real_origin(hwnd: int) -> tuple[int, int]:
+    """Where the window's top-left corner is on the screen, in real pixels (to turn a position in the picture into a click)."""
+    from .hands import real_pixels
+
+    with real_pixels():
+        left, top, _w, _h = window_rect(hwnd)
+    return left, top
+
+
+def read_window(hwnd: int, browser: bool = False, badges: bool = False) -> dict:
+    """Capture one window, read it, delete the picture. {'text': the prose, 'words': how many, 'lines': every line found,
+    'raw': the lines with their positions, 'size', 'origin': the window's corner on the screen}. With `badges`, the green
+    unread-count badges are found and read from the picture too (WhatsApp), as page['badges']."""
     handle, path = tempfile.mkstemp(suffix=".bmp", prefix="jarvis-screen-")
     os.close(handle)
     width = height = 0
+    found = []
     try:
         width, height = capture(hwnd, path)
+        origin = real_origin(hwnd)
         lines = ocr(path)
+        if badges:
+            from . import whatsapp
+
+            with open(path, "rb") as picture:
+                found = whatsapp.badges_in_bmp(picture.read(), width, height)
     finally:
         try:
             os.remove(path)                                        # the picture never outlives the reading
         except OSError:
             pass
     text = main_text(lines, height, 0.12 if browser else 0.05)
-    return {"text": text, "words": len(text.split()), "lines": len(lines), "raw": lines, "size": (width, height)}
+    return {"text": text, "words": len(text.split()), "lines": len(lines), "raw": lines, "size": (width, height),
+            "origin": origin, "badges": found}

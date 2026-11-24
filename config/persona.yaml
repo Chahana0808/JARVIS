@@ -537,6 +537,118 @@ lines:
     - "The screen wouldn't give me its text. Try again in a moment."
   screen_nothing:
     - "There's no window open for me to read."
+  # ---- WhatsApp (Phase 6, part 3)
+  wa_wait:
+    - "Let me look at WhatsApp."
+    - "One moment, checking WhatsApp."
+    - "Checking your chats."
+  wa_not_open:
+    - "WhatsApp isn't open. Open it and ask me again."
+    - "I can't see WhatsApp running."
+  wa_no_list:
+    - "I can't make out your chat list. Is WhatsApp showing its chats?"
+    - "I couldn't find the chat list in WhatsApp."
+  wa_no_front:
+    - "I couldn't bring WhatsApp to the front, so I haven't typed anything."
+    - "WhatsApp wouldn't come forward, so I've left it alone."
+  wa_not_found:                # {name}
+    - "I can't find {name} in your chats."
+    - "{name} isn't in the chats I can see."
+  wa_pick:                     # {options}
+    - "Which one: {options}?"
+    - "I see more than one: {options}. Which?"
+  wa_changed:
+    - "The open chat changed, so I haven't sent anything."
+    - "That isn't the chat I typed in any more, so nothing was sent."
+  wa_no_composer:
+    - "I can't find the message box in that chat."
+  wa_failed:
+    - "I couldn't read WhatsApp just now."
+    - "WhatsApp wouldn't give me its screen. Try again in a moment."
+  wa_none:
+    - "No unread messages that I can see."
+    - "Nothing unread, as far as I can see."
+  wa_latest:                   # {names}
+    - "Your latest chats are with {names}."
+    - "The latest are {names}."
+  wa_overview:                 # {count_text} = "5 unread messages", {chats_text} = "2 chats", {kinds_text} = "1 person and 1 group"
+    - "You have {count_text} in {chats_text}: {kinds_text}."
+    - "That's {count_text} across {chats_text}: {kinds_text}."
+    - "{count_text}, from {chats_text}: {kinds_text}."
+  wa_partial:
+    - "That's only the part of the list I can see, so there may be more."
+    - "I could only see some of your chats, so there may be more."
+  wa_atleast:
+    - "Some counts were too large or unclear for me, so it's at least that many."
+  wa_from:                     # {names}
+    - "From {names}."
+    - "They're from {names}."
+  wa_offer_read:
+    - "Shall I read them out?"
+    - "Want me to read them to you?"
+    - "Would you like me to read them?"
+  wa_read_intro:               # {name}, {count_text}
+    - "{name}, {count_text}:"
+    - "From {name}, {count_text}:"
+  wa_read_intro_group:         # {name}, {count_text}
+    - "In {name}, {count_text}:"
+    - "{name} group, {count_text}:"
+  wa_read_none:                # {name}
+    - "I opened {name}, but I couldn't read any messages. They may be pictures or files."
+  wa_gist_wait:
+    - "Let me read it through."
+    - "One moment, reading the chat."
+  wa_next:                     # {name}
+    - "Shall I read the next one, {name}?"
+    - "Next is {name}. Read it?"
+  wa_reply_offer:
+    - "Want to reply?"
+    - "Shall I answer for you?"
+    - "Would you like to reply?"
+  wa_what_say:
+    - "What should I say?"
+    - "What would you like to say?"
+  wa_typing:
+    - "Opening the chat and typing it in."
+    - "One moment, putting that into WhatsApp."
+    - "Typing it now."
+  wa_confirm:                  # {name}, {text}
+    - "Here's what I've typed for {name}: {text}. Shall I send it?"
+    - "For {name}: {text}. Send it?"
+    - "I've written this to {name}: {text}. Shall I send it?"
+  wa_unverified:
+    - "I couldn't confirm it landed in the box, so please check the screen first."
+  wa_sent:                     # {name}
+    - "Sent."
+    - "Sent to {name}."
+    - "Done, it's on its way."
+  wa_sent_unsure:
+    - "I pressed send, but please check that it went."
+  wa_not_sent:
+    - "I haven't sent it. It's still in the box."
+    - "Not sent. The draft is still there."
+  wa_dropped:
+    - "Dropped. The box is empty."
+    - "Draft erased."
+    - "Gone."
+  wa_replaced:
+    - "Replaced."
+    - "Changed."
+  wa_unsent:
+    - "I've left the draft unsent."
+  wa_unclear:
+    - "Shall I send it? Say yes, no, drop it, or replace it with something else."
+  wa_who:
+    - "Who should I message?"
+    - "Which chat is it for?"
+  wa_nothing:
+    - "There's no message waiting to be sent."
+  wa_whose:
+    - "Whose messages?"
+    - "Which chat?"
+  wa_no_more:
+    - "That was the last one."
+    - "There's nothing else unread that I know of."
   hud_opened:
     - "Screen's up."
     - "Bringing up the display."

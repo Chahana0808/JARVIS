@@ -244,6 +244,18 @@ def parse_screen_read(t: str):
     return parse(t)
 
 
+def parse_whatsapp(t: str):
+    """Sentences plainly about WhatsApp: the unread overview, reading a named chat, writing to a named person."""
+    from .router_whatsapp import parse
+    return parse(t)
+
+
+def parse_whatsapp_context(t: str):
+    """The short forms that only make sense right after WhatsApp was talked about ("what does he want", "tell him ...")."""
+    from .router_whatsapp import parse_contextual
+    return parse_contextual(t)
+
+
 # --- briefings: weather, news, markets -------------------------------------------------
 _WEATHER_WORDS = re.compile(r"\b(?:weather|forecast|rain|raining|rainy|temperature|how hot|how cold|climate)\b")
 _NEWS_WORDS = re.compile(r"\b(?:news|headlines|updates? (?:on|about)|what(?:'s| is) (?:happening|going on)|current events|"
@@ -293,6 +305,8 @@ def parse_news(t: str) -> dict | None:
     if not _NEWS_WORDS.search(t) or _MARKET_WORDS.search(t):
         return None
     if re.search(r"\b(?:on|in) (?:my |the |this )?(?:screen|window|page|tab)\b", t):       # "what's happening on my screen"
+        return None
+    if re.search(r"\bwhat(?:'s|s)? ?app\b|\bwhatsapp\b", t):                             # "what's happening on WhatsApp"
         return None
     from .skills import news
 
@@ -643,6 +657,8 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     # so "take me to my pictures" is a folder and not a trip.
     if hud := parse_show_hud(t):
         return hud
+    if chat := parse_whatsapp(t):                            # "analyse my WhatsApp", "read Sam's messages", "tell Sam I'll be late"
+        return chat
     if reading := parse_screen_read(t):                      # "read this", "what does this say", "summarise this page"
         return reading
     if folder := parse_folder(t):
