@@ -603,3 +603,25 @@ how changes are checked without her voice). Cleared: pip's download cache (1.75 
 * Privacy: he looks only when asked; the log records the app and the word count, never the text; the JARVIS screen itself is
   never read and is not brought up.
 * 20 phrasings tested; 8,634 quick tests pass. Not yet heard by her.
+
+**Part 1, follow-up (2026-11-24): after her first live test.** She found three real faults and asked for a different behaviour.
+* **He read his own screen.** Cause: a plain screen copy (BitBlt) takes whatever pixels are on top, so the JARVIS window and the
+  terminal lying over Chrome were read instead of Chrome. Fix: the window is asked to paint itself (`PrintWindow`, full content),
+  with the old copy only as a fallback if that comes back blank; and the JARVIS screen and the terminal are never chosen as a target.
+  Asking for the terminal by name now gets "off limits for me" (new line `screen_private`).
+* **Several windows confused him.** The target is now the window in front that is not protected, else the next one down the stack
+  (a minimised window is skipped). A named app ("what's in WhatsApp") wins.
+* **Reading words instead of understanding.** "What's on my screen", "read my screen", "summarise this", "what is this about" now
+  mean *interpret*: the local model gets the kind of screen (chat, search, video, web page, other) and the text, and says in two
+  sentences what it is about. For a chat the text is first turned into "you:" and "them:" lines from where each line sits (right
+  side is hers), with the chat list, times and "last seen" noise removed. Only "word for word" and the like read the exact text.
+* **Offer to explain.** After describing a search or page he asks "Would you like me to explain max pooling?". Yes: the local
+  model writes a tutor-style explanation (definition, up to five steps, a small worked example, the point), shown on a sheet
+  (`explain`, checked in the browser) and spoken in about a minute. No: dropped. Any other command is not swallowed. Only the topic
+  goes to the model, never the screen text.
+* Routing: "what's happening on my screen" no longer goes to the news; "what am I watching" stays the now-playing question;
+  "what's on my screen" and "what am I looking at" moved from the windows list to the interpreter.
+* **Limits, said plainly.** Interpreting takes about 10 s and an explanation about 25-30 s on the local 4B model. He cannot see
+  pictures, so a chat's photos are not understood, and "who said what" is a guess from layout. The explanation is steps and a
+  small example, not drawn diagrams or ChatGPT-style visuals; a faster, richer one needs a bigger brain (her decision, pending).
+* 8,633 quick tests pass (screen tests rewritten: 75 cases for wordings, window choice, the offer and the answer flow).

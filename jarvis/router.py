@@ -292,6 +292,8 @@ def parse_news(t: str) -> dict | None:
     """"give me the latest news on technology" / "tech news" / "what's the news" """
     if not _NEWS_WORDS.search(t) or _MARKET_WORDS.search(t):
         return None
+    if re.search(r"\b(?:on|in) (?:my |the |this )?(?:screen|window|page|tab)\b", t):       # "what's happening on my screen"
+        return None
     from .skills import news
 
     topic = None

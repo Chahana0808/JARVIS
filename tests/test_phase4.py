@@ -17,7 +17,6 @@ CASES = [
     ("which windows are open right now", "windows", {"mode": "list"}),
     ("which window is in front", "windows", {"mode": "front"}),
     ("which window is up right now on my screen", "windows", {"mode": "front"}),       # a real phrasing
-    ("what am I looking at", "windows", {"mode": "front"}),
     ("which video is playing", "windows", {"mode": "playing"}),
     ("what song is playing", "windows", {"mode": "playing"}),
     ("close calculator", "close_apps", {"names": ["calculator"], "all": False}),

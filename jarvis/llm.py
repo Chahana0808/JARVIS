@@ -63,6 +63,38 @@ _REWRITE_PROMPT = (
     "opening apps or websites, searches, and anything not in the list."
 )
 
+_DESCRIBE_SCHEMA = {"type": "object", "properties": {"summary": {"type": "string"}, "topic": {"type": "string"}},
+                    "required": ["summary", "topic"]}
+_DESCRIBE_BASE = (
+    "You tell a person what they are looking at on their screen, from text read off it by a text reader (it can contain small "
+    "mistakes, menu words and timestamps: ignore those). Answer with JSON only: {\"summary\": ..., \"topic\": ...}. summary: speak "
+    "to the person (\"You are...\", \"It says...\"), say WHAT it is and what it is ABOUT, in at most two short sentences, under 45 "
+    "words, for reading aloud. Interpret, do not read it out: never recite menu items, buttons, timestamps or long quotes. "
+    "topic: if the screen is about a concept, subject or article the person might want explained, name it in at most six words; "
+    "otherwise an empty string. "
+)
+_DESCRIBE_KINDS = {
+    "chat": "This is a chat window. Lines are labelled 'them:' (received) or 'you:' (sent by the person). Say who the chat is with "
+            "(or the group's name), what they are talking about, and whether anything seems to be waiting for the person's reply. "
+            "Mention photos, files or stickers if the text mentions them. topic must be an empty string.",
+    "search": "This is a Google search for: {title}. Say what was searched for and what the top answer says. topic: the thing searched "
+              "for, if it is a concept or a question; otherwise empty.",
+    "video": "This is a YouTube page for a video titled: {title}. Say what it is about. topic: the video's subject if it is a concept; "
+             "otherwise empty.",
+    "web": "This is a web page titled: {title}. Say what the page is about. topic: its main subject if that is a concept or the subject "
+           "of an article; otherwise empty.",
+    "other": "This is a window titled: {title}. Say what it appears to be and what it is about.",
+}
+_EXPLAIN_SCHEMA = {"type": "object", "properties": {
+    "definition": {"type": "string"}, "steps": {"type": "array", "items": {"type": "string"}},
+    "example": {"type": "string"}, "takeaway": {"type": "string"}}, "required": ["definition", "steps", "example", "takeaway"]}
+_EXPLAIN_PROMPT = (
+    "Explain the topic the way a good tutor would to a curious student. Answer with JSON only. definition: one or two plain sentences. "
+    "steps: three or four short steps or key ideas, each under 18 words. example: one tiny worked example in plain text, at most five "
+    "short lines (a small grid of numbers is fine); an empty string if none helps. takeaway: one sentence on why it matters. "
+    "No markdown, no LaTeX: write formulas in words or simple symbols. Only say what you are sure of."
+)
+
 _SUMMARY_PROMPT = (
     "The user's message is text read off their screen by a text reader. It may contain stray menu words and small "
     "mistakes; ignore those. Say what it is about in at most two short sentences, under 40 words in total, plainly, "
@@ -282,6 +314,57 @@ class Brain:
         except Exception as exc:
             self._server_ok = False
             raise BrainOffline(str(exc)) from exc
+
+    def describe(self, kind: str, title: str, text: str) -> dict:
+        """What the screen is about, as {'summary': two short sentences, 'topic': something to offer to explain or ''}.
+        The text came off the person's screen, so this only ever runs on the local model."""
+        try:
+            import ollama
+
+            self.ensure_server()
+            system = _DESCRIBE_BASE + _DESCRIBE_KINDS.get(kind, _DESCRIBE_KINDS["other"]).replace("{title}", title or "unknown")
+            reply = ollama.chat(
+                model=self.cfg.model,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": text[:1300]}],
+                format=_DESCRIBE_SCHEMA,
+                options={"temperature": 0.2, "num_ctx": 2048, "num_predict": 110},
+                keep_alive=self.cfg.keep_alive,
+            )
+            data = json.loads(reply["message"]["content"])
+        except (ValueError, KeyError, AttributeError):
+            return {"summary": "", "topic": ""}
+        except Exception as exc:
+            self._server_ok = False
+            raise BrainOffline(str(exc)) from exc
+        said = clean_for_speech(str(data.get("summary", "")).strip())
+        sentences = [s for s in re.split(r"(?<=[.!?])\s+", said) if s.strip()]
+        whole = [s for s in sentences if s.rstrip().endswith((".", "!", "?"))]            # (a cut-off last sentence is dropped)
+        topic = re.sub(r"\s+", " ", str(data.get("topic", "")).strip(" .\"'"))
+        return {"summary": " ".join((whole or sentences)[:2]), "topic": topic if 0 < len(topic.split()) <= 8 else ""}
+
+    def explain(self, topic: str) -> dict:
+        """A tutor-style explanation of a topic: {'definition', 'steps': [...], 'example', 'takeaway'}, or {} if there is none."""
+        try:
+            import ollama
+
+            self.ensure_server()
+            reply = ollama.chat(
+                model=self.cfg.model,
+                messages=[{"role": "system", "content": _EXPLAIN_PROMPT}, {"role": "user", "content": f"Topic: {topic}"}],
+                format=_EXPLAIN_SCHEMA,
+                options={"temperature": 0.3, "num_ctx": 2048, "num_predict": 320},
+                keep_alive=self.cfg.keep_alive,
+            )
+            data = json.loads(reply["message"]["content"])
+        except (ValueError, KeyError, AttributeError):
+            return {}
+        except Exception as exc:
+            self._server_ok = False
+            raise BrainOffline(str(exc)) from exc
+        steps = [clean_for_speech(str(s)).strip() for s in (data.get("steps") or []) if str(s).strip()][:5]
+        out = {"definition": clean_for_speech(str(data.get("definition", ""))).strip(), "steps": steps,
+               "example": str(data.get("example", "")).strip()[:400], "takeaway": clean_for_speech(str(data.get("takeaway", ""))).strip()}
+        return out if out["definition"] else {}
 
     def rewrite(self, text: str) -> str:
         """Say a sentence the rules did not understand as one of the commands they do know. "" if it is not one."""

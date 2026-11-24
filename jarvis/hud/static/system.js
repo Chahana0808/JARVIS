@@ -61,5 +61,15 @@ const SystemSheets = (() => {
       ${d.level != null ? `<div class="act-bar"><u style="width:${Math.max(0, Math.min(100, d.level))}%"></u></div>` : ""}</div>`;
   }
 
-  return { windows, confirm, status, action };
+  /* a tutor-style explanation: the topic, a definition, numbered steps, a worked example and the point of it all */
+  function explain(d) {
+    const steps = (d.steps || []).map((s, i) => `<div class="exp-step" style="animation-delay:${120 + i * 140}ms"><b>${i + 1}</b><span>${esc(s)}</span></div>`).join("");
+    return `<h1>${esc(d.topic || "Explained")}</h1><div class="sub">Explained · <b>by the local brain</b></div>
+      <div class="exp-def">${esc(d.definition || "")}</div>
+      ${steps ? `<div class="exp-steps">${steps}</div>` : ""}
+      ${d.example ? `<div class="exp-ex"><small>EXAMPLE</small><pre>${esc(d.example)}</pre></div>` : ""}
+      ${d.takeaway ? `<div class="exp-take"><small>THE POINT</small>${esc(d.takeaway)}</div>` : ""}`;
+  }
+
+  return { windows, confirm, status, action, explain };
 })();

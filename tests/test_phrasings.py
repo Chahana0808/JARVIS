@@ -33,10 +33,10 @@ TABLE = [
         "what applications are open", "tell me what's open", "tell me which apps are running", "show me what's open",
         "list my open apps", "list the open windows", "show me the open apps", "what all is open", "what's open right now"]),
     ("windows", {"mode": "front"}, False, [
-        "which window is in front", "what window is in front", "what's in front", "what am i looking at", "which window is active",
-        "which app am i in", "what app am i using", "which app is in front", "what window am i in", "what's on my screen",
-        "what is on my screen", "what's on screen", "which window is up right now", "which window is on top",
-        "what's in the foreground", "which window is open right now on my screen", "what am i doing right now", "what is on my screen right now"]),
+        "which window is in front", "what window is in front", "what's in front", "which window is active",
+        "which app am i in", "what app am i using", "which app is in front", "what window am i in",
+        "which window is up right now", "which window is on top",
+        "what's in the foreground", "which window is open right now on my screen", "what am i doing right now"]),
     ("windows", {"mode": "playing"}, False, [
         "which video is playing", "what video is open", "what's playing", "what song is playing", "what's the song playing",
         "what am i watching", "what am i listening to", "which video am i watching", "what's playing on spotify",

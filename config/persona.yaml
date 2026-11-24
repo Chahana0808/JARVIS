@@ -495,6 +495,29 @@ lines:
     - "Windows wouldn't change the brightness."
   volume_range:
     - "The volume only goes from zero to a hundred. Say the number again."
+  screen_offer:                # {topic}: after describing the screen
+    - "Would you like me to explain {topic}?"
+    - "Shall I explain {topic}?"
+    - "Want me to go through {topic}?"
+  screen_basic:                # {app}, {title}: the brain was unavailable
+    - "You're in {app}, on {title}. Say 'read it word for word' if you want the text."
+    - "That's {app}: {title}. I can read you the words if you like."
+  screen_no_app:               # {app}
+    - "I can't see {app} open."
+    - "{app} doesn't seem to be open."
+  screen_private:              # {app}: it is the terminal or the JARVIS screen
+    - "{app} is off limits for me. I'd only end up reading myself."
+    - "I keep out of {app}; it's where I live, and it gets confusing."
+  explain_wait:
+    - "Let me put that together."
+    - "One moment, working out a proper explanation."
+    - "Give me a few seconds to explain that well."
+  explain_no:
+    - "Very well."
+    - "Understood."
+  explain_failed:
+    - "I couldn't put an explanation together just now."
+    - "That explanation wouldn't come out right. Ask me again in a moment."
   screen_intro:                # {app}: said before reading the screen aloud
     - "Reading from {app}."
     - "From {app}:"

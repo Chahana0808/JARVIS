@@ -298,7 +298,7 @@ $("#news-box").addEventListener("click", (e) => {
 
 /* ------------------------------------------------------------------ the sheet in front */
 const WIDE = new Set(["digest", "deep", "news", "markets"]);       // sheets that are a whole window, not a card
-const SYS = new Set(["windows", "confirm", "status", "action"]);   // system-control sheets (system.js)
+const SYS = new Set(["windows", "confirm", "status", "action", "explain"]);   // system-control sheets (system.js)
 function closeSheet() {
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
   S.sheet = null; S.hover = false;
@@ -335,7 +335,7 @@ function idleClose(ms) {
   clearTimeout(S.idleTimer);
   const bar = $("#autoclose-bar");
   if (!S.sheet || DECISION.has(S.sheet) || S.hover) { $(".autoclose").style.visibility = "hidden"; return; }
-  ms = ms || (WIDE.has(S.sheet) ? GRACE.wide : GRACE.small);
+  ms = ms || (WIDE.has(S.sheet) || S.sheet === "explain" ? GRACE.wide : GRACE.small);
   bar.style.transition = "none"; bar.style.transform = "scaleX(1)";
   $(".autoclose").style.visibility = "visible";
   requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transition = `transform ${ms}ms linear`; bar.style.transform = "scaleX(0)"; }));
@@ -450,6 +450,7 @@ function onEvent(ev) {
       else if (data.type === "confirm") openSheet("confirm", SystemSheets.confirm(data), 120000);
       else if (data.type === "status") openSheet("status", SystemSheets.status(data), 90000);
       else if (data.type === "action") openSheet("action", SystemSheets.action(data), 30000);
+      else if (data.type === "explain") openSheet("explain", SystemSheets.explain(data), 300000);
       else if (data.type === "dismiss") closeSheet();
       break;
     case "travel":

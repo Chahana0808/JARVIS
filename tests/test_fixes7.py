@@ -198,7 +198,7 @@ def test_the_screen_is_told_how_long_to_wait():
 @pytest.mark.parametrize("said, intent", [
     ("Now close, Claude.", "close_apps"), ("Now close, Claude", "close_apps"), ("You can close it. Do it.", "close_apps"),
     ("Open downloads on file explorer.", "open_folder"), ("Open a file explorer.", "open_apps"), ("Open the Downloads folder.", "open_folder"),
-    ("Dryers what's on my screen?", "windows"), ("Which window is up right now on my screen?", "windows"),
+    ("Dryers what's on my screen?", "screen_read"), ("Which window is up right now on my screen?", "windows"),
     ("Is my hotspot done?", "setting"), ("Hey, continue", "resume"), ("Okay lock my laptop", "screen"),
     ("Open SAM-7 folder.", "open_folder"), ("Okay, what's on the latest news?", "briefing_news"),
 ])

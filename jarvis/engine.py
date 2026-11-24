@@ -43,6 +43,9 @@ _TIME_TALK = re.compile(r"\b(?:time|date|day|today|tonight|tomorrow|yesterday|we
 _REWRITE_OK = {"show_hud", "windows", "close_apps", "open_folder", "status", "setting", "bluetooth", "volume", "screen", "resume",
                "time", "date", "battery", "farewell", "briefing_weather", "briefing_news", "briefing_markets",
                "wifi", "brightness"}
+_YES = re.compile(r"(?:(?:yes|yeah|yep|yup|sure|ok|okay|please|absolutely|definitely|why not|go on|go ahead|do|explain(?: it| that| this| please)?|"
+                  r"tell me(?: more)?|that would be (?:nice|great|good)|i(?:'d| would) like that)[\s,]*)+")
+_NO = re.compile(r"(?:no|nope|nah|not now|no thanks?|no thank you|never ?mind|that'?s (?:ok|okay|fine|all)|skip(?: it)?|cancel|stop|leave it)(?: please)?")
 _MY_SCREEN = "The JARVIS screen"             # how system.py names JARVIS's own window (always protected)
 _SYSTEM_INTENTS = {"windows", "close_apps", "status", "screen", "bluetooth", "volume", "setting", "open_folder",
                    "not_allowed", "wifi", "wifi_connect", "brightness"}                 # Phase 4
@@ -764,33 +767,57 @@ class Jarvis:
         spoken = self._speak_script(script, data)
         return spoken, {"briefing": kind, "shown": shown, "stories": len(stories), "_spoken": True}
 
+    def _screen_targets(self, name: str | None = None) -> list[dict]:
+        """The windows worth reading, best first: never the JARVIS screen and never the terminal he runs in (both are protected),
+        so he cannot end up reading his own words. A named app ("what's in WhatsApp") wins; otherwise the window in front, then
+        the rest from the top of the stack down."""
+        usable = [a for a in self.system.apps() if not a["protected"]]
+        if name:
+            return [a for a in self.system.match(name) if not a["protected"]][:1]
+        return sorted(usable, key=lambda a: not a["front"])          # (stable: z-order is kept among the rest)
+
     def _screen_read(self, cmd: Command):
-        """"Read this" / "summarise this page": the window in front is captured, read by Windows' text reader and the picture
-        deleted. Reading aloud stops after about a hundred words and offers to continue. The log keeps only the app's name and
-        the number of words, never the text."""
-        p, mode = self.persona, cmd.args.get("mode", "read")
-        apps = [a for a in self.system.apps() if a["name"] != _MY_SCREEN]
-        target = next((a for a in apps if a["front"]), apps[0] if apps else None)
-        if target is None and not self.dry_run:
-            return p.line("screen_nothing", address=False), {"error": "no_window"}
+        """"What's on my screen" / "read this" / "summarise this page": the window is captured (it paints itself, so nothing lying over
+        it is in the picture), read by Windows' text reader and the picture deleted. By default he INTERPRETS it (a chat: who with and
+        what about; a search: what was searched and what it says) and offers to explain the topic; only "word for word" reads the
+        exact text. The log keeps the app's name and a word count, never the text."""
+        p, mode, asked = self.persona, cmd.args.get("mode", "describe"), cmd.args.get("app")
+        candidates = self._screen_targets(asked)
+        if not candidates and (asked or not self.dry_run):
+            if asked and self.system.match(asked):                   # open, but it is the terminal or the JARVIS screen
+                return p.line("screen_private", app=asked, address=False), {"error": "protected"}
+            return (p.line("screen_no_app", app=asked, address=False) if asked else p.line("screen_nothing", address=False)), {"error": "no_window"}
+        page, target = None, None
+        for target in (candidates or [None]):
+            try:
+                page = self.read_screen(target["hwnds"][0] if target else 0, browser=bool(target) and target["exe"] in BROWSERS)
+                break
+            except screen.ScreenError as exc:
+                if exc.kind != "no_window":                          # (a minimised window: try the next one down)
+                    return p.line("screen_failed", address=False), {"error": exc.kind}
+        if page is None:
+            return p.line("screen_failed", address=False), {"error": "no_window"}
         name = target["name"] if target else "the screen"
-        try:
-            page = self.read_screen(target["hwnds"][0] if target else 0, browser=bool(target) and target["exe"] in BROWSERS)
-        except screen.ScreenError as exc:
-            return p.line("screen_failed", address=False), {"error": exc.kind}
-        if page["words"] < 4:
+        if page["words"] < 4 and len(page.get("raw", [])) < 4:
             return p.line("screen_empty", app=name, address=False), {"app": name, "words": 0}
         log = {"app": name, "words": page["words"], "mode": mode}
-        if mode == "summary":
+        if mode == "describe":
+            info = screen.describe_input(name, target["exe"] if target else "", target["titles"][0] if target else "", page)
             self.say(p.line("screen_wait", address=False))
             try:
-                summary = self.brain.summarise(page["text"])
+                seen = self.brain.describe(info["kind"], info["title"], info["text"])
             except BrainOffline:
-                summary = ""
-            if summary:
-                self.say(summary)
-                return f"(summarised {page['words']} words from {name})", {**log, "_spoken": True}
-            log["mode"] = "read"                             # no summary to be had: read the start instead
+                seen = {"summary": "", "topic": ""}
+            if seen["summary"]:
+                self.say(seen["summary"])
+                topic = info["hint"] or seen["topic"]
+                if topic:                                              # "Want me to explain max pooling?"
+                    self.say(p.line("screen_offer", topic=topic, address=False))
+                    self.pending = {"kind": "explain", "topic": topic, "tries": 0}
+                    log["offered"] = True
+                return f"(described {name}: {page['words']} words)", {**log, "_spoken": True}
+            self.say(p.line("screen_basic", app=name, title=info["title"] or name, address=False))   # no brain: say what it is, offer the words
+            return f"(named {name})", {**log, "mode": "named", "_spoken": True}
         pieces = screen.passages(page["text"])
         script = [{"say": p.line("screen_intro", app=name, address=False), "focus": None}]
         script += [{"say": piece, "focus": None} for piece in pieces]
@@ -804,6 +831,55 @@ class Jarvis:
         if self.resume and not self.voice.interrupted:
             self.say(p.line("screen_more", address=False))
         return f"(read {used} of {page['words']} words from {name})", {**log, "read": used, "_spoken": True}
+
+    def _answer_explain(self, text: str, follow_up: bool) -> bool:
+        """"Want me to explain max pooling?" - yes explains it, no drops it, a new command is not swallowed."""
+        pending, p = self.pending, self.persona
+        t = router.clean(text, follow_up)
+        if _YES.fullmatch(t):
+            self.pending = None
+            topic = pending["topic"]
+            reply, result = self._explain(topic)
+            self.last = self.audit.write(heard=text, intent="explain", args={"topic": topic}, result=result, reply=reply, dry_run=self.dry_run)
+            return True
+        if _NO.fullmatch(t):
+            self.pending = None
+            self.say(p.line("explain_no", address=False))
+            return True
+        if router.route_rules(text, follow_up) is not None:
+            self.pending = None
+            return self.handle(text, None, follow_up)
+        pending["tries"] += 1
+        if pending["tries"] >= 2:
+            self.pending = None
+            return False
+        self.say(p.line("confirm_unclear", address=False))
+        return True
+
+    def _explain(self, topic: str):
+        """A tutor-style explanation of a topic: written by the language model, shown as a sheet (definition, steps, example, the point)
+        and spoken in about a minute. Only a topic (never screen text) is given to the model."""
+        p = self.persona
+        self._to_hud("loading", {"what": f"explaining {topic}"})
+        self.say(p.line("explain_wait", address=False))
+        try:
+            data = self.brain.explain(topic)
+        except BrainOffline:
+            data = {}
+        self._to_hud("loading", {"what": None})
+        if not data:
+            reply = p.line("explain_failed", address=False)
+            self.say(reply)
+            return reply, {"error": "no_explanation"}
+        sheet = {"type": "explain", "topic": topic, **data}
+        self._to_hud("briefing", sheet)                          # (drawn only if the JARVIS screen is already open)
+        script = [{"say": data["definition"], "focus": None}]
+        script += [{"say": f"{('First', 'Second', 'Third', 'Fourth', 'Finally')[i]}, {step[0].lower() + step[1:]}" if i < 4 else step, "focus": None}
+                   for i, step in enumerate(data["steps"][:4])]
+        if data.get("takeaway"):
+            script.append({"say": data["takeaway"], "focus": None})
+        spoken = self._speak_script(script, sheet)
+        return spoken, {"explained": topic, "steps": len(data["steps"])}
 
     def _speak_script(self, script: list[dict], data: dict | None = None, upto: int | None = None) -> str:
         """Read a briefing aloud one passage at a time. Each passage names the story it is about, so the
@@ -1287,6 +1363,8 @@ class Jarvis:
         pending = self.pending
         if pending.get("kind") == "confirm":
             return self._answer_confirm(text, follow_up)
+        if pending.get("kind") == "explain":
+            return self._answer_explain(text, follow_up)
         if pending.get("kind") == "origin":
             return self._answer_origin(text, follow_up, audio)
         if pending.get("kind") != "query":

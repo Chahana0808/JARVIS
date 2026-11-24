@@ -49,6 +49,11 @@ def bmp_bytes(pixels: bytes, width: int, height: int) -> bytes:
     return header + info + pixels
 
 
+def picture_is_blank(raw: bytes) -> bool:
+    """True if a captured picture is one flat colour (what a window that cannot paint itself returns: all black)."""
+    return len(set(raw[::997])) <= 3
+
+
 def capture(hwnd: int, path: str) -> tuple[int, int]:
     """Copy what the window shows into a .bmp at `path`. Returns (width, height)."""
     if sys.platform != "win32":
@@ -71,12 +76,24 @@ def capture(hwnd: int, path: str) -> tuple[int, int]:
         bitmap = gdi32.CreateCompatibleBitmap(ctypes.c_void_p(screen), width, height)
         old = gdi32.SelectObject(ctypes.c_void_p(memory), ctypes.c_void_p(bitmap))
         try:
-            if not gdi32.BitBlt(ctypes.c_void_p(memory), 0, 0, width, height, ctypes.c_void_p(screen), left, top, 0x00CC0020 | 0x40000000):
-                raise ScreenError("capture", "Windows would not copy the window")
             info = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 32, 0, 0, 0, 0, 0, 0)
             buffer = ctypes.create_string_buffer(width * height * 4)
-            if not gdi32.GetDIBits(ctypes.c_void_p(memory), ctypes.c_void_p(bitmap), 0, height, buffer, info, 0):
-                raise ScreenError("capture", "Windows would not hand over the pixels")
+            # First ask the window to paint ITSELF (PrintWindow, "render full content"): another window lying over it, such as the
+            # JARVIS screen, is then never in the picture. Some apps cannot do that and answer with a blank picture: for those
+            # the pixels are copied from the screen instead.
+            drawn = False
+            try:
+                drawn = bool(user32.PrintWindow(wintypes.HWND(hwnd), ctypes.c_void_p(memory), 2))
+            except (AttributeError, OSError):
+                drawn = False
+            if drawn:
+                drawn = bool(gdi32.GetDIBits(ctypes.c_void_p(memory), ctypes.c_void_p(bitmap), 0, height, buffer, info, 0)) \
+                    and not picture_is_blank(buffer.raw)
+            if not drawn:
+                if not gdi32.BitBlt(ctypes.c_void_p(memory), 0, 0, width, height, ctypes.c_void_p(screen), left, top, 0x00CC0020 | 0x40000000):
+                    raise ScreenError("capture", "Windows would not copy the window")
+                if not gdi32.GetDIBits(ctypes.c_void_p(memory), ctypes.c_void_p(bitmap), 0, height, buffer, info, 0):
+                    raise ScreenError("capture", "Windows would not hand over the pixels")
         finally:
             gdi32.SelectObject(ctypes.c_void_p(memory), ctypes.c_void_p(old))
             gdi32.DeleteObject(ctypes.c_void_p(bitmap))
@@ -202,16 +219,71 @@ def dry_read(hwnd: int, browser: bool = False) -> dict:
     """What a dry run "reads": a fixed sample, so nothing on the real screen is ever looked at in tests."""
     text = ("The meeting is moved to Thursday at ten. Please bring the quarterly figures.\n"
             "Lunch will be provided. Reply by Wednesday if you cannot attend.")
-    return {"text": text, "words": len(text.split()), "lines": 4}
+    return {"text": text, "words": len(text.split()), "lines": 4, "raw": [], "size": (0, 0)}
+
+
+# ------------------------------------------------------------------ understanding what is on the screen
+CHAT_APPS = {"whatsapp", "telegram", "discord", "slack", "teams", "signal", "messenger"}
+_BROWSER_EXES = {"chrome", "msedge", "firefox", "brave", "opera"}
+_TIME_ONLY = re.compile(r"^\d{1,2}[:.]\d{2}\s?(?:am|pm)?$", re.I)
+_CHAT_NOISE = re.compile(r"^(?:type a message|search or start a new chat|search|today|yesterday|edited|delivered|read|new chat|chats|status|"
+                         r"calls|communities|unread|all|groups|favou?rites|you|message|reply|ok|\d+)$", re.I)
+
+
+def chat_transcript(lines: list[dict], size: tuple[int, int]) -> str:
+    """A chat window as 'Chat with: name' plus the messages labelled 'them:' (left side) and 'you:' (right side), from where each
+    line of text sits. The list of other chats on the left of the window is left out."""
+    width, height = size
+    if not lines or not width or not height:
+        return ""
+    left_count = sum(1 for line in lines if line["x"] < 0.33 * width)
+    right_count = sum(1 for line in lines if line["x"] >= 0.36 * width)
+    pane_left = 0.35 * width if left_count >= 4 and right_count >= 3 else 0.0           # two columns: a list, then the open chat
+    pane = [line for line in lines if line["x"] >= pane_left]
+    head = [line for line in pane if line["y"] < 0.14 * height]
+    title = re.sub(r"\s+", " ", head[0]["t"]).strip() if head else ""
+    subtitle = " ".join(re.sub(r"\s+", " ", line["t"]).strip() for line in head[1:3])
+    pane_width = max(width - pane_left, 1)
+    messages: list[list] = []                                       # [side, text, last_y, height]
+    for line in pane:
+        text = re.sub(r"\s+", " ", line["t"]).strip()
+        if line["y"] < 0.14 * height or line["y"] > 0.90 * height or _TIME_ONLY.match(text) or _CHAT_NOISE.match(text) or len(text) < 2:
+            continue
+        side = "you" if (line["x"] + line["r"]) / 2 > pane_left + 0.62 * pane_width else "them"
+        if messages and messages[-1][0] == side and 0 <= line["y"] - messages[-1][2] <= 2.4 * max(line["h"], messages[-1][3], 8):
+            messages[-1][1] += " " + text
+            messages[-1][2], messages[-1][3] = line["y"], line["h"]
+        else:
+            messages.append([side, text, line["y"], line["h"]])
+    body = "\n".join(f"{side}: {text}" for side, text, _y, _h in messages[-12:])
+    return f"Chat with: {title}. {subtitle}\nMessages:\n{body}".strip()
+
+
+def describe_input(name: str, exe: str, title: str, page: dict) -> dict:
+    """What to hand to the language model so it can say what the screen is about: {'kind', 'title', 'hint', 'text'}.
+    kind: chat | search | video | web | other. 'hint' is a topic worth offering to explain (a search's query)."""
+    exe_key = re.sub(r"[^a-z]", "", (exe or name or "").lower())
+    plain = re.sub(r"\s*[-–—]\s*(?:Google Chrome|Microsoft.? Edge|Mozilla Firefox|Brave|Opera).*$", "", title or "", flags=re.I).strip()
+    prose = page.get("text", "")
+    if any(key in exe_key or key in (name or "").lower() for key in CHAT_APPS):
+        text = chat_transcript(page.get("raw", []), page.get("size", (0, 0))) or prose
+        return {"kind": "chat", "title": name, "hint": "", "text": text[:1300]}
+    if exe_key in _BROWSER_EXES:
+        if m := re.match(r"^(?P<q>.+?)\s*-\s*Google Search$", plain, re.I):
+            return {"kind": "search", "title": m.group("q").strip(), "hint": m.group("q").strip(), "text": prose[:1100]}
+        if m := re.match(r"^(?:\(\d+\)\s*)?(?P<t>.+?)\s*-\s*YouTube$", plain, re.I):
+            return {"kind": "video", "title": m.group("t").strip(), "hint": "", "text": prose[:900]}
+        return {"kind": "web", "title": plain, "hint": "", "text": prose[:1100]}
+    return {"kind": "other", "title": plain or name, "hint": "", "text": prose[:1100]}
 
 
 def read_window(hwnd: int, browser: bool = False) -> dict:
     """Capture one window, read it, delete the picture. {'text': the prose, 'words': how many, 'lines': every line found}."""
     handle, path = tempfile.mkstemp(suffix=".bmp", prefix="jarvis-screen-")
     os.close(handle)
-    height = 0
+    width = height = 0
     try:
-        _width, height = capture(hwnd, path)
+        width, height = capture(hwnd, path)
         lines = ocr(path)
     finally:
         try:
@@ -219,4 +291,4 @@ def read_window(hwnd: int, browser: bool = False) -> dict:
         except OSError:
             pass
     text = main_text(lines, height, 0.12 if browser else 0.05)
-    return {"text": text, "words": len(text.split()), "lines": len(lines)}
+    return {"text": text, "words": len(text.split()), "lines": len(lines), "raw": lines, "size": (width, height)}
