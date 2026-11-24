@@ -23,6 +23,11 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 | 11 | Git: `main` = last finished phase; one branch per phase; private GitHub repo | Roll-back safety; C's request |
 | 12 | Briefings use free, keyless sources: Open-Meteo (weather), Google News RSS (headlines), Yahoo's public chart feed (prices). Only a place name, a topic or a share symbol leaves the laptop | $0 running cost; no accounts or keys; nothing personal is sent |
 | 13 | The JARVIS screen is a page served on `127.0.0.1` only and shown in a Chrome `--app` window with its own throw-away profile (`data/hud-profile`, git-ignored). Live updates over Server-Sent Events, standard library only | No new packages, no Electron, never touches her own Chrome profiles |
+| 14 | Phase 5 (college portal) is set aside as future scope; nothing installed or stored for it (2026-11-14) | C's call |
+| 15 | "What's on my screen" means *interpret* (two sentences from the local model), not read the words aloud; only "word for word" reads text (2026-11-24) | Her first live test: raw reading sounded like noise |
+| 16 | Anything private (screen text, chats) is understood by the **local model only**. The hybrid local/cloud brain was evaluated and she said "not now" (2026-11-24) | Privacy first; her choice |
+| 17 | WhatsApp is done like a person does it: look (text reader + badge digits by shape), click, type. Nothing is sent without a clear spoken yes; every click and key re-checks that WhatsApp has the keyboard (2026-11-24) | Outward action; an unguarded probe once typed into her Chrome |
+| 18 | Her contacts' names and messages from pasted logs never go into the repo, tests, docs or memory (2026-11-24) | Privacy; one real name was caught by the pre-commit audit |
 
 ---
 

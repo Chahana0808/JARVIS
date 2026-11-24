@@ -1,7 +1,7 @@
 # JARVIS
 
-A local-only, voice-controlled desktop assistant for Windows. See
-`JARVIS_Feasibility_and_Architecture.md` for the full plan.
+A local-only, voice-controlled desktop assistant for Windows. **Starting a new chat? Read `docs/START_HERE.md` first.** The original plan is
+`JARVIS_Feasibility_and_Architecture.md` (history); the current state of everything is `docs/PROJECT_SUMMARY.md`.
 
 ## Run JARVIS
 
@@ -13,15 +13,19 @@ From the JARVIS folder (plug the laptop in: on battery it is about three times s
 .\.venv\Scripts\python.exe -m jarvis --type       # type commands instead of speaking
 .\.venv\Scripts\python.exe -m jarvis --hud-demo   # preview the screen with made-up data (no microphone)
 .\.venv\Scripts\python.exe -m jarvis --list-devices
-.\.venv\Scripts\python.exe -m pytest              # run the quick tests
+.\.venv\Scripts\python.exe -m pytest -m "not slow"  # the quick tests (about 9,070, about a minute)
+.\.venv\Scripts\python.exe -m pytest -m slow         # replays of your recorded voice and one keyboard test
 ```
 
-Stop with Ctrl+C or "Hey Jarvis, goodbye". What works today (Phases 1 to 3): open apps and
+Stop with Ctrl+C or "Hey Jarvis, goodbye". What works today (Phases 1 to 4, and Phase 6 on its branch awaiting a live test): open apps and
 websites by name, searches ("search X on YouTube", in the Chrome profile you pick), time, date,
 battery, arithmetic, trip times and Google Maps, weather (with "can I plan a trip?"), a news digest with deep dives
 ("tell me more about the second one"), the stock market with charts and a technical read, "stop" to cut him off,
-what is open and which video is playing, closing apps (with a spoken yes), laptop status, Bluetooth, volume and locking (Phase 4), goodbyes, short conversation, and the animated JARVIS screen. The plan for what comes next is `docs/ROADMAP.md`. The voice test
-steps are in `docs/PHASE1_CHECKLIST.md` and `docs/PHASE3_CHECKLIST.md`. Things you can edit without touching code:
+what is open and which video is playing, closing apps (with a spoken yes), laptop status, Bluetooth, Wi-Fi, volume, brightness and locking (Phase 4), goodbyes, short conversation, and the animated JARVIS screen.
+Phase 6 (branch `phase-6-screen-reading`): "what's on my screen" (he says what it is about and offers to explain a searched topic), and
+WhatsApp: "analyse my WhatsApp" (unread by person and group), "read Sam's messages", "tell him I'll do it later" (typed unsent, sent only after
+your spoken yes). The plan for what comes next is `docs/ROADMAP.md`. The live-test steps are in `docs/PHASE1_CHECKLIST.md`, `PHASE3_CHECKLIST.md`,
+`PHASE4_CHECKLIST.md` and `PHASE6_CHECKLIST.md`. Things you can edit without touching code:
 
 | File | What you can change |
 |---|---|
@@ -35,7 +39,11 @@ steps are in `docs/PHASE1_CHECKLIST.md` and `docs/PHASE3_CHECKLIST.md`. Things y
 
 | Folder / file | What it is |
 |---|---|
+| `docs/START_HERE.md` | One page for a new chat: the situation, what to do first, which document holds what |
+| `docs/PROJECT_SUMMARY.md` | The whole project in one place: phases, abilities, failures, decisions, rules, architecture |
+| `docs/ROADMAP.md` | The plan: phases and status, your feedback and wishlist |
 | `docs/JOURNAL.md` | The project diary: what was done and decided in every phase |
+| `docs/architecture.html` | The architecture as colour diagrams (open in a browser) |
 | `docs/UI_DESIGN_BRIEF.md` | How the JARVIS screen must look and move |
 | `design/inspiration/` | Your UI inspiration images. Local only, not in git |
 | `jarvis/` | The assistant itself. `jarvis/__init__.py` explains how a command flows through the files |

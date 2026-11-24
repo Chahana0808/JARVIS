@@ -1,7 +1,7 @@
-# JARVIS: the project so far (summary written 2026-11-22, updated 2026-11-24)
+# JARVIS: the project so far (summary written 2026-11-22, updated 2026-11-25)
 
-A one-stop summary for C, and for any new chat that continues the work. The detailed diary is `docs/JOURNAL.md`, the plan is
-`docs/ROADMAP.md`, how to run it is `README.md`. Private GitHub repository: `Chahana0808/JARVIS`.
+A one-stop summary for C, and for any new chat that continues the work (**a new chat starts with `docs/START_HERE.md`**). The detailed diary is
+`docs/JOURNAL.md`, the plan is `docs/ROADMAP.md`, how to run it is `README.md`. Private GitHub repository: `Chahana0808/JARVIS`.
 
 ## 1. What JARVIS is
 A **local-only, free** voice assistant for C's Windows 11 laptop (Lenovo IdeaPad, 16 GB RAM, no graphics card). He listens for
@@ -127,7 +127,7 @@ themselves** after he has spoken. Fonts Orbitron and Rajdhani are bundled.
 10. **Understanding wordings.** Rules cover about 600 phrasings x 15 paddings; the language-model rewrite caught 21 of 24 odd
     paraphrases in a live try but adds about a second and can guess wrong (it is never allowed to close everything or open apps).
 11. **How I work (lessons):** report findings early and briefly; no hours-long builds without a check-in; keep disk and memory low
-    (no unneeded installs, clear caches). Tests are about 8,600 quick checks plus 12 replays of her recorded voice and use no
+    (no unneeded installs, clear caches). Tests are about 9,070 quick checks plus 13 slow ones (12 replays of her recorded voice and one real-keyboard check) and use no
     memory when JARVIS runs; they are how changes are verified without her voice.
 
 ## 6. Decisions waiting for C
@@ -148,10 +148,10 @@ themselves** after he has spoken. Fonts Orbitron and Rajdhani are bundled.
 
 ## 8. If we start a new chat (what carries over)
 A new chat does **not** remember our conversation. It starts with: (1) the saved memory notes (`MEMORY.md` and its files: her
-preferences, the rules above, the current state), (2) `CLAUDE.md` in the project folder, which points to this file, and (3) the code,
-`docs/JOURNAL.md`, `docs/ROADMAP.md` and the git history. Together that is enough to continue without losing anything that matters.
-To resume, open the new chat in `C:\VSCodes\Soul_Projects\JARVIS` and say: **"Read CLAUDE.md and docs/PROJECT_SUMMARY.md, then tell me
-where we are. Do not start the next phase until I say so."**
+preferences, the rules above, the current state), (2) `CLAUDE.md` in the project folder, which points to `docs/START_HERE.md` and this file, and
+(3) the code, `docs/JOURNAL.md`, `docs/ROADMAP.md` and the git history. Together that is enough to continue without losing anything that matters.
+To resume, open the new chat in `C:\VSCodes\Soul_Projects\JARVIS` and say: **"Read docs/START_HERE.md and follow it. Then ask me how my Phase 6
+test went. Do not start any new phase until I say so."** (`docs/START_HERE.md` also lists which document holds what.)
 
 ## 9. Architecture: how JARVIS is built and where your command goes
 
@@ -404,9 +404,9 @@ The screen's front end is plain JavaScript, CSS and HTML: no frameworks.
 | `jarvis/hud/server.py`, `window.py`, `sample.py` | 225, 74, 202 | the screen's server, bringing it forward, demo data |
 | `jarvis/hud/static/` | 1,376 | `index.html`, `hud.js` (orb, events, sheets), `sheets.js` (news, markets), `system.js` (system sheets), `hud.css`, fonts |
 | `config/` | | `settings.yaml` (models, timings, screen), `persona.yaml` (every ready-made line), `apps.yaml`, `sites.yaml`, `chrome.yaml`, `briefings.yaml`, `system.yaml`; `local_*.yaml` are private |
-| `tests/` | 4,584 | 18 test files: phrasings, router, system, screen, stop listener, briefings, pipeline replays of your recorded voice |
+| `tests/` | 5,969 | 19 test files: phrasings, router, system, screen, WhatsApp (about 450 checks), stop listener, briefings, pipeline replays of your recorded voice |
 | `scripts/` | | Phase 0 benchmarks and recorders (microphone test, speech and wake-word comparisons) |
-| `docs/` | | `JOURNAL.md` (diary), `ROADMAP.md`, `PROJECT_SUMMARY.md` (this file), `UI_DESIGN_BRIEF.md`, live-test checklists, `architecture.html` |
+| `docs/` | | `START_HERE.md` (new-chat handoff), `JOURNAL.md` (diary), `ROADMAP.md`, `PROJECT_SUMMARY.md` (this file), `UI_DESIGN_BRIEF.md`, live-test checklists, `architecture.html` |
 | `models/`, `cache/`, `data/`, `logs/` | | downloaded models (800 MB speech + the Ollama store 2.4 GB elsewhere), spoken-line cache, working files, `audit.jsonl`: all kept out of git |
 
 ### 9.11 Three commands, traced

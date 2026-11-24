@@ -1,5 +1,7 @@
 # JARVIS — Plan v3 (local-only, $0 running cost, your priorities)
 
+> **History.** This is the original plan from 2026-11-12. Much has changed since; the current state is in `docs/PROJECT_SUMMARY.md` (start with `docs/START_HERE.md`).
+
 Revised 2026-11-12. This version folds in your answers about wake words, nicknames, Python level, the portal, and your four priority groups, plus a read-only check of what's installed on your laptop.
 
 Numbers marked **(est.)** are estimates. Numbers marked **(measured)** come from tests I ran on your machine.

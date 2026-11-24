@@ -1,6 +1,6 @@
 ﻿# JARVIS roadmap
 
-Updated 2026-11-13. Phases 0 to 4 are done and merged into `main` (C accepted Phases 3 and 4 after her live test). Phase 5 (college portal) is set aside as future scope. Next: Phase 6.
+Updated 2026-11-25. Phases 0 to 4 are done and merged into `main` (C accepted Phases 3 and 4 after her live test). Phase 5 (college portal) is set aside as future scope. **Phase 6 parts 1 and 3 (screen understanding, WhatsApp) are built on branch `phase-6-screen-reading` and are being tested live by C; email (part 2) is next, only when she says.** The hybrid local/cloud brain was evaluated and she said not now.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
 downloads, or actions that change things).
 
@@ -41,7 +41,8 @@ the voice (flow and choice), and a second look at the colour themes.
 
 ## C's wishlist (2026-11-13) and where each item lands
 
-### 1. Do things in the real app, not behind its back (Phase 4)
+### 1. Do things in the real app, not behind its back (Phase 4; the means now exist)
+*(2026-11-25: `jarvis/skills/hands.py` can now click and type in an app's window with a focus check before every key; it is used for WhatsApp. Calculator keypresses could reuse it. Still not built.)*
 Today "open Calculator and calculate 5 times 10" opens Calculator but works the sum out in
 code. C wants the keys actually pressed in the app, with the answer showing in its window.
 - Plan: after opening, send the keystrokes to the Calculator window (Windows UI Automation or

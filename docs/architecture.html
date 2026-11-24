@@ -54,9 +54,9 @@
     <div class="box n1"><h3>1 &middot; Ears</h3><ul><li>microphone</li><li>wake word "Hey Jarvis"</li><li>voice detector</li><li>speech to text</li></ul>
       <small>audio_in.py &middot; wake.py<br>listen.py &middot; stt.py</small></div>
     <div class="box n2"><h3>2 &middot; Understand</h3><ul><li><b>Rules</b> (fast, free, exact)</li><li><b>LLM rewrite</b> ("say it another way")</li><li><b>LLM chat</b></li></ul>
-      <small>engine.py &middot; router.py<br>router_system.py &middot; llm.py</small></div>
-    <div class="box n3"><h3>3 &middot; Do (skills)</h3><ul><li>open apps, folders</li><li>search, trips, maps</li><li>weather, news, markets</li><li>system control</li><li>read the screen</li></ul>
-      <small>jarvis/skills/*</small></div>
+      <small>engine.py &middot; router.py<br>router_system.py &middot; router_whatsapp.py &middot; llm.py</small></div>
+    <div class="box n3"><h3>3 &middot; Do (skills)</h3><ul><li>open apps, folders</li><li>search, trips, maps</li><li>weather, news, markets</li><li>system control</li><li>understand the screen</li><li>WhatsApp: unread, read, reply</li></ul>
+      <small>jarvis/skills/* &middot; screen.py &middot; whatsapp.py &middot; hands.py</small></div>
     <div class="box n4"><h3>4 &middot; Reply</h3><ul><li><b>words</b>: ready-made lines or the LLM</li><li><b>voice</b>: Kokoro "Lewis"</li><li><b>screen</b>: animated blue display</li><li><b>stop</b> listener</li></ul>
       <small>speak.py &middot; persona.py<br>hud/ &middot; interrupt.py</small></div>
   </div>
@@ -88,7 +88,7 @@
   <div class="ladder">
     <div class="rung wait"><div class="tag">A</div><div><b>Is he waiting for an answer?</b><span>Which Chrome profile? Close these apps? Yes or no? &rarr; treat the sentence as that answer</span></div></div>
     <div class="arrow">&#9660; no</div>
-    <div class="rung free"><div class="tag">B</div><div><b>Rules</b> &ndash; regular expressions<span>open, search, trips, weather, news, markets, time, sums, what's open, close, status, Bluetooth, Wi-Fi, volume, brightness, lock, screen, read this &hellip; (about 600 phrasings x 15 paddings tested)</span></div></div>
+    <div class="rung free"><div class="tag">B</div><div><b>Rules</b> &ndash; regular expressions<span>open, search, trips, weather, news, markets, time, sums, what's open, close, status, Bluetooth, Wi-Fi, volume, brightness, lock, screen, what's on my screen, WhatsApp unread / read / reply &hellip; (about 800 phrasings x 15 paddings tested)</span></div></div>
     <div class="arrow">&#9660; no match</div>
     <div class="rung free"><div class="tag">C</div><div><b>Follow-ups</b><span>"tell me more about the second one", "how about Apple?", "can I plan a trip?"</span></div></div>
     <div class="arrow">&#9660; no</div>
@@ -125,6 +125,8 @@
     <tr class="brainrow"><td><b>The brain (LLM)</b></td><td><b>qwen3:4b-instruct-2507, 4-bit (q4_K_M)</b> via <b>Ollama</b></td><td>2.4 GB (2.7 GB in memory)</td><td>separate program, local</td><td>~10 words a second; 2 to 3 s a reply warm, ~18 s cold</td></tr>
     <tr><td>The voice</td><td>Kokoro v1.0 int8, voice <code>bm_lewis</code></td><td>88 + 27 MB</td><td>in Python</td><td>faster than real time</td></tr>
     <tr><td>Read the screen</td><td>Windows' built-in text reader (English)</td><td>built in</td><td>Windows</td><td>~1 s</td></tr>
+    <tr><td>WhatsApp unread numbers</td><td>green badges found by colour, digits matched by shape against Segoe UI glyphs (the text reader cannot read a lone digit)</td><td>none</td><td>in Python (numpy, scipy, Windows fonts)</td><td>instant</td></tr>
+    <tr><td>Click and type</td><td>Windows <code>SendInput</code> (keyboard and mouse), only in WhatsApp, checked before every key</td><td>none</td><td>in Python (ctypes)</td><td>instant</td></tr>
   </table>
   <p class="note" style="margin-top:10px">The LLM has four jobs only: chat, rewrite, classify, summarise. It never decides facts, numbers or actions: skills compute those.</p>
 
@@ -149,7 +151,7 @@
   <div class="grid3">
     <div class="box"><h3>Inside the laptop</h3>Windows (windows, volume, Bluetooth, Wi-Fi, brightness, battery, folders) &middot; Chrome (10 profiles) &middot; Ollama &middot; your config files and logs</div>
     <div class="box"><h3>The internet (look-ups only)</h3><code>api.open-meteo.com</code> weather, places &middot; publishers' RSS (BBC, The Verge, TechCrunch, NDTV, The Hindu, TOI, Indian Express, Al Jazeera, Mint, ET, ESPNcricinfo) &middot; <code>news.google.com</code> &middot; <code>query1.finance.yahoo.com</code> &middot; <code>google.com/maps</code></div>
-    <div class="box"><h3>Never</h3>your voice, commands and conversation leave the machine. No passwords exist in the project. Screen text is never kept.</div>
+    <div class="box"><h3>Never</h3>your voice, commands and conversation leave the machine. No passwords exist in the project. Screen text, names and chat messages are never kept or sent anywhere; chats are understood by the local model only.</div>
   </div>
 
   <h2>8. Safety layers</h2>
@@ -157,6 +159,7 @@
     <div class="box"><h3>Rules decide actions</h3>The brain can only suggest a rewrite; exact rules run it. Tiers: 0 read, 1 reversible, 2 needs your spoken "yes".</div>
     <div class="box"><h3>Closing apps</h3>Polite close only, never a kill. Terminal and his own screen protected. A busy app gets a second "still close it?".</div>
     <div class="box"><h3>Read back, limits</h3>Bluetooth and Wi-Fi are re-read before "done". Lock is all he does to the display. Other settings are read-only. Volume never above 100.</div>
+    <div class="box"><h3>Typing and clicking (WhatsApp)</h3>WhatsApp is brought to the front first, and <b>before every single click or key</b> the program in front is re-checked. A message is typed unsent; Enter is pressed only after a clear spoken "yes", only in the chat it was typed for. "Right", "good" or "and" never count as yes; a new command leaves the draft unsent.</div>
   </div>
 </main>
 </body>
