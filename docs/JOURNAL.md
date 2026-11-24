@@ -659,3 +659,24 @@ asks, and sends only after a yes; no leaves it, "drop it" erases it, "replace it
   real one, and the Windows input call itself was proven with a harmless key; the first real send has not happened. Her first real test
   should be a chat with herself. The layout rules can break when WhatsApp updates.
 * 9,019 quick tests pass (about 400 new: wording, layout, badges, names, the safety rules, whole conversations); 12 slow replays pass.
+
+**Part 3, first live test (2026-11-24 evening).** She tried it on the real WhatsApp, and **the whole chain worked**: the unread overview
+counted correctly (badges read live), a chat was opened and its new message read aloud, a reply was typed into the right chat, shown, and
+**sent only after "Yes, go ahead"**; "summarise" gave a sensible gist; asking for the terminal said it is off limits. Her log showed nine rough
+edges, all fixed the same evening (names and messages in her log are not copied here):
+* **"What's in the terminal, Jarvis?" went to the chat model** (his name at the end broke the rule). His name at the end is now dropped for
+  the screen and WhatsApp commands.
+* **"What does the message say?"** after reading was not understood: now reads the chat again.
+* **"Want to reply?" -> "Yes" -> "reply" typed the word "Reply".** A bare "reply", "say", "message" is now not a message (he asks again, three
+  tries at most); "reply it's going good" and "tell him ..." are understood inside that answer.
+* **After "No" the draft was left but "replace it with ..." no longer worked.** "No" now keeps the draft open for "replace it with ...", "drop
+  it" and "yes"; anything else ends it quietly and the draft stays in the box.
+* **"Write a message to <name> on WhatsApp"** became a message whose text was that sentence. A name alone now means "write to them": he asks
+  "What should I say?" and the next words are the message. "Write a message, it's going good to <name>" finds the chat named at the end.
+* **A double full stop in the read-back** ("good.. Send it?") and a typed full stop the chat does not need: the typed text loses a single
+  trailing full stop; the voice adds one in the read-back only.
+* **Speech-model quirks in typed text:** Title Case from the careful model ("It's Going Good") becomes a sentence; "its going" becomes "it's
+  going"; "im", "dont", "cant" and similar get their apostrophes.
+* **A test bug found on the way:** the fake WhatsApp's conversations were shared between tests, which had hidden the first bug above; now copied.
+* Not ours to fix in code: "Yes, we did" heard for "Yes, read it", a stray "Thank you" in the room stopped him once, "Write" heard as "Right".
+* 9,072 quick tests pass (about 450 for WhatsApp); 13 slow tests pass.

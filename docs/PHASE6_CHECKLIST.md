@@ -1,6 +1,6 @@
 # Phase 6 live test: understanding the screen, and WhatsApp
 
-Start JARVIS as usual (`.\.venv\Scripts\python.exe -m jarvis --hud`). Keep WhatsApp open (the desktop app) and a few other windows.
+**Tried live once on 2026-11-24: the unread overview, reading, typing and sending all worked.** Start JARVIS as usual (`.\.venv\Scripts\python.exe -m jarvis --hud`). Keep WhatsApp open (the desktop app) and a few other windows.
 
 ## A. Understanding the screen (second round)
 | Say | Should happen |
@@ -30,8 +30,9 @@ Start JARVIS as usual (`.\.venv\Scripts\python.exe -m jarvis --hud`). Keep Whats
 | after reading a chat: "Tell him I'll do it later" / "Reply that I'll do it later" | He opens WhatsApp, the text appears in the chat's box (not sent), and he says "Here's what I've typed for Sam: I'll do it later. Shall I send it?" |
 | "Tell Sam that I'm on my way" / "Message Sam I'm on my way" | Same, for Sam, even if Sam's chat is not open |
 | "Yes" / "Go ahead" / "Send it" / "Okay" | Enter is pressed; "Sent." |
-| "No" | Not sent, the text stays in the box |
+| "No" | Not sent, the text stays in the box, and you can still say "replace it with ..." or "drop it" |
 | "Drop it" / "Delete it" / "Scrap it" | The box is emptied |
+| "Write a message to Sam on WhatsApp" / "Message Sam" | "What should I say?", and your next words are the message |
 | "Replace it with I'll call you tonight" / "No, say I'll call you tonight" | The box is changed and he asks again |
 | something else entirely ("what time is it") | He answers it and leaves the draft unsent |
 

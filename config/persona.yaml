@@ -613,9 +613,9 @@ lines:
     - "One moment, putting that into WhatsApp."
     - "Typing it now."
   wa_confirm:                  # {name}, {text}
-    - "Here's what I've typed for {name}: {text}. Shall I send it?"
-    - "For {name}: {text}. Send it?"
-    - "I've written this to {name}: {text}. Shall I send it?"
+    - "Here's what I've typed for {name}: {text} Shall I send it?"
+    - "For {name}: {text} Send it?"
+    - "I've written this to {name}: {text} Shall I send it?"
   wa_unverified:
     - "I couldn't confirm it landed in the box, so please check the screen first."
   wa_sent:                     # {name}
@@ -625,8 +625,8 @@ lines:
   wa_sent_unsure:
     - "I pressed send, but please check that it went."
   wa_not_sent:
-    - "I haven't sent it. It's still in the box."
-    - "Not sent. The draft is still there."
+    - "I haven't sent it. It's still in the box; say drop it, or replace it with something."
+    - "Not sent. The draft is still there. Say drop it to erase it."
   wa_dropped:
     - "Dropped. The box is empty."
     - "Draft erased."

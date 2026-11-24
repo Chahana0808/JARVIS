@@ -22,8 +22,8 @@ _FILL = r"(?:the|my|all|all my|all the|any|some|an?)"
 
 
 def _fold(t: str) -> str:
-    """"whats app", "what's app", "watsapp" -> "whatsapp" ("what app am i using" is not WhatsApp)."""
-    return re.sub(r"\bwhat(?:'s|s) ?app\b|\bwatsapp\b", _WA, t)
+    """"whats app", "what's app", "watsapp" -> "whatsapp" ("what app am i using" is not WhatsApp); his name at the end is dropped."""
+    return re.sub(r"[,\s]+jarvis$", "", re.sub(r"\bwhat(?:'s|s) ?app\b|\bwatsapp\b", _WA, t))
 
 
 # ------------------------------------------------------------------ the overview
@@ -156,7 +156,7 @@ _REPLY_VERBS = [
 ]
 _STOP_FIRST = {"the", "a", "an", "me", "us", "him", "her", "them", "it", "that", "this", "my", "your", "our", "what", "when", "where", "why",
                "how", "who", "about", "something", "anything", "everyone", "everybody", "jarvis", "if", "whether", "to", "time", "weather",
-               "news", "date", "joke", "story", "yourself", "myself", "back", "i", "am", "is", "are", "was", "were", "do", "does", "did",
+               "news", "date", "joke", "story", "yourself", "myself", "back", "later", "now", "today", "tomorrow", "please", "i", "am", "is", "are", "was", "were", "do", "does", "did",
                "can", "could", "will", "would", "should", "has", "have", "had", "open", "close", "show", "play", "stop"}
 
 
@@ -172,9 +172,11 @@ def _split_reply(rest: str) -> dict | None:
         who, text = m.group("who"), m.group("text")
     else:
         words = rest.split()
-        if len(words) < 2 or words[0] in _STOP_FIRST:
+        if not words or words[0] in _STOP_FIRST:
             return None
-        return {"rest": rest}                                        # the chat list will say where the name ends
+        if len(words) == 1:                                          # "write a message to sam": just a name, the text comes next
+            return {"who": words[0], "text": None}
+        return {"rest": rest}                                        # the chat list will say where the name ends (or it is all a name)
     who = re.sub(r"\s+know$", "", who.strip())
     if not who or who in _NOT_A_NAME or who.split()[0] in _STOP_FIRST or len(who.split()) > 3 or not text.strip():
         return None
@@ -207,6 +209,7 @@ _CONTEXT_READ = [
     rf"(?:read|play)(?: me)?(?: out)? {_IT}(?: new| unread)?(?: message| messages| text| texts| chat| one| ones)?(?: out| aloud| to me| out loud)?",
     rf"(?:yes |yeah |ok |okay |sure |please )?(?:read|play) (?:them|those|these|all|everything|all of them|all of it|the messages|"
     rf"the unread ones|the unread messages|the new ones)(?: out| aloud| to me| out loud)*(?: please)?",
+    r"(?:what|what's|whats)(?: does| did| do| is| was| are| were)? (?:the|that|this|his|her|their) (?:new |unread )?(?:message|messages|text|texts|chat)(?: say| says| said)?",
     rf"(?:what|what's|whats) (?:does|did|is|was|has|had) (?P<who>[a-z][a-z0-9 .'-]{{0,24}}?) (?:want|wants|say|says|said|send|sent|write|wrote|"
     rf"text|texted|message|messaged|ask|asked|saying|writing|mean|meant|need|needs)(?: to me| me| now)?",
     rf"(?:read|open|show|play) (?P<who2>[a-z][a-z0-9 .'-]{{0,24}}?)(?:'s|’s) ?(?:unread |new )?(?:messages?|texts?|chat|one|ones)?(?: out| aloud| to me)?",
@@ -236,9 +239,14 @@ def parse_contextual(t: str) -> Command | None:
     t = _fold(t)
     if _NOT_WA.search(t) and _WA not in t:
         return None
+    if named := parse_reply(t):                                      # "write a message to sam on whatsapp" is about Sam, not "a message to sam"
+        return Command(named.intent, named.args, tier=named.tier, source="context")
     for pattern in _CONTEXT_REPLY:
         if m := re.fullmatch(pattern, t):
             text = m.group("text").strip()
+            text = re.sub(r"^(?:a |the |new )*(?:message|reply|text|whatsapp|msg)(?: saying| that| with| to say)?\s+", "", text)
+            text = re.sub(r"\s+(?:on|in) whatsapp$", "", text)
+            text = re.sub(r"\s+(?:to|for) (?:him|her|them)$", "", text).strip()
             if not text or _NOT_TEXT.match(text) or len(text.split()) < 2 and text not in ("ok", "okay", "yes", "no", "thanks", "sure"):
                 continue
             if _NOT_TEXT.match(text):

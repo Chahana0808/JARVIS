@@ -91,6 +91,7 @@ def parse_screen_read(t: str):
     """"what's on my screen", "read my screen", "summarise this page", "what's in WhatsApp": JARVIS describes what the window is about
     (mode describe). Only "word for word" and the like give the exact words (mode verbatim)."""
     t = re.sub(r"\bwhats app\b", "whatsapp", t)                       # (two words must not trip the "apps" filter below)
+    t = re.sub(r"[,\s]+jarvis$", "", t)                                # ("what's in the terminal, Jarvis")
     if re.search(r"\b(?:news|headlines|market|weather|rest|window is|windows are|apps?|programs?)\b", t):
         return None
     if m := re.fullmatch(_SCREEN_APP, t):

@@ -1093,16 +1093,28 @@ class Jarvis:
         if rest and not (who and text):
             names = [r["name"] for r in (self.wa or {}).get("rows", [])] or self._messenger().chat_names()
             split = wa_skill.split_name_and_text(rest, names)
-            if split:
+            if any(wa_skill.name_score(rest, n) >= 94 for n in names):         # "message rahul verma": all of it is a name
+                who, text = rest, None
+            elif split:
                 who, text = split
             elif len(rest.split()) >= 3:
                 who, text = rest.split()[0], " ".join(rest.split()[1:])
+        if text and heard:                                                         # her own words, capitals and punctuation, not the cleaned sentence
+            text = wa_skill.raw_message(heard, text)
+        if text and not who and self._wa_fresh():                                  # "it's going good to Sam": the end names the chat
+            names = [r["name"] for r in (self.wa or {}).get("rows", [])] or self._messenger().chat_names()
+            text, peeled = wa_skill.peel_recipient(text, names)
+            who = peeled or who
         if not who and self._wa_fresh():
             who = self.wa.get("open")
+        if who and not text:                                                       # "write a message to Sam": what should it say?
+            self.say(p.line("wa_what_say", address=False))
+            self.pending = {"kind": "wa_compose", "name": who, "tries": 0}
+            return "(asked what to say)", {"_spoken": True}
         if not who or not text:
             self.say(p.line("wa_who", address=False))
             return "(asked who to message)", {"_spoken": True}
-        text = wa_skill.tidy_message(wa_skill.raw_message(heard, text) if heard else text)
+        text = wa_skill.tidy_message(text)
         self.say(p.line("wa_typing", address=False))
         try:
             return self._wa_draft(who, text)
@@ -1119,7 +1131,7 @@ class Jarvis:
         self._show_sheet({"type": "wa_draft", "to": name, "text": text, "verified": info["verified"]})
         if replaced:
             self.say(p.line("wa_replaced", address=False))
-        self.say(p.line("wa_confirm", name=name, text=text, address=False))
+        self.say(p.line("wa_confirm", name=name, text=text if text[-1:] in ".!?" else text + ".", address=False))
         if not info["verified"]:
             self.say(p.line("wa_unverified", address=False))
         self.pending = {"kind": "wa_draft", "name": name, "text": text, "tries": 0}
@@ -1157,8 +1169,19 @@ class Jarvis:
                 self.pending = None
                 self.say(p.line("cancel", address=False))
                 return True
+            if re.fullmatch(r"(?:reply|say|message|text|write|type|send|answer|respond|tell (?:him|her|them))(?: back)?(?: please)?", t):
+                pending["tries"] += 1                              # only the word "reply": that is not the message
+                if pending["tries"] >= 3:
+                    self.pending = None
+                    self.say(p.line("cancel", address=False))
+                else:
+                    self.say(p.line("wa_what_say", address=False))
+                return True
+            said_text = text.strip()
+            if (given := router.parse_whatsapp_context(t)) and given.intent == "wa_reply" and given.args.get("text"):
+                said_text = wa_skill.raw_message(text, given.args["text"])        # "reply it's going good" -> "it's going good"
             self.pending = None
-            reply, result = self._whatsapp(Command("wa_reply", {"who": pending["name"], "text": text.strip()}, tier=2))
+            reply, result = self._whatsapp(Command("wa_reply", {"who": pending["name"], "text": said_text}, tier=2))
             self.last = self.audit.write(heard="(a message to type)", intent="wa_reply", args={"text_chars": len(text)}, tier=2,
                                          result={k: v for k, v in result.items() if k != "_spoken"}, reply=reply, dry_run=self.dry_run)
             return True
@@ -1247,7 +1270,7 @@ class Jarvis:
             audit("wa_send", {"sent": True, "chars": len(current), "seen_gone": bool(out["cleared"])}, "(sent)")
             return True
         if meaning and meaning[0] == "no":
-            self.pending = None
+            self.pending = {**pending, "quiet": True, "tries": 0}     # (still open for "replace it with ..." / "drop it"; anything else ends it quietly)
             self._show_sheet({"type": "dismiss"})
             self.say(p.line("wa_not_sent", address=False))
             audit("wa_no_send", {"sent": False}, "(not sent)")
@@ -1271,6 +1294,9 @@ class Jarvis:
             reply, result = self._whatsapp_safe_draft(name, wa_skill.tidy_message(new))
             audit("wa_replace", {k: v for k, v in result.items() if k != "_spoken"}, reply)
             return True
+        if pending.get("quiet"):                                 # she said no and moved on: the draft stays, nothing more is asked
+            self.pending = None
+            return self.handle(text, None, follow_up)
         if self._route(text, follow_up) is not None:             # a whole new command: the draft stays in the box, unsent
             self.pending = None
             self._show_sheet({"type": "dismiss"})

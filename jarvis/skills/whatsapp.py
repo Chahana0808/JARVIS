@@ -432,8 +432,33 @@ def tidy_message(text: str) -> str:
     """What gets typed: her words, with a capital at the start (no other changes: she can hear and correct it)."""
     text = _clean(text)
     text = re.sub(r"^(?:that |to say |saying |and say |and tell (?:him|her|them) )", "", text)
+    text = re.sub(r"(?<!\.)\.$", "", text)                                 # (speech adds a full stop; a chat message rarely wants one)
+    words = text.split()                                                # "It's Going Good" (title case from the speech model) -> "It's going good"
+    if len(words) >= 3 and all(w[0].isupper() for w in words if w[0].isalpha()):
+        text = " ".join([words[0]] + [w if re.fullmatch(r"I(?:'\w+)?", w) else w.lower() for w in words[1:]])
+    text = re.sub(r"\b(" + "|".join(_CONTRACTIONS) + r")\b", lambda m: _CONTRACTIONS[m.group(1).lower()], text, flags=re.I)
+    text = re.sub(r"\bits (?=(?:going|been|not|a|an|the|time|ok|okay|good|fine|raining|late|too|so|very|just|about|all|really|getting|still)\b)", "it's ", text,
+                  flags=re.I)
     text = re.sub(r"\bi\b(?=$|[\s,.!?']|\u2019)", "I", text)                  # "i will" -> "I will", "i'm" -> "I'm"
     return (text[:1].upper() + text[1:]) if text else text
+
+
+_CONTRACTIONS = {"im": "I'm", "ive": "I've", "dont": "don't", "cant": "can't", "wont": "won't", "didnt": "didn't", "doesnt": "doesn't",
+                 "isnt": "isn't", "arent": "aren't", "wasnt": "wasn't", "youre": "you're", "thats": "that's", "theres": "there's",
+                 "couldnt": "couldn't", "wouldnt": "wouldn't", "shouldnt": "shouldn't", "havent": "haven't", "hasnt": "hasn't", "weve": "we've",
+                 "theyre": "they're"}
+
+
+def peel_recipient(text: str, names: list[str]) -> tuple[str, str | None]:
+    """"it's going good to Sam on WhatsApp" -> ("it's going good", "Sam") when the last words after "to" are a chat's name; else the
+    text unchanged and None."""
+    words = re.sub(r"\s+(?:on|in) whatsapp$", "", text.strip().rstrip(".!?, "), flags=re.I).split()
+    for k in (3, 2, 1):
+        if len(words) > k + 1 and words[-k - 1].lower() in ("to", "for"):
+            found = match_name(" ".join(words[-k:]).strip(".,"), names)
+            if len(found) == 1:
+                return " ".join(words[:-k - 1]).strip(" ,"), found[0]
+    return text, None
 
 
 # ------------------------------------------------------------------ the messenger

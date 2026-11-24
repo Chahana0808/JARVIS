@@ -1,6 +1,7 @@
 """Phase 6, part 3: WhatsApp. The real window, the real keyboard and the real mouse are never used here (except the one slow test
 that types into a window of its own). Pages are made with whatsapp.build_page(), whose layout was measured on C's laptop, and a
 fake WhatsApp reacts to clicks, typing and Enter the way the real app does."""
+import copy
 import random
 import re
 
@@ -34,7 +35,7 @@ CONVERSATIONS = {
 # ------------------------------------------------------------------ a fake WhatsApp that reacts like the real one
 class FakeWhatsApp:
     def __init__(self, chats=CHATS, conversations=CONVERSATIONS, hidden=None, unreadable=()):
-        self.chats, self.conv, self.hidden = [dict(c) for c in chats], conversations, hidden or {}
+        self.chats, self.conv, self.hidden = [dict(c) for c in chats], copy.deepcopy(conversations), hidden or {}      # (copies: tests change them)
         self.open = "Sam"
         self.draft, self.sent, self.focus, self.search = "", [], None, ""
         self.selected = False
@@ -856,7 +857,8 @@ def test_every_clear_yes_sends_it(jarvis, yes):
 def test_no_does_not_send_and_leaves_the_draft(jarvis, no):
     app = draft(jarvis)
     jarvis.handle(no)
-    assert app.sent == [] and app.draft == "I will do it later" and jarvis.pending is None
+    assert app.sent == [] and app.draft == "I will do it later"
+    assert jarvis.pending["kind"] == "wa_draft" and jarvis.pending["quiet"] is True        # (still open for "replace it with ..." / "drop it")
     assert said(jarvis)[-1] in jarvis.persona.lines["wa_not_sent"]
 
 
@@ -1039,8 +1041,15 @@ def test_the_jarvis_screen_is_not_brought_up_for_any_of_it(jarvis, monkeypatch):
     assert raised == []
 
 
-def test_stop_while_reading_does_not_start_a_question(jarvis):
-    jarvis.voice.interrupted = True
+def test_stop_while_reading_does_not_start_a_question(jarvis, monkeypatch):
+    original = jarvis._speak_script
+
+    def stopped_while_speaking(*args, **kwargs):
+        out = original(*args, **kwargs)
+        jarvis.voice.interrupted = True                         # she said "stop" while he was reading
+        return out
+
+    monkeypatch.setattr(jarvis, "_speak_script", stopped_while_speaking)
     jarvis.handle("read sam's messages")
     assert jarvis.pending is None
 
@@ -1066,3 +1075,143 @@ def test_persona_has_every_line_the_whatsapp_flow_uses():
                 "wa_gist_wait", "wa_next", "wa_reply_offer", "wa_what_say", "wa_typing", "wa_confirm", "wa_unverified", "wa_sent", "wa_sent_unsure",
                 "wa_not_sent", "wa_dropped", "wa_replaced", "wa_unsent", "wa_unclear", "wa_who", "wa_whose", "wa_no_more", "screen_private"):
         assert lines.get(key), key
+
+
+# ------------------------------------------------------------------ fixes after C's first live test
+@pytest.mark.parametrize("said, intent", [
+    ("what's in the terminal, jarvis", "screen_read"), ("analyze my whatsapp, jarvis", "wa_summary"),
+    ("how many unread messages do i have jarvis", "wa_summary"), ("read sam's messages, jarvis", "wa_read"),
+])
+def test_his_name_at_the_end_is_not_part_of_the_command(said, intent):
+    assert route_rules(said).intent == intent
+
+
+@pytest.mark.parametrize("said, who", [
+    ("write a message to sam on whatsapp", "sam"), ("write a message to sam", "sam"), ("message sam", "sam"), ("text sam", "sam"),
+    ("send a message to sam", "sam"), ("send a whatsapp to sam", "sam"), ("whatsapp sam", "sam"), ("write to sam", "sam"),
+])
+def test_a_name_alone_means_write_to_them_and_the_text_comes_next(said, who):
+    cmd = route_rules(said)
+    assert cmd is not None and cmd.intent == "wa_reply" and cmd.args == {"who": who, "text": None} and cmd.tier == 2, cmd
+
+
+@pytest.mark.parametrize("said", ["message later", "text me", "message me later", "text now", "write a message", "send a message"])
+def test_a_message_command_without_a_person_is_not_a_command(said):
+    cmd = route_rules(said)
+    assert cmd is None or cmd.intent != "wa_reply", cmd
+
+
+def test_write_a_message_to_sam_asks_what_to_say_and_the_next_words_are_the_message(jarvis):
+    jarvis.handle("write a message to sam on whatsapp")
+    assert jarvis.pending["kind"] == "wa_compose" and said(jarvis)[-1] in jarvis.persona.lines["wa_what_say"] and jarvis.app.draft == ""
+    jarvis.handle("I will be late")
+    assert jarvis.app.draft == "I will be late" and jarvis.pending["kind"] == "wa_draft" and jarvis.app.sent == []
+
+
+def test_a_name_that_is_the_whole_rest_is_a_chat_not_a_message(jarvis):
+    jarvis.handle("message rahul verma")
+    assert jarvis.pending["kind"] == "wa_compose" and jarvis.pending["name"] == "rahul verma"
+    jarvis.handle("are you coming today")
+    assert jarvis.app.open == "Rahul Verma" and jarvis.app.draft == "Are you coming today"
+
+
+def test_the_bare_word_reply_is_not_the_message(jarvis):
+    jarvis.handle("write a message to sam")
+    jarvis.handle("reply")
+    assert jarvis.pending["kind"] == "wa_compose" and jarvis.app.draft == "" and said(jarvis)[-1] in jarvis.persona.lines["wa_what_say"]
+    jarvis.handle("reply it's going good")
+    assert jarvis.app.draft == "It's going good" and jarvis.pending["kind"] == "wa_draft"
+
+
+def test_saying_only_reply_again_and_again_gives_up(jarvis):
+    jarvis.handle("write a message to sam")
+    for _ in range(3):
+        jarvis.handle("reply")
+    assert jarvis.pending is None and jarvis.app.draft == ""
+
+
+def test_no_still_lets_her_replace_the_draft_straight_after(jarvis):
+    app = draft(jarvis)
+    jarvis.handle("no")
+    assert app.sent == [] and app.draft == "I will do it later" and jarvis.pending["kind"] == "wa_draft"
+    jarvis.handle("replace it with I will call you tonight")
+    assert app.draft == "I will call you tonight" and app.sent == [] and jarvis.pending["kind"] == "wa_draft"
+    jarvis.handle("yes go ahead")
+    assert app.sent == [("Sam", "I will call you tonight")]
+
+
+def test_no_then_drop_it_erases(jarvis):
+    app = draft(jarvis)
+    jarvis.handle("no")
+    jarvis.handle("drop it")
+    assert app.draft == "" and app.sent == [] and jarvis.pending is None
+
+
+def test_no_then_something_else_ends_it_quietly_and_leaves_the_draft(jarvis):
+    app = draft(jarvis)
+    jarvis.handle("no")
+    before = len(said(jarvis))
+    jarvis.handle("what time is it")
+    assert jarvis.pending is None and jarvis.last["intent"] == "time" and app.draft == "I will do it later" and app.sent == []
+    assert not any(s in jarvis.persona.lines["wa_unsent"] for s in said(jarvis)[before:])
+
+
+def test_the_read_back_has_no_double_full_stop(jarvis):
+    jarvis.handle("tell sam that its going good.")
+    assert ".." not in said(jarvis)[-1] and said(jarvis)[-1].endswith(("Shall I send it?", "Send it?")) and "It's going good" in said(jarvis)[-1]
+
+
+def test_a_message_that_ends_with_a_question_mark_is_read_back_as_it_is(jarvis):
+    jarvis.handle("tell sam that are you coming today?")
+    assert "Are you coming today?" in said(jarvis)[-1] and "?." not in said(jarvis)[-1]
+
+
+def test_write_a_message_with_the_name_at_the_end_goes_to_that_chat(jarvis):
+    jarvis.handle("read sam's messages")
+    jarvis.handle("no")
+    jarvis.handle("Write a message. It's going good to Rahul on WhatsApp.")
+    assert jarvis.app.open == "Rahul Verma" and jarvis.app.draft == "It's going good" and jarvis.pending["name"] == "Rahul Verma"
+
+
+def test_the_context_form_with_a_name_is_about_that_person_not_a_message_to_them():
+    from jarvis.router import parse_whatsapp_context
+
+    cmd = parse_whatsapp_context(clean("write a message to sam on whatsapp"))
+    assert cmd.args == {"who": "sam", "text": None}
+
+
+@pytest.mark.parametrize("said", ["what does the message say", "what did the message say", "what's the message", "what does his message say",
+                                  "what does the new message say", "what do the messages say"])
+def test_what_does_the_message_say_reads_it(said):
+    from jarvis.router import parse_whatsapp_context
+
+    cmd = parse_whatsapp_context(clean(said))
+    assert cmd is not None and cmd.intent == "wa_read" and cmd.args == {"who": None, "mode": "read"}, cmd
+
+
+def test_what_does_the_message_say_after_reading_reads_it_again(jarvis):
+    jarvis.handle("read sam's messages")
+    jarvis.handle("no")
+    before = len(said(jarvis))
+    jarvis.handle("what does the message say")
+    assert any("I need them before the lab." in s for s in said(jarvis)[before:])
+
+
+@pytest.mark.parametrize("said, typed", [
+    ("Its Going Good.", "It's going good"), ("im late dont wait", "I'm late don't wait"), ("Hi mom.", "Hi mom"), ("wait...", "Wait..."),
+    ("its going well", "It's going well"), ("Are You Coming Today", "Are you coming today"), ("its fine", "It's fine"),
+    ("I Will Meet Priya Tomorrow", "I will meet priya tomorrow"), ("what time is it?", "What time is it?"),
+])
+def test_the_typed_text_is_tidied_the_way_a_person_would_write_it(said, typed):
+    assert wa.tidy_message(said) == typed
+
+
+@pytest.mark.parametrize("text, names, expected", [
+    ("it's going good to sam", ["Sam", "Mom"], ("it's going good", "Sam")),
+    ("it's going good to sam on whatsapp", ["Sam", "Mom"], ("it's going good", "Sam")),
+    ("see you at six to rahul verma", ["Rahul Verma"], ("see you at six", "Rahul Verma")),
+    ("i am going to the market", ["Sam"], ("i am going to the market", None)),
+    ("tell the story to priyank", ["Priyanka"], ("tell the story", "Priyanka")),
+])
+def test_the_chat_named_at_the_end_of_a_message_is_peeled_off(text, names, expected):
+    assert wa.peel_recipient(text, names) == expected

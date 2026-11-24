@@ -32,7 +32,7 @@ ordinary web requests (weather, news, market prices, maps).
   explain a searched topic.
 * **Phase 6, part 3 (WhatsApp), built early at her request on 2026-11-24:** "analyse my WhatsApp" gives unread counts by person and
   group, reads a chat aloud, and writes a reply that is typed into the chat and sent **only after her spoken yes** (no, drop it and
-  replace it with... also work). **Waiting for her live test** together with part 1. Email (part 2) is next, after her test.
+  replace it with... also work). **Tried live once the same evening: it worked end to end** (overview, reading, typing, sending after her yes); nine rough edges from her log were fixed; waiting for her wider test together with part 1. Email (part 2) is next, after her test.
 
 ## 3. Phases at a glance
 | Phase | What | Status |
