@@ -767,3 +767,14 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   rewritten and typed again. "Replace it with ...", "add ...", "drop it", "no" keep working the old way and keep the draft in step.
 * A contacts entry may give the WhatsApp chat name (`sam: {email: ..., whatsapp: "Sam Work"}`).
 * Live check with DeepSeek: 45 to 51 word message from the bare topic. Telegram still needs its own adapter (not built).
+
+### 2026-11-25 (evening): fixes from her first live test of the WhatsApp adapter
+* "Send a message to X containing a good amount of information on ..." was typed word for word. Now "containing / with (detailed) information
+  or details about / including / giving him an overview of" start a written message, in WhatsApp and email. Words such as "a good
+  amount", "a lot of", "detailed", "comprehensive" make it long (chat 150 to 220 words, email 280 to 380; normal is 70 to 110 and 150 to 220).
+* The answers were short because the prompts asked for 40 to 70 words. Longer by default now.
+* A wrong, out-of-date answer (a 2025 date in 2026): the writer now gets today's date, and background facts for a bare general topic
+  (`jarvis/skills/research.py`: Wikipedia, plus Google News headlines when the subject is current; only the topic is used, only after the
+  privacy check). With no facts it is told to stay general and not state recent dates. It is also forbidden to invent personal
+  anecdotes ("a friend sent me an article") in a message sent in her name.
+* A long WhatsApp message is typed whole but read back briefly (its first sentence and its size) so he does not read 150 words aloud.

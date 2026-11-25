@@ -1250,7 +1250,7 @@ class Jarvis(MailMixin):
                 return self._wa_failed(exc, Command("wa_reply", {"who": who, "text": text}))
             raise
 
-    def _wa_draft(self, who: str, text: str, replaced: bool = False):
+    def _wa_draft(self, who: str, text: str, replaced: bool = False, brief: bool = False):
         p = self.persona
         info = self._messenger().type_draft(who, text)
         name = info["title"] or who
@@ -1258,7 +1258,12 @@ class Jarvis(MailMixin):
         self._show_sheet({"type": "wa_draft", "to": name, "text": text, "verified": info["verified"]})
         if replaced:
             self.say(p.line("wa_replaced", address=False))
-        self.say(p.line("wa_confirm", name=name, text=text if text[-1:] in ".!?" else text + ".", address=False))
+        if brief and len(text.split()) > 40:                      # a long written message: the start, the size; the rest is on the screen
+            first = re.split(r"(?<=[.!?])\s+", text.strip())[0]
+            first = first if len(first.split()) <= 24 else " ".join(first.split()[:22]) + "..."
+            self.say(p.line("wa_confirm_long", name=name, first=first, words=len(text.split()), address=False))
+        else:
+            self.say(p.line("wa_confirm", name=name, text=text if text[-1:] in ".!?" else text + ".", address=False))
         if not info["verified"]:
             self.say(p.line("wa_unverified", address=False))
         self.pending = {"kind": "wa_draft", "name": name, "text": text, "tries": 0}
@@ -1464,9 +1469,9 @@ class Jarvis(MailMixin):
         self.say(p.line("wa_unclear", address=False))
         return True
 
-    def _whatsapp_safe_draft(self, name: str, text: str):
+    def _whatsapp_safe_draft(self, name: str, text: str, brief: bool = False):
         try:
-            return self._wa_draft(name, text, replaced=True)
+            return self._wa_draft(name, text, replaced=True, brief=brief)
         except wa_skill.WhatsAppError as exc:
             return self._wa_failed(exc, Command("wa_reply", {}), name)
         except screen.ScreenError:

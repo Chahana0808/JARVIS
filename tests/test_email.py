@@ -161,7 +161,7 @@ def jarvis(monkeypatch):
     j.gmail = FakeGmail()
     monkeypatch.setattr(engine_mail, "Contacts", lambda: Contacts(PEOPLE))
     j.written = []
-    j.brain.write_message = lambda kind, instruction, channel="email": (
+    j.brain.write_message = lambda kind, instruction, channel="email", depth="normal": (
         j.written.append((kind, instruction)) or {"subject": "How AI is changing work", "body": "AI is changing how people work.\n\nIt also changes how they study.",
                                                   "source": "online" if kind == "topic" else "local", "cloud_safe": kind == "topic"})
     j.revised = []

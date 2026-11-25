@@ -2,6 +2,7 @@
 import pytest
 
 from jarvis import cloud
+from jarvis.skills import research
 
 
 @pytest.fixture(autouse=True)
@@ -10,3 +11,9 @@ def never_use_the_real_online_brain(monkeypatch):
     real = cloud.load_yaml
     monkeypatch.setattr(cloud, "load_yaml", lambda name: {} if name == "local_deepseek" else real(name))
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
+def no_background_reading_on_the_web(monkeypatch):
+    """The writer's background lookup (Wikipedia, news headlines) never runs in a test."""
+    monkeypatch.setattr(research, "gather", lambda topic: "")

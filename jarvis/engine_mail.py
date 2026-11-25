@@ -88,7 +88,7 @@ class MailMixin:
             self.say(p.line("mail_what", address=False))
             self.pending = {"kind": "mail_what", "name": name, "addr": addr, "profile": a.get("profile"), "tries": 0}
             return "(asked what to write)", {"_spoken": True}
-        return self._mail_write(name, addr, a["kind"], a["content"], a.get("profile"), heard)
+        return self._mail_write(name, addr, a["kind"], a["content"], a.get("profile"), heard, a.get("depth", "normal"))
 
     # ------------------------------------------------------------------ the WhatsApp adapter: the model writes, WhatsApp's own flow delivers
     def _compose_chat(self, cmd: Command, heard: str = ""):
@@ -101,7 +101,7 @@ class MailMixin:
         online = not privacy_check(a["content"]) and not self.brain.cloud.usable()
         self.say(p.line("mail_working" if online else "mail_working_slow", address=False))
         try:
-            out = self.brain.write_message("topic", a["content"], "whatsapp")
+            out = self.brain.write_message("topic", a["content"], "whatsapp", a.get("depth", "normal"))
         except BrainOffline:
             self.say(p.line("mail_offline", address=False))
             return "(writer offline)", {"_spoken": True, "error": "offline"}
@@ -112,7 +112,7 @@ class MailMixin:
                         f" ({self.brain.cloud.last_reason or 'kept local'})") + "; the chat name stayed on this laptop")
         command = Command("wa_reply", {"who": chat, "text": text})
         try:
-            return self._wa_draft(chat, text)
+            return self._wa_draft(chat, text, brief=True)
         except wa_skill.WhatsAppError as exc:
             if exc.kind == "not_open" and not self._wa_opening:
                 self._wa_opening = True
@@ -122,7 +122,7 @@ class MailMixin:
                     self._wa_opening = False
                 if opened:
                     try:
-                        return self._wa_draft(chat, text)
+                        return self._wa_draft(chat, text, brief=True)
                     except wa_skill.WhatsAppError as again:
                         return self._wa_failed(again, command)
             return self._wa_failed(exc, command)
@@ -148,15 +148,15 @@ class MailMixin:
         d.source = out["source"]
         self._mail_note(f"change '{kind}' done by the {out['source'].upper()} brain")
         self.pending = None
-        self._whatsapp_safe_draft(pending["name"], wa_skill.tidy_message(out["body"]))
+        self._whatsapp_safe_draft(pending["name"], wa_skill.tidy_message(out["body"]), brief=True)
         return True
 
-    def _mail_write(self, name: str, addr: str, kind: str, content: str, profile: str | None, heard: str = ""):
+    def _mail_write(self, name: str, addr: str, kind: str, content: str, profile: str | None, heard: str = "", depth: str = "normal"):
         p = self.persona
         online = kind == "topic" and not privacy_check(content) and not self.brain.cloud.usable()
         self.say(p.line("mail_working" if online else "mail_working_slow", address=False))
         try:
-            out = self.brain.write_message(kind, content)
+            out = self.brain.write_message(kind, content, "email", depth)
         except BrainOffline:
             self.say(p.line("mail_offline", address=False))
             return "(writer offline)", {"_spoken": True, "error": "offline"}

@@ -57,7 +57,7 @@ def jarvis():
     j.read_whatsapp = j.app.read
     j.hands = j.app.hands
     j.written, j.revised = [], []
-    j.brain.write_message = lambda kind, instruction, channel="email": (
+    j.brain.write_message = lambda kind, instruction, channel="email", depth="normal": (
         j.written.append((kind, instruction, channel)) or {"subject": "", "body": BODY, "source": "online", "cloud_safe": True})
     j.brain.revise_message = lambda body, instruction, safe, channel="email": (
         j.revised.append((instruction, safe, channel)) or {"body": "AI is changing work. Let's talk.", "source": "online", "changed": True})
@@ -197,3 +197,84 @@ def test_a_chat_change_goes_online_only_while_clean(monkeypatch):
     brain = make_brain(monkeypatch, cloud)
     assert brain.revise_message("Body.", "Make it shorter", True, "whatsapp")["source"] == "online"
     assert brain.revise_message("Body.", "Make it shorter", False, "whatsapp")["source"] == "local"
+
+
+# ------------------------------------------------------------------ plenty of information, up-to-date facts, a long message read back briefly
+@pytest.mark.parametrize("said, channel, content, depth", [
+    ("send a message to uncle joe containing a good amount of information on how ai is changing today's world", "whatsapp",
+     "how ai is changing today's world", "long"),
+    ("send a message to sam with detailed information about the history of rome", "whatsapp", "the history of rome", "long"),
+    ("message sam including some facts about space", "whatsapp", "space", "normal"),
+    ("send an email to sam containing a lot of information on climate change", "email", "climate change", "long"),
+    ("write an email to priya with details about the project", "email", "the project", "normal"),
+    ("send a message to sam giving him a comprehensive overview of electric cars", "whatsapp", "electric cars", "long"),
+])
+def test_requests_for_information_are_written_not_typed_word_for_word(said, channel, content, depth):
+    cmd = router.route_rules(said)
+    assert cmd is not None and cmd.intent == "compose", said
+    assert cmd.args["channel"] == channel and cmd.args["content"].endswith(content.split()[-1]) and cmd.args["depth"] == depth
+
+
+def test_a_plain_with_phrase_is_still_her_own_words():
+    assert router.route_rules("send a message to sam with the notes").intent == "wa_reply"
+
+
+def test_the_depth_reaches_the_writer(jarvis):
+    seen = []
+    jarvis.brain.write_message = lambda kind, instruction, channel="email", depth="normal": (
+        seen.append((channel, depth)) or {"subject": "", "body": BODY, "source": "online", "cloud_safe": True})
+    jarvis.handle("send a message to sam containing a good amount of information on how ai is changing today's world")
+    assert seen == [("whatsapp", "long")]
+
+
+def test_a_long_message_is_read_back_briefly(jarvis):
+    long_text = " ".join(["This is a sentence about work and study."] * 12)
+    jarvis.brain.write_message = lambda *a, **k: {"subject": "", "body": long_text, "source": "online", "cloud_safe": True}
+    jarvis.handle("send a message to sam describing how ai is changing today's world")
+    spoken = " ".join(said(jarvis))
+    assert "words" in spoken and spoken.count("This is a sentence") <= 2
+    assert jarvis.app.draft.startswith("This is a sentence")                  # the whole message is typed in the box
+
+
+def test_the_writer_gets_todays_date_the_facts_and_a_rule_against_stale_dates(monkeypatch):
+    from jarvis.skills import research
+
+    cloud = FakeCloud()
+    brain = make_brain(monkeypatch, cloud)
+    monkeypatch.setattr(research, "gather", lambda topic: "Recent headlines:\n- A real headline (Mon, 24 Nov 2026)")
+    brain.write_message("topic", "the next celestial alignment", "whatsapp")
+    system, user = (m["content"] for m in cloud.sent[0])
+    from datetime import datetime
+    assert datetime.now().strftime("%Y") in system and "NEVER state a specific recent date" in system
+    assert "A real headline" in user and "the next celestial alignment" in user
+
+
+def test_without_facts_the_writer_is_told_to_stay_general(monkeypatch):
+    cloud = FakeCloud()
+    brain = make_brain(monkeypatch, cloud)
+    brain.write_message("topic", "the next celestial alignment", "whatsapp")
+    assert "stay general" in cloud.sent[0][1]["content"]
+
+
+def test_a_personal_topic_gets_no_web_lookup(monkeypatch):
+    from jarvis.skills import research
+
+    called = []
+    monkeypatch.setattr(research, "gather", lambda topic: called.append(topic) or "x")
+    brain = make_brain(monkeypatch, FakeCloud())
+    brain.write_message("topic", "my health and the doctor visit", "whatsapp")
+    assert called == []
+
+
+def test_long_asks_for_more_words_than_normal():
+    from jarvis.llm import _topic_system
+
+    assert "150 to 220 words" in _topic_system(True, "long", "today") and "70 to 110 words" in _topic_system(True, "normal", "today")
+    assert "280 to 380 words" in _topic_system(False, "long", "today") and "150 to 220 words" in _topic_system(False, "normal", "today")
+
+
+def test_the_search_phrase_is_a_short_subject():
+    from jarvis.skills import research
+
+    assert research.query_for("how ai is changing today's world") == "how ai is changing world"
+    assert research.query_for("a good amount of information on rainbows") == "good amount rainbows" or "rainbows" in research.query_for("a good amount of information on rainbows")

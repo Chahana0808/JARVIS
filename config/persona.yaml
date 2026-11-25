@@ -702,6 +702,9 @@ lines:
     - "Here's what I've typed for {name}: {text} Shall I send it?"
     - "For {name}: {text} Send it?"
     - "I've written this to {name}: {text} Shall I send it?"
+  wa_confirm_long:             # {name}, {first}, {words}
+    - "For {name}, it begins: {first} About {words} words in all, typed in WhatsApp for you to read. Shall I send it?"
+    - "I've written {words} words for {name}. It starts: {first} The rest is in the box. Send it?"
   wa_unverified:
     - "I couldn't confirm it landed in the box, so please check the screen first."
   wa_sent:                     # {name}

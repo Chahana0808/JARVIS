@@ -236,11 +236,29 @@ _CLOUD_RULE = ("The request comes from speech recognition, so a word may be capi
                "one or two short spoken sentences.")
 
 
-_MAIL_TOPIC_SYSTEM = (
-    "You write the body of a formal email for a busy professional. Write two to four short paragraphs (120 to 180 words), plain "
-    "sentences, accurate and specific, with one concrete point or example. No markdown, no bullet points, no greeting and no "
-    "sign-off (those are added later). Begin with one line 'Subject: ' and a subject of at most eight words, then a blank line, "
-    "then the body.")
+_FACTS_RULE = (
+    "Today's date is {today}. Your own knowledge may be out of date. For anything recent, dated or specific (events, numbers, prices, "
+    "product names, upcoming dates) use ONLY the facts supplied under 'Facts' in the request; if there are none, stay general and "
+    "NEVER state a specific recent date or event. Never present a date before today as upcoming. Do not invent anything. This is "
+    "sent in the sender's own name: share the information itself, and NEVER invent personal anecdotes, conversations, articles "
+    "'a friend sent', meetings, feelings or experiences of the sender.")
+
+
+def _topic_system(chat: bool, depth: str, today: str) -> str:
+    """The instructions for writing a message from a general subject. depth 'long' = she asked for plenty of information."""
+    if chat:
+        size = "five to eight sentences (150 to 220 words)" if depth == "long" else "four to five sentences (70 to 110 words)"
+        what = ("You write a WhatsApp message for the user to send to a friend or colleague. " + size + ", friendly, clear and natural, "
+                "informative and specific: real substance, a concrete example, one thought-provoking point at the end. Plain text only: "
+                "no greeting line, no sign-off, no subject, no markdown, no bullet points, no emojis. Reply with the message only. ")
+    else:
+        size = ("four to five paragraphs (280 to 380 words)" if depth == "long" else "three to four paragraphs (150 to 220 words)")
+        what = ("You write the body of a formal email for a busy professional. Write " + size + ", plain sentences, informative and "
+                "specific, with concrete points and one example. No markdown, no bullet points, no greeting and no sign-off (those are "
+                "added later). Begin with one line 'Subject: ' and a subject of at most eight words, then a blank line, then the body. ")
+    return what + _FACTS_RULE.format(today=today)
+
+
 _MAIL_TEXT_SYSTEM = (
     "Turn the person's own words into the body of a polite, formal email. Keep every fact, name and number exactly; invent nothing "
     "and add no extra details. One to three short paragraphs, as short as the content allows. No markdown, no greeting and no "
@@ -251,10 +269,6 @@ _MAIL_REVISE_SYSTEM = (
     "Reply with the full new body only: plain paragraphs, no markdown, no subject, no greeting, no sign-off.")
 
 
-_CHAT_TOPIC_SYSTEM = (
-    "You write a WhatsApp message for the user to send to a friend or colleague. Two to four short sentences (40 to 70 words), "
-    "friendly, clear and natural, accurate and specific. Plain text only: no greeting line, no sign-off, no subject, no markdown, "
-    "no bullet points, no emojis. Reply with the message only.")
 _CHAT_REVISE_SYSTEM = (
     "You edit a WhatsApp message. Apply exactly the change asked, keep the rest, keep it friendly and short. Invent no facts. "
     "Reply with the full new message only: plain text on one paragraph, no quotes, no greeting line, no sign-off.")
@@ -435,23 +449,35 @@ class Brain:
             self._server_ok = False
             raise BrainOffline(str(exc)) from exc
 
-    def write_message(self, kind: str, instruction: str, channel: str = "email") -> dict:
+    def write_message(self, kind: str, instruction: str, channel: str = "email", depth: str = "normal") -> dict:
         """{'subject', 'body', 'source', 'cloud_safe'}. kind 'topic': written from a general subject, by the online brain when the
         subject passes the privacy check (only the bare subject is sent: never a name, address or her own words). kind 'text': her own
         words made formal, always on this laptop."""
-        from .compose import clean_body
+        from datetime import datetime
 
-        chat = channel != "email"                          # a chat message (WhatsApp...): short and friendly, no subject, no greeting
+        from .compose import clean_body
+        from .skills import research
+
+        chat = channel != "email"                          # a chat message (WhatsApp...): friendly, no subject, no greeting
+        long = depth == "long"
         if kind == "topic":
             online = not privacy_check(instruction)
-            system = _CHAT_TOPIC_SYSTEM if chat else _MAIL_TOPIC_SYSTEM
+            system = _topic_system(chat, depth, datetime.now().strftime("%A %d %B %Y"))
             user = f"Subject to write about: {instruction}"
+            if online:                                     # only a bare, general subject: look up background facts and headlines
+                try:
+                    facts = research.gather(instruction)
+                except Exception:
+                    facts = ""
+                user += f"\n\nFacts (use only these for anything recent or specific):\n{facts}" if facts else \
+                    "\n\nFacts: none available, so stay general and do not state any recent dates or events."
         else:
             online = False
             system = _MAIL_TEXT_SYSTEM
             user = f"The person's words: {instruction}"
-        text, source = self._generate(system, user, online, local_tokens=(110 if chat else 300) if kind == "topic" else 220,
-                                      online_tokens=200 if chat else 420)
+        local_tokens = ((190 if long else 130) if chat else (420 if long else 300)) if kind == "topic" else 220
+        text, source = self._generate(system, user, online, local_tokens=local_tokens,
+                                      online_tokens=(420 if long else 260) if chat else (800 if long else 480))
         subject, body = clean_body(text)
         if not body:
             body = text.strip()

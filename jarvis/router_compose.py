@@ -14,7 +14,12 @@ _KIND = r"(?:formal |short |quick |brief |polite |professional |detailed |long |
 _MAIL = r"(?:e-?mail|mail|gmail(?: message)?)"
 _TO = r"(?:to|for)"
 
-_TOPIC = re.compile(r"\s(?:about|regarding|concerning|describing|explaining|on the topic of|on the subject of|on|covering|summari[sz]ing|"
+_INFO = (r"(?:with |containing |including |giving (?:him |her |them )?|having |that (?:has|have|covers?|explains?|describes?) )"
+         r"(?:an? |the )?(?:(?:good|great|decent|fair|large|big|nice|real|proper) (?:amount|deal) of |(?:lot|lots|plenty|loads) of |some |more |detailed |"
+         r"full |complete |useful |interesting |enough |comprehensive |thorough |brief |short |quick |clear |simple )*"
+         r"(?:information|info|details|facts|insights?|content|(?:explanation|summary|overview|description|breakdown|rundown|write-?up))"
+         r"(?: (?:about|on|of|regarding|around|to explain))?")
+_TOPIC = re.compile(r"\s(?:" + _INFO + r"|about|regarding|concerning|describing|explaining|on the topic of|on the subject of|on|covering|summari[sz]ing|"
                     r"discussing|detailing|outlining|introducing|with (?:the )?(?:topic|subject|title) (?:of )?|with details (?:of|on|about))\s+")
 _TEXT = re.compile(r"\s(?:saying|telling (?:him|her|them)|to say|to tell (?:him|her|them)|informing (?:him|her|them)(?: that| about)?|"
                    r"letting (?:him|her|them) know|that|asking(?: (?:him|her|them))?|to ask(?: (?:him|her|them))?|inviting(?: (?:him|her|them))?|"
@@ -32,6 +37,25 @@ _FORMS = [re.compile(pattern) for pattern in (
 )]
 _NOT = re.compile(r"\b(?:my|the|any|new|unread|latest|recent|all|your) (?:e-?mails?|inbox|mails?)\b.*\b(?:read|check|show|open|how many|unread|count|summari[sz]e)\b|"
                   r"^(?:read|check|show|open|how many|summari[sz]e|any)\b")
+
+
+_LONG = re.compile(r"\b(?:good amount|great deal|lot of|lots of|plenty of|loads of|detailed|in detail|in depth|in-depth|comprehensive|thorough|"
+                   r"elaborate|extensive|full|complete|long|lengthy|more information|more details|a lot)\b")
+_LEAD_INFO = re.compile(r"^(?:(?:and )?(?:also )?)(?:(?:an? )?(?:(?:good|great|decent|fair|large|nice|real) (?:amount|deal) of |lot of |lots of |"
+                        r"plenty of |some |more |detailed |full |complete )*(?:information|info|details|facts|insights?|an explanation|a summary|"
+                        r"an overview|a description)\s+)?(?:about|on|of|regarding|around|to explain)\s+")
+
+
+def depth_and_topic(raw: str) -> tuple[str, str]:
+    """("long" | "normal", the subject): 'a good amount of information on how ai works' -> ("long", 'how ai works')."""
+    depth = "long" if _LONG.search(raw) else "normal"
+    topic = raw.strip()
+    for _ in range(3):
+        cleaned = _LEAD_INFO.sub("", topic).strip()
+        if cleaned == topic:
+            break
+        topic = cleaned
+    return depth, topic or raw.strip()
 
 
 def _split(rest: str) -> tuple[str, str | None, str]:
@@ -55,7 +79,7 @@ _CHAT_FORMS = [re.compile(pattern) for pattern in (
     rf"{_FILLER}{_VERB} (?:an? |the |one |another )?{_KIND}{_CHAT} {_TO} (?P<rest>.+)",
     rf"{_FILLER}(?:whatsapp|message|text|dm) (?P<rest>[a-z].+)",
 )]
-_CHAT_TOPIC = re.compile(r"\s(?:describing|explaining|summari[sz]ing|outlining|detailing|regarding|on the topic of|and (?:explain|describe|summari[sz]e)|"
+_CHAT_TOPIC = re.compile(r"\s(?:" + _INFO + r"|describing|explaining|summari[sz]ing|outlining|detailing|regarding|on the topic of|and (?:explain|describe|summari[sz]e)|"
                          r"about (?=(?:how|why|what|when|where|who|which)\b))\s*")
 
 
@@ -78,9 +102,10 @@ def _parse_chat(t: str) -> Command | None:
         who = re.sub(r"^(?:my |our |the )", "", who).strip()
         if not who or not content or len(who.split()) > 4 or re.search(r"\b(?:an?|the|this|that|it)\b$", who):
             continue
-        if re.match(r"(?:about|on|regarding)\b", content):
-            content = re.sub(r"^(?:about|on|regarding)\s+", "", content)
-        return Command("compose", {"channel": "whatsapp", "who": who, "kind": "topic", "content": content, "profile": None}, tier=2)
+        depth, content = depth_and_topic(content)
+        if _LONG.search(rest):
+            depth = "long"
+        return Command("compose", {"channel": "whatsapp", "who": who, "kind": "topic", "content": content, "profile": None, "depth": depth}, tier=2)
     return None
 
 
@@ -104,10 +129,14 @@ def parse(t: str) -> Command | None:
         if pm := _PROFILE.search(" " + rest):
             profile, rest = pm.group("p").strip(), (" " + rest)[:pm.start()].strip()
         who, kind, content = _split(rest.strip())
+        depth, topic = depth_and_topic(content) if kind == "topic" else ("normal", content)
+        if kind == "topic" and _LONG.search(rest):
+            depth = "long"
+        content = topic
         who = re.sub(r"^(?:my |our |the )", "", who).strip()
         if not who or len(who.split()) > 4 or re.search(r"\b(?:an?|the|this|that|it)\b$", who):
             continue
         if kind and not content:
             kind = None
-        return Command("compose", {"channel": "email", "who": who, "kind": kind, "content": content, "profile": profile}, tier=2)
+        return Command("compose", {"channel": "email", "who": who, "kind": kind, "content": content, "profile": profile, "depth": depth}, tier=2)
     return None
