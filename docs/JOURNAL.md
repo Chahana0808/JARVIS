@@ -710,3 +710,20 @@ started in 7-13 s (was 1-3 s early on; cause not yet known: memory at 82-95 perc
 * **Speed, as measured:** on battery with memory at 90-96 percent the model wrote 4-7 words a second (about 10 plugged in); chat replies took 10-21 s. The second opinion
   cost 2.2-4.9 s on most chat questions and helped on perhaps four in ten. Nothing else was sped up; a decision for her (see the summary).
 * 9,249 quick tests pass.
+
+## 2026-11-25: the online brain for plain chat (DeepSeek), behind a privacy gate
+
+C asked for conversation and explaining to be answered faster, without anything private leaving the laptop. Email is paused on branch
+`phase-6-email` (only her private contacts file `config/local_contacts.yaml` exists; her wish that he remember an unfinished email
+draft, and edit it when she comes back with "change this / mention that", is noted for when email resumes).
+
+* New `jarvis/cloud.py`: `CloudBrain` (DeepSeek's chat API through plain urllib, nothing installed) and `privacy_check`.
+* Only `Brain.chat()` can use it. Screen reading, WhatsApp, email, files, system status, command rewriting, classifying, describing and
+  explaining a screen topic never import it: they stay on the local model.
+* The gate keeps a question local when it mentions her messages, mail, screen, files, accounts, "my ...", family, work, numbers,
+  links, addresses, a name from her private contacts file, her home city, or needs her local time or battery.
+* Only the persona prompt, earlier clean turns and the question are sent; never her name or the time/battery note.
+* No key, switched off, a failure (it is not retried for a minute) or 8 s without an answer: the local model answers as before.
+* The `[timing]` line says `brain: online` or `brain: local (why)`.
+* Key: `config/local_deepseek.yaml` (gitignored) or the environment variable `DEEPSEEK_API_KEY`. Switch off: `llm.cloud.enabled: false`.
+* 30 new tests (`tests/test_cloud.py`); 9,279 quick tests pass. Not yet tried live (needs her key).

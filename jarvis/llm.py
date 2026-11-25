@@ -18,6 +18,8 @@ import shutil
 import subprocess
 import time
 import urllib.request
+
+from .cloud import CloudBrain, privacy_check
 from collections import deque
 from pathlib import Path
 
@@ -237,6 +239,9 @@ class Brain:
         self.history: deque = deque(maxlen=6)    # the last 3 exchanges, for context
         self._server_ok = False
         self.warm = False                         # True once warm_up() has loaded the model and read its prompts
+        self.cloud = CloudBrain(getattr(cfg, "cloud", None))   # the online brain for plain chat (see cloud.py); off without a key
+        self.cloud_history: deque = deque(maxlen=6)           # earlier chat turns that passed the privacy check
+        self.last_source = "local"                            # which brain wrote the last chat reply: local or online
         self.last_stats: dict = {}                # how the last chat reply went: first_token (s), tokens, gen_s (for the [timing] line)
 
     def ensure_server(self) -> bool:
@@ -414,6 +419,43 @@ class Brain:
 
         limit = int(getattr(self.cfg, "max_reply_sentences", 2))
         spoken: list[str] = []
+        self.last_stats = {}
+        self.last_source = "local"
+
+        # The gate: may this one question go to the online brain? (Only here, only plain chat; see jarvis/cloud.py.)
+        private = privacy_check(text) or ("needs her local time" if now else "")
+        if self.cloud.allowed(text, needs_now=bool(now)):
+            try:
+                cloud_messages = [{"role": "system", "content": self.persona.system_prompt.replace("{address_rule}", _NO_NAME)
+                                   + "\n" + _NOW_RULE}]
+                cloud_messages.extend(self.cloud_history)
+                cloud_messages.append({"role": "user", "content": text})
+                began = time.perf_counter()
+
+                def cloud_pieces():
+                    for count, piece in enumerate(self.cloud.stream(cloud_messages, int(self.cfg.max_reply_tokens) * 2), 1):
+                        moment = time.perf_counter() - began
+                        self.last_stats.setdefault("first_token", moment)
+                        self.last_stats["tokens"], self.last_stats["gen_s"] = count, moment
+                        yield piece
+
+                for sentence in sentences_from(cloud_pieces(), limit):
+                    spoken.append(sentence)
+                    yield sentence
+                self.last_source = "online"
+            except SkillRequested:
+                raise
+            except Exception as exc:
+                if spoken:
+                    self.last_source = "online"           # (it broke mid-reply: keep what was already said)
+                else:
+                    self.cloud.failed_at = time.monotonic() or 1e-9
+                    self.cloud.last_reason = f"online brain failed ({type(exc).__name__}); used the local one"
+                    self.last_stats = {}
+        if self.last_source == "online" or spoken:
+            self._remember(text, spoken, private)
+            return
+
         try:
             import ollama
 
@@ -423,7 +465,6 @@ class Brain:
                 options={"temperature": 0.75, "num_ctx": 2048, "num_predict": int(self.cfg.max_reply_tokens)},
                 keep_alive=self.cfg.keep_alive,
             )
-            self.last_stats = {}
             began = time.perf_counter()
 
             def pieces():
@@ -442,5 +483,12 @@ class Brain:
             self._server_ok = False                   # check again (and restart) next time
             raise BrainOffline(str(exc)) from exc
 
+        self._remember(text, spoken, private)
+
+    def _remember(self, text: str, spoken: list[str], private: str):
+        """Keep the exchange for context. Only exchanges that passed the privacy check are ever shown to the online brain."""
         self.history.append({"role": "user", "content": text})
         self.history.append({"role": "assistant", "content": " ".join(spoken)})
+        if not private:
+            self.cloud_history.append({"role": "user", "content": text})
+            self.cloud_history.append({"role": "assistant", "content": " ".join(spoken)})

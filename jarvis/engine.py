@@ -482,6 +482,9 @@ class Jarvis:
         first = getattr(self, "_chat_first", None)
         if first is not None:
             parts.append(f"chat first sentence {first:.1f}s")
+            source = getattr(self.brain, "last_source", "local")
+            why = "" if source == "online" else (f" ({self.brain.cloud.last_reason})" if self.brain.cloud.last_reason else "")
+            parts.append(f"brain: {source}{why}")
             stats = getattr(self.brain, "last_stats", None) or {}
             if stats.get("tokens"):                              # where the model's time went: waiting to start, or writing slowly
                 rate = stats["tokens"] / max(stats["gen_s"] - stats["first_token"], 0.05) if stats["tokens"] > 1 else 0.0
