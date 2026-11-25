@@ -919,6 +919,7 @@ class Jarvis:
                 seen = {"summary": "", "topic": ""}
             if not self.quiet:                                       # where the seconds went (the [timing] line only has the total)
                 described = time.perf_counter()
+                self._show_brain("screen text never leaves this laptop")
                 print(f"[timing] screen: capture + read the text {captured - began:.1f}s | the model's interpretation "
                       f"{described - captured:.1f}s ({page['words']} words in)", flush=True)
             if seen["summary"]:
@@ -2032,6 +2033,16 @@ class Jarvis:
             self.say(self._ask_profile_line(retry=True))
         return True
 
+    def _show_brain(self, why: str = ""):
+        """One clear terminal line saying which brain is working: ONLINE (DeepSeek, the question left this laptop) or LOCAL."""
+        if self.quiet:
+            return
+        if why or self.brain.last_source != "online":
+            reason = why or self.brain.cloud.last_reason
+            print(f"[brain] LOCAL  (qwen, on this laptop){' - ' + reason if reason else ''}", flush=True)
+        else:
+            print("[brain] ONLINE (DeepSeek) - only this plain question was sent, nothing personal", flush=True)
+
     def _chat(self, text: str) -> tuple[str, str | None]:
         """Conversation: the language model writes, the voice speaks sentence by sentence.
 
@@ -2054,7 +2065,7 @@ class Jarvis:
                     if self._chat_first is None:
                         self._chat_first = time.perf_counter() - chat_started
                         if not self.quiet:                       # which brain is answering (terminal only)
-                            print(f"[brain] {self.brain.last_source}", flush=True)
+                            self._show_brain()
                     self.emit("jarvis", sentence)
                     spoken.append(sentence)
                     yield sentence
