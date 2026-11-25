@@ -1,6 +1,6 @@
 ﻿# JARVIS roadmap
 
-Updated 2026-11-13. Phases 0 to 4 are done and merged into `main` (C accepted Phases 3 and 4 after her live test). Phase 5 (college portal) is set aside as future scope. Next: Phase 6.
+Updated 2026-11-25. Phases 0 to 4 are done and merged into `main` (C accepted Phases 3 and 4 after her live test). Phase 5 (college portal) is set aside as future scope. **Phase 6 parts 1 and 3 (screen understanding, WhatsApp) were accepted by C on 2026-11-25 and merged into `main`; email (part 2) is being designed on branch `phase-6-email`.** The hybrid local/cloud brain was evaluated and she said not now.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
 downloads, or actions that change things).
 
@@ -12,7 +12,7 @@ downloads, or actions that change things).
 | 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Done (live-tested and accepted 2026-11-13: "doing pretty good, much better than before") |
 | 4 | System control: what is open, close apps (confirmation, a warning when a task is running, only the terminal and the JARVIS screen protected), laptop status, read-only settings (internet, Wi-Fi, energy saver, hotspot, night light), Bluetooth, volume, lock only, folders in File Explorer, "stop" by meaning and "continue" | Done and accepted 2026-11-13. Left over from Phase 4: Calculator keypresses; shut down / restart / brightness; her re-test of "stop" at a normal volume (`docs/PHASE4_CHECKLIST.md`) |
 | 5 | College portal: login, attendance, marks, timetable, holidays | **Set aside by C on 2026-11-14 (future scope).** Nothing is installed or stored for it. Notes for later: the login page is a plain form with no CAPTCHA (an OTP step can appear on re-login); the menu on the profile page lists every page address |
-| 6 | Eyes and hands: reading the screen; messaging; email | |
+| 6 | Eyes and hands: understanding the screen; WhatsApp; email drafts | **Parts 1 and 3 ACCEPTED and merged 2026-11-25.** Part 1 (understanding the screen) built 2026-11-14 and reworked 2026-11-24** after her first live test (right window, interpretation instead of reading words, offer to explain). **Part 3 (WhatsApp: unread overview, read, reply with confirmation, send only after her yes) built 2026-11-24 at her request**, before email. Both on branch `phase-6-screen-reading`, waiting for C's live test (`docs/PHASE6_CHECKLIST.md`). Next: email drafts (part 2), after her test |
 | 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |
 
 ## Phase 3 feedback (C, 2026-11-13 evening) and where each item went
@@ -41,7 +41,8 @@ the voice (flow and choice), and a second look at the colour themes.
 
 ## C's wishlist (2026-11-13) and where each item lands
 
-### 1. Do things in the real app, not behind its back (Phase 4)
+### 1. Do things in the real app, not behind its back (Phase 4; the means now exist)
+*(2026-11-25: `jarvis/skills/hands.py` can now click and type in an app's window with a focus check before every key; it is used for WhatsApp. Calculator keypresses could reuse it. Still not built.)*
 Today "open Calculator and calculate 5 times 10" opens Calculator but works the sum out in
 code. C wants the keys actually pressed in the app, with the answer showing in its window.
 - Plan: after opening, send the keystrokes to the Calculator window (Windows UI Automation or
@@ -64,9 +65,7 @@ Cheap first, heavy only if needed:
 - **Email:** the local model writes the draft; JARVIS opens a Gmail compose window (in the
   Chrome profile C picks) with it filled in. C reads it and presses Send herself, or says "send
   it" (a spoken yes is required before anything is sent).
-- **WhatsApp:** the desktop app can open a chat with text filled in, but finding "Jonathan"
-  means driving the app's search box, which is fragile. JARVIS will read the message back
-  ("Message Jonathan: I'll be late for the party. Send it?") and send only after a spoken yes.
+- **WhatsApp (built 2026-11-24):** done the way a person would: JARVIS looks at the WhatsApp window (text by Windows' reader, the green unread badges by shape), opens a chat by clicking its row (or the search box), types the message into the chat's box **without sending**, brings WhatsApp forward and reads it back ("For Sam: I'll be late. Shall I send it?"). Only a clear spoken yes presses Enter; no leaves it, "drop it" erases it, "replace it with ..." changes it. Overview: "analyse my WhatsApp" counts unread messages by person and group. Clicking and typing are checked against the program in front before every key.
 - Both are Tier 2 (outward-facing, can't be unsent). Expect them to break when an app updates.
 
 ### 4. Chrome profiles (done in Phase 2)
@@ -113,3 +112,10 @@ C asked whether the slow answers are a system limit, and whether the DeepSeek AP
 - DeepSeek: its published privacy policy says data is stored in China, prompts are collected,
   they are used to train and improve models, and no zero-retention option is described.
   See the journal for details. Decision pending with C.
+
+## Future scope: "open Claude / ChatGPT and ask this" (C, 2026-11-25)
+C wants "open Claude and search this" or "open ChatGPT and search that" to work like a person would do it:
+- **Where it opens:** the installed app if there is one (Claude desktop), otherwise the website in Chrome (her chosen profile, her logged-in links such as `claude.ai/new` and `chatgpt.com`). Today the apps and sites open, but nothing is typed in them.
+- **What goes in:** either her words exactly as spoken, or a prompt that JARVIS first tidies or summarises ("ask it about X, in a short answer") and then types into the AI's message box.
+- **How:** the same hands as WhatsApp (`jarvis/skills/hands.py`: typing and clicking with the focus guard before every key, text typed unsent, sent only after her spoken yes). For the websites, a link such as `chatgpt.com/?q=...` may fill the prompt without typing at all (to check). A new chat in the Claude app needs a keystroke that has to be confirmed on her version.
+- **Today:** "open Claude and start a new chat" opens the app and says the new chat is hers to press. Not started; only when she says.

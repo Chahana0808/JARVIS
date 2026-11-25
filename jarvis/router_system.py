@@ -55,6 +55,58 @@ def parse_show_hud(t: str):
     return None
 
 
+# ------------------------------------------------------------------ the screen: what is on it, what it means, or its exact words
+_PAGE = r"(?:screen|page|window|text|article|paragraph|message|email|mail|document|doc|post|note|pdf|chat|website|site|tab|conversation)"
+_THIS = rf"(?:this|that|it|here|(?:this|that|the|my) {_PAGE}|what(?:'s| is) (?:on|in) (?:my |the |this )?{_PAGE}|the text on (?:my |the )?screen)"
+_WHERE = r"(?:on|in) (?:my |the |this )?(?:screen|window|page|tab)"
+_NOW = r"(?: right now| now| currently| at the moment)?"
+_APPS = (r"(?:whats ?app|chrome|google chrome|the browser|browser|word|excel|powerpoint|notepad|spotify|claude|outlook|teams|slack|discord|"
+         r"telegram|vs code|code|file explorer|explorer|youtube|gmail|mail|email|pdf|calculator|terminal|powershell|command prompt)")
+_VERBATIM = re.compile(r"\b(?:word for word|exactly|verbatim|in full|the whole (?:text|thing|page|article|message)|every word|all of it|"
+                       r"as it is written|read (?:out )?(?:the )?(?:text|article|paragraph|post|email|message)s? (?:aloud|out loud|to me))\b")
+_SCREEN_DESCRIBE = [
+    rf"what(?:'s| is| are) {_WHERE}{_NOW}",
+    rf"what(?:'s| is) (?:going on|happening|up) {_WHERE}{_NOW}",
+    rf"what am i (?:looking at|reading|seeing|viewing){_NOW}",                      # ("watching" is the now-playing question)
+    rf"what does (?:this|it|that|the screen|my screen|this page|the page|this window) say{_NOW}(?: here| there)?",
+    rf"what does it say (?:here|there|{_WHERE})",
+    rf"what(?:'s| is) (?:written|it saying|this saying) (?:here|there|{_WHERE})",
+    rf"(?:describe|explain|interpret|analy[sz]e|summari[sz]e|sum up|recap|read|look at|check|tell me about|tell me what(?:'s| is)|"
+    rf"give me (?:a |the )?(?:summary|gist|overview) of) (?:whatever|everything|all|what)(?:'s| is)?(?: that's| that is)? {_WHERE}",
+    rf"(?:describe|explain|interpret|analy[sz]e|summari[sz]e|sum up|recap|condense|shorten|read|check|look at|tell me about) {_THIS}{_NOW}(?: for me| to me)?",
+    rf"(?:give|tell) me (?:a |the )?(?:quick |short |brief )?(?:summary|gist|tl ?dr|overview|recap) (?:of|for) {_THIS}",
+    r"(?:give|tell) me the gist(?: of (?:it|this|that))?",
+    rf"what(?:'s| is) (?:this|that|it|(?:this|that|the|my) {_PAGE}) (?:all )?about",
+    r"tl ?dr(?: this| that| it)?",
+    r"summari[sz]e(?: (?:it|this|that))?",
+    r"read (?:it|this|that)(?: out)?(?: to me| aloud| out loud)?",
+    r"read (?:out )?(?:the )?(?:text|words)(?: (?:on|from) (?:my |the )?screen)?",
+    r"read (?:from )?(?:my |the )?screen(?: to me| aloud| out loud)?",
+    r"what am i reading",
+]
+_SCREEN_APP = rf"(?:what(?:'s| is) (?:on|in)|read|summari[sz]e|describe|explain|interpret|check|look at|tell me about|what does) (?:my |the )?(?P<a>{_APPS})(?: window| app| page| tab| chat| say)?{_NOW}"
+
+
+def parse_screen_read(t: str):
+    """"what's on my screen", "read my screen", "summarise this page", "what's in WhatsApp": JARVIS describes what the window is about
+    (mode describe). Only "word for word" and the like give the exact words (mode verbatim)."""
+    t = re.sub(r"\bwhats app\b", "whatsapp", t)                       # (two words must not trip the "apps" filter below)
+    t = re.sub(r"[,\s]+jarvis$", "", t)                                # ("what's in the terminal, Jarvis")
+    if re.search(r"\b(?:news|headlines|market|weather|rest|window is|windows are|apps?|programs?)\b", t):
+        return None
+    if m := re.fullmatch(_SCREEN_APP, t):
+        return Command("screen_read", {"mode": "describe", "app": m.group("a").replace("whats app", "whatsapp")})
+    for pattern in _SCREEN_DESCRIBE:
+        if re.fullmatch(pattern, t):
+            return Command("screen_read", {"mode": "describe"})
+    if m := re.fullmatch(r"[a-z]+,? (?P<rest>.+)", t):                  # one misheard word in front ("Dryers what's on my screen")
+        if any(re.fullmatch(pattern, m.group("rest")) for pattern in _SCREEN_DESCRIBE[:3]):
+            return Command("screen_read", {"mode": "describe"})
+    if _VERBATIM.search(t) and re.search(rf"\b(?:read|say|speak)\b.*\b(?:{_THIS[3:-1]}|screen|page|text|it|this|that|article|email|message)\b", t):
+        return Command("screen_read", {"mode": "verbatim"})
+    return None
+
+
 # ------------------------------------------------------------------ folders in File Explorer
 _FOLDER_SYN = {"download": "downloads", "pics": "pictures", "photos": "pictures", "photo": "pictures", "pictures": "pictures",
                "docs": "documents", "document": "documents", "movies": "videos", "my computer": "this pc", "computer": "this pc"}
@@ -142,6 +194,12 @@ def parse_volume(t: str):
         return Command("volume", {"action": "mute"}, tier=1)
     mentions = re.search(r"\b(?:volume|sound|audio)\b", t)
     loudness = re.search(r"\bvolume\b", t)
+    # A question, not an order: "what's my volume", "how loud is it", "how much is the volume", "check the volume level".
+    if re.search(r"\b(?:volume|sound level|how loud)\b", t) and not re.search(
+            r"\d|\b(?:up|down|louder|quieter|softer|increase|decrease|raise|lower|reduce|boost|crank|max|maximum|full|half|zero|"
+            r"minimum|min|set|make|turn|put|change|news|weather|market|of a|of an|of the|sphere|cylinder|cone|cube|box|tank)\b", t) and re.search(
+            r"\b(?:what|what's|whats|how|check|tell|current|level|status|is|are|show)\b", t):
+        return Command("volume", {"action": "get"})
     if loudness and not re.search(r"\b(?:news|weather|market|of a|of the|sphere|cylinder|cone|cube)\b", t):
         if m := re.search(r"\bvolume (?:to |at |of |by )?(?:the )?(?P<w>max|maximum|full|half|zero|minimum|min)\b|"
                           r"\b(?P<w2>max|maximum|full|half|zero|minimum|min) volume\b|\bvolume to the (?P<w3>max)\b", t):
@@ -275,6 +333,9 @@ def parse_system(t: str):
                  r"\bwhat am i (?:looking at|doing|working on)\b|\bwhat(?:'s| is) (?:on|in) (?:my |the )?(?:screen|front|foreground)\b|"
                  r"\b(?:which|what) (?:window|app|program) (?:am i )?(?:in|using)\b", t):
         return Command("windows", {"mode": "front"})
+    if re.search(r"\b(?:how many|which|what|list|show|tell me)\b.*\bchrome\b.*\b(?:profiles?|windows?|accounts?)\b.*\b(?:open|running|opened|active|in use)\b|"
+                 r"\bhow many (?:chrome )?profiles\b.*\b(?:open|running|opened|active|in use)\b|\bwhich (?:chrome )?profiles? (?:is|are) (?:open|running|in use|active)\b", t):
+        return Command("windows", {"mode": "chrome"})
     if re.search(r"\b(?:what|which)\b.*\b(?:apps?|windows?|programs?|applications?)\b.*\b(?:open|running|opened)\b|"
                  r"\bwhat(?:'s| is| do i have| have i got| all is| all's)? ?(?:currently |now )?(?:open|running)\b|\bwhat am i running\b|"
                  r"\b(?:show|list|tell) (?:me )?(?:all )?(?:the |my )?(?:open |running )?(?:apps|windows|programs)\b|"
@@ -300,7 +361,9 @@ def parse_system(t: str):
                 return Command("close_apps", {"names": names, "all": False}, tier=1)
     # Laptop status
     if re.search(r"\bsystem (?:status|info|information|health|stats|report|check)\b|\bhow(?:'s| is) (?:my |the )?(?:laptop|computer|pc|system|machine)\b|"
-                 r"\b(?:laptop|computer|pc) (?:status|health|performance)\b|\b(?:check|look at|test|scan) (?:on )?(?:my |the )(?:laptop|computer|pc|system|machine)\b", t):
+                 r"\b(?:laptop|computer|pc) (?:status|health|performance)\b|\b(?:check|look at|test|scan) (?:on )?(?:my |the )(?:laptop|computer|pc|system|machine)\b|"
+                 r"\b(?:tell me about|what about|info(?:rmation)? (?:on|about)|details (?:of|on|about)|give me|show me|what(?:'s| is)) (?:my |the )?(?:system|laptop|computer|pc|machine)\b(?! (?:settings|volume|screen))|"
+                 r"^(?:my |the )?system$|\b(?:my|the) (?:system|laptop|computer|pc|machine)(?:'s)? (?:details|stats|state|condition|specs)\b", t):
         return Command("status", {"focus": "all"})
     thing = re.search(r"\b(?:storage|disk space|disk|hard (?:drive|disk)|ssd|drive space|ram|memory|cpu|processor|free space|space)\b", t)
     cue = re.search(r"\b(?:how much|how is|how are|how's|how full|how busy|how hard|check|look(?:ing)? at|what(?:'s| is)|show|tell me|any|is my|usage|"

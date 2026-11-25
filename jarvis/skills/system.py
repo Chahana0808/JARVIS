@@ -68,7 +68,8 @@ TASK_PROGRAMS = {"node", "python", "pythonw", "powershell", "pwsh", "cmd", "bash
                  "cargo", "rustc", "gcc", "make", "ffmpeg", "7z", "robocopy"}
 # Launchers: their process tree holds everything started from them, so only the program itself is judged busy or not
 NO_DESCEND = {"explorer", "applicationframehost", "searchhost", "startmenuexperiencehost"}
-SKIP_TITLES = {"program manager", "windows input experience", "microsoft text input application", "settings"}
+SKIP_TITLES = {"program manager", "windows input experience", "microsoft text input application"}   # ("settings" was here once: a parked Settings window is cloaked, so the
+#                                                                                   cloak check skips it, and a real open Settings must be listed and closable)
 
 WM_CLOSE = 0x0010
 HWND_BROADCAST = 0xFFFF
@@ -79,13 +80,24 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", text.lower().replace(".exe", "")).strip()
 
 
+def _clean_error(text: str) -> str:
+    """PowerShell run without a console wraps its errors in CLIXML (progress records first), which hid the real reason in
+    the log. Pull the error text out of it."""
+    if "#< CLIXML" not in text:
+        return text.strip()
+    errors = re.findall(r'<S S="Error">(.*?)</S>', text, flags=re.S)
+    message = " ".join(errors).replace("_x000D__x000A_", " ").replace("&lt;", "<").replace("&gt;", ">")
+    return re.sub(r"\s+", " ", message).strip() or "PowerShell failed (no error text)"
+
+
 def _powershell(script: str, timeout: float = 25.0) -> str:
+    script = "$ProgressPreference = 'SilentlyContinue'\n" + script          # no progress records in the output
     encoded = base64.b64encode(script.encode("utf-16-le")).decode()
     done = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                            "-EncodedCommand", encoded], capture_output=True, text=True, timeout=timeout,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if done.returncode != 0:
-        raise OSError((done.stderr or done.stdout or "PowerShell failed").strip()[:200])
+        raise OSError(_clean_error(done.stderr or done.stdout or "PowerShell failed")[:300])
     return (done.stdout or "").strip()
 
 
@@ -558,7 +570,8 @@ class SystemControl:
         "a and b"). Common other names work too (see APP_ALIASES)."""
         want = _norm(spoken)
         want = re.sub(r"^(?:the |my |a |an |this |that )+", "", want).strip()
-        want = re.sub(r"\s+(?:app|application|program|window|windows|thing)$", "", want).strip()
+        want = re.sub(r"^(?:all|every)\s+(?:of\s+)?(?:the\s+|my\s+)?", "", want).strip()               # "close all chrome profiles"
+        want = re.sub(r"\s+(?:app|application|program|window|windows|thing|profiles?|tabs?|instances?)$", "", want).strip()
         if len(want) < 2:
             return []
         wants = {want} | set(APP_ALIASES.get(want, ()))
@@ -720,6 +733,17 @@ class SystemControl:
         """Volume through Windows' audio API, so the real level is known and reported. 'up'/'down' move 2 percent per
         step. If Windows will not hand over the audio controls, the keyboard's volume keys are used instead (the level
         is then unknown)."""
+        if self._audio_dead:                                  # known not to work on this laptop: no slow PowerShell try each time
+            if action == "get":
+                return {"action": "get", "level": None, "muted": None, "unreadable": True}
+            return self._volume_keys(action, max(1, min(25, int(steps))), level)
+        if action == "get":                                   # "what's my volume": never touch the keys just to look
+            try:
+                return {"action": "get", **self.api.volume("get")}
+            except (OSError, subprocess.SubprocessError, ValueError, IndexError) as exc:
+                self.last_error = f"{type(exc).__name__}: {exc}"[:200]
+                self._note_audio_failure(exc)
+                return {"action": "get", "level": None, "muted": None, "unreadable": True}
         try:
             if action in ("mute", "unmute"):
                 return {"action": action, **self.api.volume(action)}
@@ -731,7 +755,16 @@ class SystemControl:
             return {"action": action, "steps": steps, **self.api.volume("set", target / 100)}
         except (OSError, subprocess.SubprocessError, ValueError, IndexError) as exc:
             self.last_error = f"{type(exc).__name__}: {exc}"[:160]
+            self._note_audio_failure(exc)
             return self._volume_keys(action, steps, level)
+
+    _audio_dead = False
+
+    def _note_audio_failure(self, exc: Exception):
+        """On C's laptop Windows' audio class (MMDeviceEnumerator, 0x80040154 'class not registered') is missing, so reading or setting the
+        exact level can never work. Remember that and go straight to the volume keys."""
+        if "80040154" in str(exc) or "not registered" in str(exc).lower():
+            self._audio_dead = True
 
     def _volume_keys(self, action: str, steps: int, level: int | None) -> dict:
         if action in ("mute", "unmute"):

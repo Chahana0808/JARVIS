@@ -23,6 +23,11 @@ design is in `JARVIS_Feasibility_and_Architecture.md`; measured numbers are in
 | 11 | Git: `main` = last finished phase; one branch per phase; private GitHub repo | Roll-back safety; C's request |
 | 12 | Briefings use free, keyless sources: Open-Meteo (weather), Google News RSS (headlines), Yahoo's public chart feed (prices). Only a place name, a topic or a share symbol leaves the laptop | $0 running cost; no accounts or keys; nothing personal is sent |
 | 13 | The JARVIS screen is a page served on `127.0.0.1` only and shown in a Chrome `--app` window with its own throw-away profile (`data/hud-profile`, git-ignored). Live updates over Server-Sent Events, standard library only | No new packages, no Electron, never touches her own Chrome profiles |
+| 14 | Phase 5 (college portal) is set aside as future scope; nothing installed or stored for it (2026-11-14) | C's call |
+| 15 | "What's on my screen" means *interpret* (two sentences from the local model), not read the words aloud; only "word for word" reads text (2026-11-24) | Her first live test: raw reading sounded like noise |
+| 16 | Anything private (screen text, chats) is understood by the **local model only**. The hybrid local/cloud brain was evaluated and she said "not now" (2026-11-24) | Privacy first; her choice |
+| 17 | WhatsApp is done like a person does it: look (text reader + badge digits by shape), click, type. Nothing is sent without a clear spoken yes; every click and key re-checks that WhatsApp has the keyboard (2026-11-24) | Outward action; an unguarded probe once typed into her Chrome |
+| 18 | Her contacts' names and messages from pasted logs never go into the repo, tests, docs or memory (2026-11-24) | Privacy; one real name was caught by the pre-commit audit |
 
 ---
 
@@ -589,3 +594,119 @@ how changes are checked without her voice). Cleared: pip's download cache (1.75 
 (212 MB, her friend's project) and the spoken-line cache (69 MB, it makes ready-made lines instant).
 
 **Lesson for me:** report findings early and in a few lines; do not build for hours on a plan she has not seen working.
+
+## Phase 6 — eyes and hands (started 2026-11-14, branch `phase-6-screen-reading`)
+
+**Part 1: reading the screen** (`jarvis/skills/screen.py`, nothing installed).
+* The window in front is copied with plain Windows calls (0.1 s), read by Windows' built-in text reader through PowerShell
+  (about 1 s; English only on this laptop), and the temporary picture is deleted at once, even if the reading fails.
+* `main_text()` keeps what reads like sentences and drops menu words, tab titles, buttons, clocks and cut-off labels, using where
+  each line sits (a browser's top strip is skipped). Checked live on a Chrome window: 25 lines found, 174 words kept.
+* "Read this" reads about a hundred words, then offers the rest; "continue" and "stop" work as for briefings.
+  "Summarise this" asks the local model for two sentences: **about 10 s warm, 20 s cold** on battery, the slowest thing JARVIS
+  does. A faster brain would fix that (her decision, pending).
+* Privacy: he looks only when asked; the log records the app and the word count, never the text; the JARVIS screen itself is
+  never read and is not brought up.
+* 20 phrasings tested; 8,634 quick tests pass. Not yet heard by her.
+
+**Part 1, follow-up (2026-11-24): after her first live test.** She found three real faults and asked for a different behaviour.
+* **He read his own screen.** Cause: a plain screen copy (BitBlt) takes whatever pixels are on top, so the JARVIS window and the
+  terminal lying over Chrome were read instead of Chrome. Fix: the window is asked to paint itself (`PrintWindow`, full content),
+  with the old copy only as a fallback if that comes back blank; and the JARVIS screen and the terminal are never chosen as a target.
+  Asking for the terminal by name now gets "off limits for me" (new line `screen_private`).
+* **Several windows confused him.** The target is now the window in front that is not protected, else the next one down the stack
+  (a minimised window is skipped). A named app ("what's in WhatsApp") wins.
+* **Reading words instead of understanding.** "What's on my screen", "read my screen", "summarise this", "what is this about" now
+  mean *interpret*: the local model gets the kind of screen (chat, search, video, web page, other) and the text, and says in two
+  sentences what it is about. For a chat the text is first turned into "you:" and "them:" lines from where each line sits (right
+  side is hers), with the chat list, times and "last seen" noise removed. Only "word for word" and the like read the exact text.
+* **Offer to explain.** After describing a search or page he asks "Would you like me to explain max pooling?". Yes: the local
+  model writes a tutor-style explanation (definition, up to five steps, a small worked example, the point), shown on a sheet
+  (`explain`, checked in the browser) and spoken in about a minute. No: dropped. Any other command is not swallowed. Only the topic
+  goes to the model, never the screen text.
+* Routing: "what's happening on my screen" no longer goes to the news; "what am I watching" stays the now-playing question;
+  "what's on my screen" and "what am I looking at" moved from the windows list to the interpreter.
+* **Limits, said plainly.** Interpreting takes about 10 s and an explanation about 25-30 s on the local 4B model. He cannot see
+  pictures, so a chat's photos are not understood, and "who said what" is a guess from layout. The explanation is steps and a
+  small example, not drawn diagrams or ChatGPT-style visuals; a faster, richer one needs a bigger brain (her decision, pending).
+* 8,633 quick tests pass (screen tests rewritten: 75 cases for wordings, window choice, the offer and the answer flow).
+
+**Part 3, WhatsApp (2026-11-24), built early because she asked for it after the first test.** Her wish: "analyse my WhatsApp" / "from how
+many people do I have unread messages" / "give me analytics" says how many unread messages from how many people and groups and shows them;
+"read it to me, what does he want" reads a chat; "tell him I'll do it later" types it into that chat, opens WhatsApp so she can see it,
+asks, and sends only after a yes; no leaves it, "drop it" erases it, "replace it with ..." changes it.
+* **Is it possible?** Yes, done the way a person does it: look at the WhatsApp window, click, type. No WhatsApp account, API or login is
+  touched, nothing is installed (Windows' own text reader, `SendInput`, numpy/scipy that were already there).
+* **Measured on her real window first** (printing only a masked layout and counts, no names or messages): the chat list is about 30% of
+  the width, rows 95 px apart, the time at the right end of each name, the preview 30 px below, the unread badge under the time; the
+  left rail's Chats icon carries a badge with the number of unread chats. Her theme is dark.
+* **Windows' text reader cannot read a lone digit** (it answered "aaa" for a "2"), so the unread badges are found by colour (green blobs)
+  and each number is read **by shape**: the digits are drawn with Windows' own Segoe UI font in a few sizes and weights and the badge is
+  matched to them (10/10 on test digits; her live badge read as 2 with a clear margin). Tested on made-up badges in dark and light themes,
+  1 to 3 digits and "99+".
+* **Counting:** unread chats and messages come from the badges; person or group is guessed from the last message ("Sender: text" is a
+  group); if the Chats icon says more chats are unread than are on screen, the list is scrolled down (bounded) and back. The reply says
+  "at least" when a number could not be read and when only part of the list was seen.
+* **Reading a chat:** the open chat's text is split into "you" (right side) and "them" (left side) by position; the "N unread messages"
+  divider marks where the new ones start. Messages are read aloud (about 100 words, then "continue"). "Summarise" or "what is it about"
+  uses the local model; the names and messages never leave the laptop.
+* **Writing:** the chat is opened by clicking its row (or searching), checked by its header, the message is typed into the box **unsent**,
+  WhatsApp is brought forward, and the message is read back. Enter is pressed only after a clear yes, only if the open chat is still the
+  one the message was typed for. The message is typed as she said it (capital first letter, her punctuation).
+* **Safety, in layers:** WhatsApp is brought to the front first; **before every single click or key the program in front is checked
+  again** and everything stops if it is not WhatsApp; weak words ("right", "good", "and", "fine") never count as a yes; a new command
+  leaves the draft unsent; nothing is sent to a chat she did not name; the log keeps only counts and message lengths.
+* **A mistake of mine, said plainly:** while checking the keyboard code I ran two throwaway probes that typed into whichever window was in
+  front without that guard. The probe's own test window had not kept the keyboard, so about 20 characters of test text ("Hello wörld"),
+  and in one run Ctrl+A then Backspace, went into her Chrome window (a Chrome window). That is why the guard now checks before each
+  key, why the real-keyboard test skips unless its own window holds the keyboard, and why the rule is in `CLAUDE.md`. She was told.
+* **Not verified against the real app (honest):** the clicking and typing have been tested against a fake WhatsApp that reacts like the
+  real one, and the Windows input call itself was proven with a harmless key; the first real send has not happened. Her first real test
+  should be a chat with herself. The layout rules can break when WhatsApp updates.
+* 9,019 quick tests pass (about 400 new: wording, layout, badges, names, the safety rules, whole conversations); 12 slow replays pass.
+
+**Part 3, first live test (2026-11-24 evening).** She tried it on the real WhatsApp, and **the whole chain worked**: the unread overview
+counted correctly (badges read live), a chat was opened and its new message read aloud, a reply was typed into the right chat, shown, and
+**sent only after "Yes, go ahead"**; "summarise" gave a sensible gist; asking for the terminal said it is off limits. Her log showed nine rough
+edges, all fixed the same evening (names and messages in her log are not copied here):
+* **"What's in the terminal, Jarvis?" went to the chat model** (his name at the end broke the rule). His name at the end is now dropped for
+  the screen and WhatsApp commands.
+* **"What does the message say?"** after reading was not understood: now reads the chat again.
+* **"Want to reply?" -> "Yes" -> "reply" typed the word "Reply".** A bare "reply", "say", "message" is now not a message (he asks again, three
+  tries at most); "reply it's going good" and "tell him ..." are understood inside that answer.
+* **After "No" the draft was left but "replace it with ..." no longer worked.** "No" now keeps the draft open for "replace it with ...", "drop
+  it" and "yes"; anything else ends it quietly and the draft stays in the box.
+* **"Write a message to <name> on WhatsApp"** became a message whose text was that sentence. A name alone now means "write to them": he asks
+  "What should I say?" and the next words are the message. "Write a message, it's going good to <name>" finds the chat named at the end.
+* **A double full stop in the read-back** ("good.. Send it?") and a typed full stop the chat does not need: the typed text loses a single
+  trailing full stop; the voice adds one in the read-back only.
+* **Speech-model quirks in typed text:** Title Case from the careful model ("It's Going Good") becomes a sentence; "its going" becomes "it's
+  going"; "im", "dont", "cant" and similar get their apostrophes.
+* **A test bug found on the way:** the fake WhatsApp's conversations were shared between tests, which had hidden the first bug above; now copied.
+* Not ours to fix in code: "Yes, we did" heard for "Yes, read it", a stray "Thank you" in the room stopped him once, "Write" heard as "Right".
+* 9,072 quick tests pass (about 450 for WhatsApp); 13 slow tests pass.
+
+**Phase 6, second live test and timing logs (2026-11-25).** She asked where the seconds go, so every command now prints one `[timing]` line (terminal only): hearing, the
+rules, any second opinion / rewrite / classifier, time to understand, chat first sentence and the model's first-word delay and speed, memory, speaking and total; reading
+the screen prints its own split. Her long log showed: hearing 0.5-1.1 s; a second opinion adds 2-3.6 s on every sentence the rules miss; chat replies often
+started in 7-13 s (was 1-3 s early on; cause not yet known: memory at 82-95 percent, or Ollama re-reading its prompt); one question ran three model calls in a row (35 s).
+* **Fixed:** "what's my volume" was rewritten into "set the volume to 50" and changed it (now its own rule; a rewrite can never set a level she did not say; an unreadable
+  level is said, no keys pressed; PowerShell's XML error wrapper no longer hides the real reason). "Tell me about my system" gives the status. "Stop / that's enough / never
+  mind" cancels a pending question (profile, place). ChatGPT spellings and "cloud" for Claude; "on Chrome" ignored; "open Claude and start a new chat" is no WhatsApp command.
+  WhatsApp: a search left typed is cleared before counting; WhatsApp is opened if it is not running; links are described ("an Instagram reel"), never read out; "send a message
+  to <name>" asks what to say instead of typing a stray word, and "Which chat is it for?" now waits for the name; groups are recognised from more last-message shapes
+  (four-word senders, phone numbers, "X added you", "messages to this group..."). "How many Chrome profiles are open" counts Chrome windows by profile name.
+* **Diagnostics only (could not reproduce):** Settings not seen by "close settings" (Windows hides a parked Settings window; the log now lists what he can see), a lone "Jay"
+  not waking him (the log prints what Whisper wrote), the volume read failure (real error now shown).
+* **Limits said plainly:** he cannot see pictures ("2 images"); a group whose last line has no sender and no system wording still looks like a person.
+* 9,245 quick tests pass. Not yet re-tried live; checklist: `docs/PHASE6_RETEST_CHECKLIST.md`.
+
+**Third live test, same day (2026-11-25, evening).** Better than before. From her log (no names kept):
+* **Volume cannot be read on her laptop:** the Windows audio class (MMDeviceEnumerator, 0x80040154 "class not registered") is missing from the registry, and the DLL
+  will not supply it either, so no exact level can be read or set. He now remembers that and uses the volume keys at once (no slow PowerShell try each time); "what's my volume" says so.
+* **Settings was invisible to "close settings":** the title "Settings" was on the skip list. Removed (parked Settings windows are cloaked and skipped anyway). "Close all
+  Chrome profiles" means Chrome. A "close <app>" that matches nothing now gets the careful model's second opinion ("cities" for "settings").
+* "Hey Jee" now wakes him. Screen reading of a web page or other window feeds the model 800 characters instead of 1,100 (it took 6-18 s; chat text stays 1,300).
+* **Speed, as measured:** on battery with memory at 90-96 percent the model wrote 4-7 words a second (about 10 plugged in); chat replies took 10-21 s. The second opinion
+  cost 2.2-4.9 s on most chat questions and helped on perhaps four in ten. Nothing else was sped up; a decision for her (see the summary).
+* 9,249 quick tests pass.

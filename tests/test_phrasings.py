@@ -33,10 +33,10 @@ TABLE = [
         "what applications are open", "tell me what's open", "tell me which apps are running", "show me what's open",
         "list my open apps", "list the open windows", "show me the open apps", "what all is open", "what's open right now"]),
     ("windows", {"mode": "front"}, False, [
-        "which window is in front", "what window is in front", "what's in front", "what am i looking at", "which window is active",
-        "which app am i in", "what app am i using", "which app is in front", "what window am i in", "what's on my screen",
-        "what is on my screen", "what's on screen", "which window is up right now", "which window is on top",
-        "what's in the foreground", "which window is open right now on my screen", "what am i doing right now", "what is on my screen right now"]),
+        "which window is in front", "what window is in front", "what's in front", "which window is active",
+        "which app am i in", "what app am i using", "which app is in front", "what window am i in",
+        "which window is up right now", "which window is on top",
+        "what's in the foreground", "which window is open right now on my screen", "what am i doing right now"]),
     ("windows", {"mode": "playing"}, False, [
         "which video is playing", "what video is open", "what's playing", "what song is playing", "what's the song playing",
         "what am i watching", "what am i listening to", "which video am i watching", "what's playing on spotify",
@@ -92,7 +92,12 @@ TABLE = [
     ("status", {"focus": "all"}, False, [
         "how's my laptop doing", "how is my laptop doing", "how is my computer doing", "check my system", "system status", "how's my system",
         "laptop status", "check my laptop", "how is my pc", "system health", "how's my pc doing", "how's my laptop",
-        "give me a system report", "how is my system doing", "how's my computer", "check my computer", "how is my machine doing"]),
+        "give me a system report", "how is my system doing", "how's my computer", "check my computer", "how is my machine doing",
+        "tell me about my system", "what about my system", "my system", "tell me about my laptop", "give me my laptop details",
+        "show me my system", "what's my system", "my computer's details"]),
+    ("volume", {"action": "get"}, False, [
+        "what's my volume", "what is my volume", "what's the volume", "how loud is it", "how much is my volume", "check the volume",
+        "check my volume level", "what's the volume level", "tell me the volume", "what's the current volume", "what is the sound level"]),
     ("setting", {"name": "internet"}, False, [
         "is my internet on", "is the internet on", "is my internet working", "am i connected to the internet", "do i have internet",
         "do i have an internet connection", "am i online", "is my laptop online", "check my internet", "check my internet connection",

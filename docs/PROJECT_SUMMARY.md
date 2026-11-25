@@ -1,7 +1,7 @@
-# JARVIS: the project so far (summary written 2026-11-22)
+# JARVIS: the project so far (summary written 2026-11-22, updated 2026-11-25)
 
-A one-stop summary for C, and for any new chat that continues the work. The detailed diary is `docs/JOURNAL.md`, the plan is
-`docs/ROADMAP.md`, how to run it is `README.md`. Private GitHub repository: `Chahana0808/JARVIS`.
+A one-stop summary for C, and for any new chat that continues the work (**a new chat starts with `docs/START_HERE.md`**). The detailed diary is
+`docs/JOURNAL.md`, the plan is `docs/ROADMAP.md`, how to run it is `README.md`. Private GitHub repository: `Chahana0808/JARVIS`.
 
 ## 1. What JARVIS is
 A **local-only, free** voice assistant for C's Windows 11 laptop (Lenovo IdeaPad, 16 GB RAM, no graphics card). He listens for
@@ -27,7 +27,12 @@ ordinary web requests (weather, news, market prices, maps).
 * **Speed round:** found why he felt slow (a cold language model took 18 s to answer), now warmed at start-up.
 * **Phase 5 (college portal): set aside by C, future scope.** Everything installed for it was removed.
 * **Housekeeping:** about 1.9 GB of caches and a friend's 212 MB zip deleted at her request.
-* **Phase 6, part 1 (reading the screen):** built, **waiting for her live test**.
+* **Phase 6, part 1 (reading the screen):** built; her first live test (2026-11-22) found he read his own screen, picked the wrong
+  window and read words instead of understanding. Fixed 2026-11-24: he now **interprets** the screen (two sentences) and offers to
+  explain a searched topic.
+* **Phase 6, part 3 (WhatsApp), built early at her request on 2026-11-24:** "analyse my WhatsApp" gives unread counts by person and
+  group, reads a chat aloud, and writes a reply that is typed into the chat and sent **only after her spoken yes** (no, drop it and
+  replace it with... also work). **Tried live once the same evening: it worked end to end** (overview, reading, typing, sending after her yes); nine rough edges from her log were fixed; waiting for her wider test together with part 1. Email (part 2) is next, after her test.
 
 ## 3. Phases at a glance
 | Phase | What | Status |
@@ -38,7 +43,7 @@ ordinary web requests (weather, news, market prices, maps).
 | 3 | Weather, news, markets and the animated screen | Done, accepted |
 | 4 | System control, stop/continue, aliases, speed, Wi-Fi and brightness | Done, accepted (Wi-Fi/brightness switching not yet tried live) |
 | 5 | College portal | **Set aside by C (future scope)** |
-| 6 | Eyes and hands | Part 1 (read/summarise the screen) built on branch `phase-6-screen-reading`, **awaiting her test**. Part 2 email drafts and part 3 WhatsApp not started |
+| 6 | Eyes and hands | Part 1 (understand the screen) and part 3 (WhatsApp: unread overview, read, reply with confirmation) built on branch `phase-6-screen-reading`, **awaiting her live test**. Part 2 (email drafts) is next, not started |
 | 7 | Polish: denser screen, natural voice, auto-start, calendar, speaker verification, voice choice | Not started |
 
 ## 4. What JARVIS can do today
@@ -76,7 +81,13 @@ Everything below also works with many wordings ("turn off the Bluetooth" = "turn
 * Switch Bluetooth and Wi-Fi on/off (read back from Windows), join a saved Wi-Fi by name, volume (set, up, down, mute), screen
   brightness, **lock the screen** (the only thing he does to the display).
 * "Show me your screen / where are you" brings his animated screen to the front.
-* **Read this / what does this say / summarise this** (Phase 6 part 1, on its branch, untested by her).
+* **What's on my screen / read my screen / summarise this** (Phase 6 part 1, on its branch): he picks the right window (never his
+  own screen or the terminal), and says in two sentences what it is about; after a Google search he offers to explain the topic
+  (a tutor-style sheet). "Word for word" gives the exact text. Untested by her since the fixes.
+* **WhatsApp** (Phase 6 part 3, on its branch, untested by her): "analyse my WhatsApp", "how many unread messages", "who messaged
+  me" count unread messages by person and group (shown on the screen) and offer to read them; "read Sam's messages", "what does he
+  want" read a chat; "tell him I'll do it later" types it into the chat, opens WhatsApp for her to see it, reads it back and sends
+  **only after a spoken yes**. "No" leaves it unsent, "drop it" erases it, "replace it with ..." changes it.
 
 **The screen:** an animated blue Iron-Man-style display: a glowing orb that shows listening/thinking/speaking, radar and data
 streams, live system rings, weather, markets, headlines and an activity log. Sheets pop up for each answer and **leave by
@@ -101,8 +112,13 @@ themselves** after he has spoken. Fonts Orbitron and Rajdhani are bundled.
    read the volume on her laptop (the log showed it used the volume keys for up/down/mute; the reason is now logged). Night-light
    and hotspot reading are unverified against her real settings.
 7. **Missing on purpose or for later:** Calculator keypresses (typing into the real Calculator); shut down, restart (they say "on my
-   list"); email drafts and WhatsApp messages (Phase 6 parts 2 and 3); calendar; auto-start with Windows; the college portal
-   (shelved).
+   list"); email drafts (Phase 6 part 2); calendar; auto-start with Windows; the college portal (shelved).
+7a. **WhatsApp limits (new, untested live):** he sees only text and the green unread badges, never pictures, so photos in a chat
+   are not understood; "who is a group" is a guess from the last message ("Sender: text"); muted chats (grey badge) are not counted;
+   only the chats on screen are counted, with a scroll down when the Chats icon says more are unread; the chat list layout was
+   measured on her laptop (dark theme, 1920 pixels wide) and a WhatsApp update can break the clicking; a message is typed exactly
+   as she said it (capital first letter). The typing and clicking has been proven only against a fake WhatsApp and Windows' own
+   input call; **the first real send should be tried on a chat with herself.**
 8. **Fragile by nature:** Google News link decoding is unofficial and can break (falls back to summaries); market data comes from
    Yahoo and is sometimes stale for a symbol; reading the screen sees only visible English text; app-name matching can miss unusual
    names.
@@ -111,13 +127,14 @@ themselves** after he has spoken. Fonts Orbitron and Rajdhani are bundled.
 10. **Understanding wordings.** Rules cover about 600 phrasings x 15 paddings; the language-model rewrite caught 21 of 24 odd
     paraphrases in a live try but adds about a second and can guess wrong (it is never allowed to close everything or open apps).
 11. **How I work (lessons):** report findings early and briefly; no hours-long builds without a check-in; keep disk and memory low
-    (no unneeded installs, clear caches). Tests are about 8,600 quick checks plus 12 replays of her recorded voice and use no
+    (no unneeded installs, clear caches). Tests are about 9,070 quick checks plus 13 slow ones (12 replays of her recorded voice and one real-keyboard check) and use no
     memory when JARVIS runs; they are how changes are verified without her voice.
 
 ## 6. Decisions waiting for C
 * **The brain** (item 1 above).
-* Whether she has tested screen reading and wants it merged into `main`.
-* Whether to go on to **Phase 6 part 2 (email)**. **Nothing moves to the next phase until she clearly says so.**
+* Whether she has tested screen understanding and WhatsApp (`docs/PHASE6_CHECKLIST.md`) and wants them merged into `main`.
+* Whether to go on to **Phase 6 part 2 (email)**: she said email comes after this test. **Nothing moves to the next phase until she
+  clearly says so.** The hybrid brain was evaluated and she said **not now**.
 * Later: the second colour theme, a new voice, whether to bring the college portal back.
 
 ## 7. Rules we agreed (the working agreements)
@@ -131,10 +148,10 @@ themselves** after he has spoken. Fonts Orbitron and Rajdhani are bundled.
 
 ## 8. If we start a new chat (what carries over)
 A new chat does **not** remember our conversation. It starts with: (1) the saved memory notes (`MEMORY.md` and its files: her
-preferences, the rules above, the current state), (2) `CLAUDE.md` in the project folder, which points to this file, and (3) the code,
-`docs/JOURNAL.md`, `docs/ROADMAP.md` and the git history. Together that is enough to continue without losing anything that matters.
-To resume, open the new chat in `C:\VSCodes\Soul_Projects\JARVIS` and say: **"Read CLAUDE.md and docs/PROJECT_SUMMARY.md, then tell me
-where we are. Do not start the next phase until I say so."**
+preferences, the rules above, the current state), (2) `CLAUDE.md` in the project folder, which points to `docs/START_HERE.md` and this file, and
+(3) the code, `docs/JOURNAL.md`, `docs/ROADMAP.md` and the git history. Together that is enough to continue without losing anything that matters.
+To resume, open the new chat in `C:\VSCodes\Soul_Projects\JARVIS` and say: **"Read docs/START_HERE.md and follow it. Then ask me how my Phase 6
+test went. Do not start any new phase until I say so."** (`docs/START_HERE.md` also lists which document holds what.)
 
 ## 9. Architecture: how JARVIS is built and where your command goes
 
@@ -330,7 +347,12 @@ Steps A to D are free and fast. E to G use the brain (about 1 s for E, 2 to 3 s 
 * **Limits on purpose:** lock is the only thing he does to the display; settings other than Bluetooth, Wi-Fi, volume and brightness
   are read-only; volume never goes above 100.
 * **Privacy:** the screen reader looks only when asked and deletes its picture at once; the log keeps what was heard and done but
-  never screen text; no passwords exist anywhere in the project; secrets, recordings, logs and models are kept out of git.
+  never screen text (for WhatsApp: only counts and message lengths, never a name or a message); the language model that understands
+  a chat is the local one; no passwords exist anywhere in the project; secrets, recordings, logs and models are kept out of git.
+* **Keyboard and mouse (WhatsApp):** used only inside WhatsApp, which is brought to the front first; **before every single click
+  or key the program in front is checked again** and everything stops if it is not WhatsApp; Enter is pressed only after her spoken
+  yes, only if the open chat is still the one the message was typed for; weak words ("right", "good", "and") never count as a yes;
+  a new command in the middle leaves the draft unsent.
 
 ### 9.9 The libraries (installed in `.venv`), and what each is for
 | Library | Version | What it is for |
@@ -356,7 +378,7 @@ The screen's front end is plain JavaScript, CSS and HTML: no frameworks.
 | File | Lines | What it does |
 |---|---|---|
 | `jarvis/__main__.py` | 110 | starts JARVIS (`python -m jarvis`, options `--hud`, `--type`, `--dry-run` ...) |
-| `jarvis/engine.py` | 1,480 | **the heart**: the listen loop, the understanding ladder, running skills, briefings, confirmations, closing apps, reading the screen |
+| `jarvis/engine.py` | 1,974 | **the heart**: the listen loop, the understanding ladder, running skills, briefings, confirmations, closing apps, understanding the screen, the WhatsApp conversations |
 | `jarvis/router.py` | 733 | the rules for everyday commands, cleaning of what was heard, wake-word spellings, goodbyes |
 | `jarvis/router_system.py` | 352 | the rules for system control, the screen, folders, reading the screen (many wordings) |
 | `jarvis/llm.py` | 352 | the brain's four jobs (chat, rewrite, classify, summarise), warm-up |
@@ -372,16 +394,19 @@ The screen's front end is plain JavaScript, CSS and HTML: no frameworks.
 | `jarvis/skills/news.py`, `article.py` | 378, 115 | feeds, ranking, merging the same story, reading articles |
 | `jarvis/skills/markets.py` | 309 | prices, averages, RSI, plain-language read |
 | `jarvis/skills/briefings.py` | 270 | weather + news + markets: screen data and the short spoken script |
-| `jarvis/skills/screen.py` | 222 | capture a window, read its text, pick the prose |
+| `jarvis/skills/screen.py` | 313 | capture a window (the window paints itself, so nothing on top is in the picture), read its text, pick the prose, turn a chat into you/them lines |
+| `jarvis/skills/whatsapp.py` | 692 | WhatsApp: the unread badges read by shape, the chat list and open chat read from where text sits, name matching, the Messenger (look, open, read, type a draft, send) with its safety checks |
+| `jarvis/skills/hands.py` | 207 | keyboard and mouse through Windows' SendInput, with a per-keystroke check that the right program has the keyboard; a pretend version for tests |
+| `jarvis/router_whatsapp.py` | 266 | the many ways of asking about WhatsApp, reading a chat, writing to someone, and the short forms ("what does he want", "tell him ...") |
 | `jarvis/skills/apps.py`, `web.py`, `chrome.py` | 205, 77, 185 | apps, search addresses, Chrome profiles |
 | `jarvis/skills/travel.py`, `weather.py`, `timezones.py` | 158, 131, 116 | trips and maps, forecast, other cities' time |
 | `jarvis/skills/basics.py`, `maths.py`, `folders.py` | 144, 120, 56 | time/date/battery, sums, folders |
 | `jarvis/hud/server.py`, `window.py`, `sample.py` | 225, 74, 202 | the screen's server, bringing it forward, demo data |
 | `jarvis/hud/static/` | 1,376 | `index.html`, `hud.js` (orb, events, sheets), `sheets.js` (news, markets), `system.js` (system sheets), `hud.css`, fonts |
 | `config/` | | `settings.yaml` (models, timings, screen), `persona.yaml` (every ready-made line), `apps.yaml`, `sites.yaml`, `chrome.yaml`, `briefings.yaml`, `system.yaml`; `local_*.yaml` are private |
-| `tests/` | 4,584 | 18 test files: phrasings, router, system, screen, stop listener, briefings, pipeline replays of your recorded voice |
+| `tests/` | 5,969 | 19 test files: phrasings, router, system, screen, WhatsApp (about 450 checks), stop listener, briefings, pipeline replays of your recorded voice |
 | `scripts/` | | Phase 0 benchmarks and recorders (microphone test, speech and wake-word comparisons) |
-| `docs/` | | `JOURNAL.md` (diary), `ROADMAP.md`, `PROJECT_SUMMARY.md` (this file), `UI_DESIGN_BRIEF.md`, live-test checklists, `architecture.html` |
+| `docs/` | | `START_HERE.md` (new-chat handoff), `JOURNAL.md` (diary), `ROADMAP.md`, `PROJECT_SUMMARY.md` (this file), `UI_DESIGN_BRIEF.md`, live-test checklists, `architecture.html` |
 | `models/`, `cache/`, `data/`, `logs/` | | downloaded models (800 MB speech + the Ollama store 2.4 GB elsewhere), spoken-line cache, working files, `audit.jsonl`: all kept out of git |
 
 ### 9.11 Three commands, traced

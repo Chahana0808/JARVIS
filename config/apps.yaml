@@ -25,6 +25,10 @@ aliases:
   calc: Calculator
   zoom: Zoom Workplace
   wps: WPS Office
+  cloud: Claude              # (how the speech model often writes "Claude")
+  claud: Claude
+  clawed: Claude
+  clod: Claude
   word: Word
   excel: Excel
 
@@ -40,6 +44,15 @@ websites:
   instagram: https://www.instagram.com
   insta: https://www.instagram.com
   chatgpt: https://chatgpt.com
+  chat gpt: https://chatgpt.com
+  chat gpt website: https://chatgpt.com
+  chat gbt: https://chatgpt.com
+  chat gpd: https://chatgpt.com
+  chat g p t: https://chatgpt.com
+  gpt: https://chatgpt.com
+  open ai: https://chatgpt.com
+  claude website: https://claude.ai/new
+  claude ai: https://claude.ai/new
   netflix: https://www.netflix.com
   amazon: https://www.amazon.in
   college portal: https://dcs.gsfcuniversity.ac.in/academic/index.aspx

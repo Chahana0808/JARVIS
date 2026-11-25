@@ -158,7 +158,7 @@ def spoken_wake(text: str, short_names=("j", "jay")) -> tuple[str, str] | None:
         return "strong", rest
 
     # Short names. "G"/"Gee" is how the speech model often hears "J" after "Hey".
-    short = first in short_names or (greeted and first in ("g", "gee", "jae", "je"))
+    short = first in short_names or (greeted and first in ("g", "gee", "jae", "je", "jee", "jea", "jeh"))
     if not short and not greeted and first in ("hj", "heyj", "heyjay"):
         short = True
     if short:
@@ -239,6 +239,23 @@ def parse_show_hud(t: str):
     return parse(t)
 
 
+def parse_screen_read(t: str):
+    from .router_system import parse_screen_read as parse
+    return parse(t)
+
+
+def parse_whatsapp(t: str):
+    """Sentences plainly about WhatsApp: the unread overview, reading a named chat, writing to a named person."""
+    from .router_whatsapp import parse
+    return parse(t)
+
+
+def parse_whatsapp_context(t: str):
+    """The short forms that only make sense right after WhatsApp was talked about ("what does he want", "tell him ...")."""
+    from .router_whatsapp import parse_contextual
+    return parse_contextual(t)
+
+
 # --- briefings: weather, news, markets -------------------------------------------------
 _WEATHER_WORDS = re.compile(r"\b(?:weather|forecast|rain|raining|rainy|temperature|how hot|how cold|climate)\b")
 _NEWS_WORDS = re.compile(r"\b(?:news|headlines|updates? (?:on|about)|what(?:'s| is) (?:happening|going on)|current events|"
@@ -250,7 +267,8 @@ _NUMBER_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 
 _NEWS_FILLER = {"the", "latest", "todays", "today's", "top", "breaking", "give", "me", "show", "tell", "any", "some",
                 "recent", "all", "my", "what", "what's", "whats", "is", "are", "are", "there", "get", "fetch", "read",
                 "new", "current", "of", "for", "and", "please", "headlines", "news", "update", "updates", "stories",
-                "on", "in", "about", "from", "with", "at", "to", "around", "okay", "ok", "so", "then", "now"}
+                "on", "in", "about", "from", "with", "at", "to", "around", "okay", "ok", "so", "then", "now",
+                "summarise", "summarize", "summary", "brief", "briefly", "quick", "short"}
 _briefing_cache: dict = {}
 
 
@@ -285,6 +303,10 @@ def parse_weather(t: str) -> dict | None:
 def parse_news(t: str) -> dict | None:
     """"give me the latest news on technology" / "tech news" / "what's the news" """
     if not _NEWS_WORDS.search(t) or _MARKET_WORDS.search(t):
+        return None
+    if re.search(r"\b(?:on|in) (?:my |the |this )?(?:screen|window|page|tab)\b", t):       # "what's happening on my screen"
+        return None
+    if re.search(r"\bwhat(?:'s|s)? ?app\b|\bwhatsapp\b", t):                             # "what's happening on WhatsApp"
         return None
     from .skills import news
 
@@ -635,6 +657,10 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     # so "take me to my pictures" is a folder and not a trip.
     if hud := parse_show_hud(t):
         return hud
+    if chat := parse_whatsapp(t):                            # "analyse my WhatsApp", "read Sam's messages", "tell Sam I'll be late"
+        return chat
+    if reading := parse_screen_read(t):                      # "read this", "what does this say", "summarise this page"
+        return reading
     if folder := parse_folder(t):
         return folder
     if system := parse_system(t):
@@ -672,10 +698,15 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     # Open apps and websites: "open whatsapp, linkedin and spotify"
     m = _OPEN.match(t)
     if m:
-        names, then = split_open_target(m.group(1))
+        target, new_chat = re.subn(r"\s+(?:(?:and|then)\s+)?(?:(?:start|begin|create|make|open|do|have)\s+(?:up\s+)?(?:a\s+)?new|for\s+(?:a\s+)?new)\s+(?:chat|conversation)$",
+                                   "", m.group(1))
+        names, then = split_open_target(target)
+        names = [re.sub(r"(?<=\S)\s+(?:on|in|with|using|through|via) (?:google )?chrome$", "", n) for n in names]   # "open chat gpt on chrome"
         args = {"names": names}
         if then:
             args["then"] = then                       # a second command to run afterwards
+        if new_chat:
+            args["new_chat"] = True                   # "open claude and start a new chat": the app opens; the new chat is hers to start
         if profile:
             args["profile"] = profile                 # which Chrome profile to open websites in
         return Command("open_apps", args, tier=1)

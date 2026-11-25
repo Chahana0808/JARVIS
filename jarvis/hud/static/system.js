@@ -61,5 +61,46 @@ const SystemSheets = (() => {
       ${d.level != null ? `<div class="act-bar"><u style="width:${Math.max(0, Math.min(100, d.level))}%"></u></div>` : ""}</div>`;
   }
 
-  return { windows, confirm, status, action };
+  /* a tutor-style explanation: the topic, a definition, numbered steps, a worked example and the point of it all */
+  function explain(d) {
+    const steps = (d.steps || []).map((s, i) => `<div class="exp-step" style="animation-delay:${120 + i * 140}ms"><b>${i + 1}</b><span>${esc(s)}</span></div>`).join("");
+    return `<h1>${esc(d.topic || "Explained")}</h1><div class="sub">Explained · <b>by the local brain</b></div>
+      <div class="exp-def">${esc(d.definition || "")}</div>
+      ${steps ? `<div class="exp-steps">${steps}</div>` : ""}
+      ${d.example ? `<div class="exp-ex"><small>EXAMPLE</small><pre>${esc(d.example)}</pre></div>` : ""}
+      ${d.takeaway ? `<div class="exp-take"><small>THE POINT</small>${esc(d.takeaway)}</div>` : ""}`;
+  }
+
+  /* WhatsApp (Phase 6, part 3): who has unread messages, the messages of one chat, and the message waiting for her yes */
+  const initials = (name) => { const w = String(name).replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).filter(Boolean); return ((w[0] || "?")[0] + (w[1] ? w[1][0] : "")).toUpperCase(); };
+  function waCard(c, i) {
+    return `<div class="wa-card" style="animation-delay:${i * 60}ms"><span class="wa-av${c.group ? " grp" : ""}">${esc(initials(c.name))}</span>
+      <div><b>${esc(short(c.name, 34))}</b><small>${esc(short(c.preview || "", 56))}</small></div><em class="wa-badge">${esc(c.count)}</em></div>`;
+  }
+  function wa_overview(d) {
+    const people = d.people || [], groups = d.groups || [], chats = people.length + groups.length;
+    const none = !chats;
+    const sub = none ? `Nothing unread · I could see <b>${d.seen}</b> chats`
+      : `<b>${d.exact === false ? "at least " : ""}${d.total}</b> unread · ${plural(people.length, "person").replace("persons", "people")} · ${plural(groups.length, "group")} · of <b>${d.seen}</b> chats on screen`;
+    const section = (title, list, offset) => list.length ? `<div class="wa-sec"><small>${title}</small><div class="wa-grid">${list.map((c, i) => waCard(c, offset + i)).join("")}</div></div>` : "";
+    const latest = none && (d.latest || []).length ? `<div class="sys-note">Latest chats: ${esc(d.latest.join(", "))}</div>` : "";
+    return `<h1>WhatsApp</h1><div class="sub">${sub}</div>
+      ${d.complete === false ? `<div class="sys-note warn">Only the part of the list on screen was counted, so there may be more.</div>` : ""}
+      ${latest}${section("PEOPLE", people, 0)}${section("GROUPS", groups, people.length)}
+      ${none ? "" : `<div class="say-row"><span class="say yes">say “read them”</span><span class="say">or a name</span></div>`}`;
+  }
+  function wa_messages(d) {
+    const msgs = (d.messages || []).map((m, i) => `<div class="wa-msg ${m.side === "you" ? "you" : "them"}" style="animation-delay:${i * 120}ms">${esc(m.text)}</div>`).join("");
+    return `<h1>${esc(d.title || "Chat")}</h1><div class="sub">${plural((d.messages || []).length, "new message")}${d.group ? " · <b>group</b>" : ""}</div>
+      <div class="wa-chat">${msgs || `<div class="skeleton">No readable messages.</div>`}</div>
+      <div class="say-row"><span class="say">say “tell him …” to reply</span></div>`;
+  }
+  function wa_draft(d) {
+    return `<h1>Message for ${esc(short(d.to || "", 40))}</h1><div class="sub">Typed in WhatsApp · <b>not sent yet</b></div>
+      ${d.verified === false ? `<div class="sys-note warn">I could not confirm the text reached the box. Please check WhatsApp.</div>` : ""}
+      <div class="wa-chat"><div class="wa-msg you draft">${esc(d.text || "")}</div></div>
+      <div class="say-row"><span class="say yes">say “yes”</span><span class="say no">say “no”</span><span class="say">“drop it”</span><span class="say">“replace it with …”</span></div>`;
+  }
+
+  return { windows, confirm, status, action, explain, wa_overview, wa_messages, wa_draft };
 })();
