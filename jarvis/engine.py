@@ -1115,6 +1115,8 @@ class Jarvis:
         self.say(p.line("wa_wait", address=False))
         info = self._messenger().overview()
         rows, unread = info["rows"], info["unread"]
+        if not self.quiet:                                       # the facts behind the count (no names): what was taken for a badge
+            print(f"[whatsapp] Chats icon says {info['rail']}; badges seen: {info.get('debug')}; dropped as not real: {info.get('trimmed', 0)}", flush=True)
         self._wa_remember(rows=rows, queue=[r["name"] for r in unread], open=None,
                           counts={wa_skill._norm(r["name"]): r["unread"] for r in unread})
         log = {"chats_seen": len(rows), "unread_chats": len(unread), "unread": info["total"], "people": info["people"], "groups": info["groups"]}

@@ -727,3 +727,13 @@ draft, and edit it when she comes back with "change this / mention that", is not
 * The `[timing]` line says `brain: online` or `brain: local (why)`.
 * Key: `config/local_deepseek.yaml` (gitignored) or the environment variable `DEEPSEEK_API_KEY`. Switch off: `llm.cloud.enabled: false`.
 * 30 new tests (`tests/test_cloud.py`); 9,279 quick tests pass. Not yet tried live (needs her key).
+
+### 2026-11-25 (later): her first live test of the online brain
+* It worked: `[brain] ONLINE/LOCAL` lines show which brain answered; plain questions went online, "my ..." ones stayed local.
+* The online brain now has its own system prompt (the same persona, but 4 to 6 sentences, core idea, how it works, one example, for
+  explain/elaborate questions; `llm.cloud.max_reply_sentences: 6`, `max_tokens: 260`). The local persona is unchanged.
+* WhatsApp overview said "at least 2 unread across 2 chats" when only one chat had one message. The number on the Chats icon is now a
+  cross-check: more green badges than that number, and the weakest (unreadable first, then smallest) are dropped. A `[whatsapp]` terminal
+  line now prints the icon's number and each badge's size (no names) so the next log shows exactly what was taken for a badge.
+* Screen description sped up: the model reads 900 characters instead of 1,300 and writes at most 80 tokens (about 30 words), since
+  its speed (4 to 7 words a second at 97 percent memory) is the limit, not the text reader.

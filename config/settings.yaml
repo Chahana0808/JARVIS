@@ -51,7 +51,9 @@ llm:
   cloud:
     enabled: true
     model: deepseek-chat
-    timeout_s: 8          # if it has not answered by then, the local model answers instead
+    max_reply_sentences: 6   # online answers may be a real explanation (about 40 seconds spoken at most)
+    max_tokens: 260
+    timeout_s: 8         # if it has not answered by then, the local model answers instead
 
 home:
   city: "Vadodara"                # your home city, e.g. Vadodara. It is where "from here" trips start, and

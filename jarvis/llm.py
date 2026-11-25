@@ -70,7 +70,7 @@ _DESCRIBE_SCHEMA = {"type": "object", "properties": {"summary": {"type": "string
 _DESCRIBE_BASE = (
     "You tell a person what they are looking at on their screen, from text read off it by a text reader (it can contain small "
     "mistakes, menu words and timestamps: ignore those). Answer with JSON only: {\"summary\": ..., \"topic\": ...}. summary: speak "
-    "to the person (\"You are...\", \"It says...\"), say WHAT it is and what it is ABOUT, in at most two short sentences, under 45 "
+    "to the person (\"You are...\", \"It says...\"), say WHAT it is and what it is ABOUT, in at most two short sentences, under 30 "
     "words, for reading aloud. Interpret, do not read it out: never recite menu items, buttons, timestamps or long quotes. "
     "topic: if the screen is about a concept, subject or article the person might want explained, name it in at most six words; "
     "otherwise an empty string. "
@@ -236,6 +236,19 @@ _CLOUD_RULE = ("The request comes from speech recognition, so a word may be capi
                "one or two short spoken sentences.")
 
 
+_BREVITY = re.compile(r"Everything you say is read aloud.*?no URLs\.", re.S)
+_CLOUD_LENGTH = ("Everything you say is read aloud, so write plain spoken sentences: no lists, no markdown, no emojis, no URLs. "
+                 "For a simple factual question answer in one or two sentences. When asked to explain, elaborate, or why/how something "
+                 "works, give a real explanation of four to six sentences (80 to 110 words): the core idea first, then how or why it "
+                 "works, then one concrete example or analogy. Stay accurate; plain words, not jargon.")
+
+
+def _cloud_system(persona_prompt: str) -> str:
+    """The persona (calm, British wit) for the online brain, but with room to explain properly instead of one short sentence."""
+    base = _BREVITY.sub(lambda m: _CLOUD_LENGTH, persona_prompt.replace("{address_rule}", _NO_NAME))
+    return base + "\n" + _NOW_RULE + "\n" + _CLOUD_RULE
+
+
 class Brain:
     def __init__(self, cfg, persona):
         """cfg = the 'llm' section of settings.yaml."""
@@ -336,9 +349,9 @@ class Brain:
             system = _DESCRIBE_BASE + _DESCRIBE_KINDS.get(kind, _DESCRIBE_KINDS["other"]).replace("{title}", title or "unknown")
             reply = ollama.chat(
                 model=self.cfg.model,
-                messages=[{"role": "system", "content": system}, {"role": "user", "content": text[:1300]}],
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": text[:900]}],
                 format=_DESCRIBE_SCHEMA,
-                options={"temperature": 0.2, "num_ctx": 2048, "num_predict": 110},
+                options={"temperature": 0.2, "num_ctx": 2048, "num_predict": 80},
                 keep_alive=self.cfg.keep_alive,
             )
             data = json.loads(reply["message"]["content"])
@@ -431,21 +444,20 @@ class Brain:
         private = privacy_check(text) or ("needs her local time" if now else "")
         if self.cloud.allowed(text, needs_now=bool(now)):
             try:
-                cloud_messages = [{"role": "system", "content": self.persona.system_prompt.replace("{address_rule}", _NO_NAME)
-                                   + "\n" + _NOW_RULE + "\n" + _CLOUD_RULE}]
+                cloud_messages = [{"role": "system", "content": _cloud_system(self.persona.system_prompt)}]
                 cloud_messages.extend(self.cloud_history)
                 cloud_messages.append({"role": "user", "content": text})
                 began = time.perf_counter()
 
                 def cloud_pieces():
-                    for count, piece in enumerate(self.cloud.stream(cloud_messages, int(self.cfg.max_reply_tokens) * 2), 1):
+                    for count, piece in enumerate(self.cloud.stream(cloud_messages, int(getattr(self.cloud.cfg, "max_tokens", 260))), 1):
                         moment = time.perf_counter() - began
                         self.last_source = "online"              # (set at the first word, so the terminal can say it before the reply)
                         self.last_stats.setdefault("first_token", moment)
                         self.last_stats["tokens"], self.last_stats["gen_s"] = count, moment
                         yield piece
 
-                for sentence in sentences_from(cloud_pieces(), limit):
+                for sentence in sentences_from(cloud_pieces(), int(getattr(self.cloud.cfg, "max_reply_sentences", 6))):
                     spoken.append(sentence)
                     yield sentence
                 self.last_source = "online"

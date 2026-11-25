@@ -358,7 +358,7 @@ def test_describe_keeps_two_whole_sentences_and_a_short_topic(monkeypatch):
     monkeypatch.setattr(ollama, "chat", fake)
     out = _brain().describe("chat", "WhatsApp", "x" * 5000)
     assert out == {"summary": "You are in a group chat. They want slides.", "topic": "Group slides"}
-    assert len(sent["messages"][1]["content"]) == 1300 and sent["options"]["num_ctx"] == 2048 and sent["format"]["required"] == ["summary", "topic"]
+    assert len(sent["messages"][1]["content"]) == 900 and sent["options"]["num_ctx"] == 2048 and sent["format"]["required"] == ["summary", "topic"]
     assert "labelled 'them:'" in sent["messages"][0]["content"]
 
 
