@@ -158,7 +158,7 @@ def spoken_wake(text: str, short_names=("j", "jay")) -> tuple[str, str] | None:
         return "strong", rest
 
     # Short names. "G"/"Gee" is how the speech model often hears "J" after "Hey".
-    short = first in short_names or (greeted and first in ("g", "gee", "jae", "je"))
+    short = first in short_names or (greeted and first in ("g", "gee", "jae", "je", "jee", "jea", "jeh"))
     if not short and not greeted and first in ("hj", "heyj", "heyjay"):
         short = True
     if short:
@@ -698,10 +698,15 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     # Open apps and websites: "open whatsapp, linkedin and spotify"
     m = _OPEN.match(t)
     if m:
-        names, then = split_open_target(m.group(1))
+        target, new_chat = re.subn(r"\s+(?:(?:and|then)\s+)?(?:(?:start|begin|create|make|open|do|have)\s+(?:up\s+)?(?:a\s+)?new|for\s+(?:a\s+)?new)\s+(?:chat|conversation)$",
+                                   "", m.group(1))
+        names, then = split_open_target(target)
+        names = [re.sub(r"(?<=\S)\s+(?:on|in|with|using|through|via) (?:google )?chrome$", "", n) for n in names]   # "open chat gpt on chrome"
         args = {"names": names}
         if then:
             args["then"] = then                       # a second command to run afterwards
+        if new_chat:
+            args["new_chat"] = True                   # "open claude and start a new chat": the app opens; the new chat is hers to start
         if profile:
             args["profile"] = profile                 # which Chrome profile to open websites in
         return Command("open_apps", args, tier=1)

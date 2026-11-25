@@ -18,7 +18,7 @@ import psutil
 
 from . import router
 from .audit import AuditLog
-from .interrupt import BargeIn
+from .interrupt import BargeIn, is_stop
 from .listen import Recording, gain_for, load_vad, record_command
 from . import llm
 from .llm import Brain, BrainOffline, SkillRequested
@@ -85,6 +85,14 @@ _REPEATABLE = {"open_apps", "web_search", "travel", "time", "date", "battery", "
 # What the screen's glowing orb should be doing for each thing JARVIS reports.
 _ORB = {"starting": "thinking", "sleeping": "sleeping", "stopped": "sleeping", "wake": "listening",
         "listening": "listening", "understood": "thinking", "jarvis": "speaking"}
+
+# "send a message to <name> i will be late": words that show the end of the name and the start of the message itself.
+_MESSAGE_WORDS = re.compile(r"\b(?:i|i'?ll|i'?m|i'?ve|we|we'?ll|you|u|are|is|will|can|could|would|please|hello|hi|hey|thanks|thank|"
+                            r"happy|good|sorry|call|come|meet|let|don'?t|do|did|where|when|what|how|why)\b", re.IGNORECASE)
+
+# Words that, said while he is waiting for an answer (which profile? from where?), mean "forget it" (not "thank you", which is no answer).
+_MEANS_STOP = re.compile(r"\b(?:stop|enough|quiet|silence|pause|cancel|shush|hush|shut up|never ?mind|that will do|that'?ll do|i'?m done|"
+                         r"that'?s all)\b", re.IGNORECASE)
 
 # A sentence that stops on one of these words was cut off mid-thought (found in testing:
 # "What time will it take me to travel from here to..." and a pause while thinking).
@@ -335,19 +343,44 @@ class Jarvis:
         if self.pending is not None:                    # JARVIS asked something: this is the answer
             return self._answer_pending(text, follow_up, audio)
         heard, heard_by = text, "fast"
+        # Timing: how long each step of the understanding ladder took (printed as one [timing] line at the end).
+        steps: list[tuple[str, float]] = []
+        lap_at = started
+
+        def lap(label: str):
+            nonlocal lap_at
+            now = time.perf_counter()
+            steps.append((label, now - lap_at))
+            lap_at = now
+
+        self._chat_first = None
         self.voice.reset_interrupt()                    # a new command: forget any earlier "stop"
         cmd = self._route(heard, follow_up)
         if cmd is None:                                 # "tell me more", "how about Apple", "can I plan a trip"
             cmd = self._followup(heard, follow_up)
+        lap("rules")
 
         # An "open ..." whose app name isn't recognised may just be misheard
         # ("what you studio called" for "Visual Studio Code"): get a second opinion.
         if cmd is not None and cmd.intent == "open_apps" and audio is not None and self._unknown_apps(cmd):
             self.voice.chime("thinking")
             careful = self.stt.careful(audio)
+            lap("second-opinion(apps)")
             second = self._route(careful, follow_up)
             if (second is not None and second.intent == "open_apps"
                     and len(self._unknown_apps(second)) < len(self._unknown_apps(cmd))):
+                self.emit("heard", f"{careful}   (second opinion)")
+                heard, heard_by, cmd = careful, "careful", second
+                cmd.source = "careful"
+
+        # "close cities" (for "close settings"): when none of the named apps is open, the careful model may hear a name that is.
+        if cmd is not None and cmd.intent == "close_apps" and audio is not None and not cmd.args.get("all") and cmd.args.get("names") \
+                and not any(self.system.match(n) for n in cmd.args["names"]):
+            self.voice.chime("thinking")
+            careful = self.stt.careful(audio)
+            lap("second-opinion(close)")
+            second = self._route(careful, follow_up)
+            if second is not None and second.intent == "close_apps" and any(self.system.match(n) for n in second.args.get("names", [])):
                 self.emit("heard", f"{careful}   (second opinion)")
                 heard, heard_by, cmd = careful, "careful", second
                 cmd.source = "careful"
@@ -357,6 +390,7 @@ class Jarvis:
         if cmd is not None and cmd.intent == "web_search" and audio is not None:
             self.voice.chime("thinking")
             careful = self.stt.careful(audio)
+            lap("second-opinion(search)")
             second = self._route(careful, follow_up)
             if second is not None and second.intent == "web_search" and second.args != cmd.args:
                 self.emit("heard", f"{careful}   (second opinion, for accuracy)")
@@ -367,6 +401,7 @@ class Jarvis:
         if cmd is None and audio is not None:
             self.voice.chime("thinking")
             careful = self.stt.careful(audio)
+            lap("second-opinion")
             if router.clean(careful, follow_up):
                 if careful != heard:
                     self.emit("heard", f"{careful}   (second opinion)")
@@ -381,6 +416,7 @@ class Jarvis:
         if cmd is None and router.clean(heard, follow_up) and router.might_be_a_command(heard):
             rewrite_tried = True
             cmd = self._rewritten(heard, follow_up)
+            lap("rewrite")
             if cmd is not None:
                 heard_by = "rewritten"
 
@@ -394,7 +430,10 @@ class Jarvis:
             wants_classifier = router.has_skill_hint(heard) or (
                 router.looks_actionable(heard) and (not rewrite_tried or re.match(r"(?:open|launch|start|run)\b", router.clean(heard, follow_up))))
             cmd = self._ask_brain_to_route(heard) if wants_classifier else Command("chat", source="llm")
+            if wants_classifier:
+                lap("classifier")
 
+        decided_at = time.perf_counter()
         self.emit("understood", f"{cmd.intent} {cmd.args or ''} (via {cmd.source})")
         said = router.strip_wake_words(heard, follow_up)
         then = ""
@@ -424,6 +463,7 @@ class Jarvis:
             keep_listening = True                        # you probably have something else to say
         if cmd.intent in _REPEATABLE and "error" not in (result or {}):
             self.last_command = cmd                      # what "do it again" will redo
+        self._print_timing(steps, started, decided_at, cmd)
         self.last = self.audit.write(
             heard=heard, heard_by=heard_by, intent=cmd.intent, args=self._log_args(cmd), tier=cmd.tier,
             source=cmd.source, result=result, reply=reply, dry_run=self.dry_run,
@@ -432,6 +472,26 @@ class Jarvis:
         if then:                              # "open calculator AND calculate 5 x 5": now the second half
             return self.handle(then, follow_up=follow_up)
         return keep_listening
+
+    def _print_timing(self, steps, started: float, decided_at: float, cmd: Command):
+        """One terminal line saying where the seconds went for this command. Terminal only (not the screen, not the log)."""
+        now = time.perf_counter()
+        parts = [f"hear {self.stt_seconds:.1f}s"]
+        parts += [f"{label} {secs:.1f}s" for label, secs in steps if secs >= 0.05 or label != "rules"]
+        parts.append(f"=> understood after {decided_at - started:.1f}s")
+        first = getattr(self, "_chat_first", None)
+        if first is not None:
+            parts.append(f"chat first sentence {first:.1f}s")
+            stats = getattr(self.brain, "last_stats", None) or {}
+            if stats.get("tokens"):                              # where the model's time went: waiting to start, or writing slowly
+                rate = stats["tokens"] / max(stats["gen_s"] - stats["first_token"], 0.05) if stats["tokens"] > 1 else 0.0
+                parts.append(f"model: first word after {stats['first_token']:.1f}s, then {rate:.0f} words/s")
+            parts.append(f"memory {psutil.virtual_memory().percent:.0f}% used")
+        parts.append(f"act+speak {now - decided_at:.1f}s")
+        parts.append(f"total {now - started:.1f}s")
+        self.last_timing = " | ".join(parts)
+        if not self.quiet:
+            print(f"[timing] {self.last_timing}  ({cmd.intent}, via {cmd.source})", flush=True)
 
     def _rewritten(self, text: str, follow_up: bool = False) -> Command | None:
         """The language model's "say it another way" (see llm.Brain.rewrite). Only commands that are safe to reach this way are
@@ -444,6 +504,12 @@ class Jarvis:
             return None
         cmd = router.route_rules(said, follow_up=True)
         if cmd is None or cmd.intent not in _REWRITE_OK or (cmd.intent == "close_apps" and cmd.args.get("all")):
+            return None
+        # The model once turned "what's my volume" into "set the volume to 50" and changed it. A level is only ever set when the
+        # person actually said a number or a level word.
+        if cmd.intent == "volume" and cmd.args.get("action") == "set" and not re.search(
+                r"\d|\b(?:max|maximum|full|half|zero|minimum|min|hundred|fifty|twenty|thirty|forty|sixty|seventy|eighty|ninety|ten)\b",
+                text.lower()):
             return None
         self.emit("heard", f"{said}   (understood as)")
         cmd.source = "llm"
@@ -507,6 +573,8 @@ class Jarvis:
                     # into it, which JARVIS can't do yet. Say so instead of searching Google.
                     reply += " " + p.line("no_search_in_app", app=opened[-1], address=False)
                     then = ""
+                if cmd.args.get("new_chat") and opened:
+                    reply += " " + p.line("no_new_chat", app=opened[-1], address=False)
         elif cmd.intent == "web_search":
             site, query = cmd.args["site"], cmd.args["query"]
             url = web.search_url(site, query)
@@ -818,6 +886,7 @@ class Jarvis:
         what about; a search: what was searched and what it says) and offers to explain the topic; only "word for word" reads the
         exact text. The log keeps the app's name and a word count, never the text."""
         p, mode, asked = self.persona, cmd.args.get("mode", "describe"), cmd.args.get("app")
+        began = time.perf_counter()
         candidates = self._screen_targets(asked)
         if not candidates and (asked or not self.dry_run):
             if asked and self.system.match(asked):                   # open, but it is the terminal or the JARVIS screen
@@ -834,6 +903,7 @@ class Jarvis:
         if page is None:
             return p.line("screen_failed", address=False), {"error": "no_window"}
         name = target["name"] if target else "the screen"
+        captured = time.perf_counter()
         if page["words"] < 4 and len(page.get("raw", [])) < 4:
             return p.line("screen_empty", app=name, address=False), {"app": name, "words": 0}
         log = {"app": name, "words": page["words"], "mode": mode}
@@ -844,6 +914,10 @@ class Jarvis:
                 seen = self.brain.describe(info["kind"], info["title"], info["text"])
             except BrainOffline:
                 seen = {"summary": "", "topic": ""}
+            if not self.quiet:                                       # where the seconds went (the [timing] line only has the total)
+                described = time.perf_counter()
+                print(f"[timing] screen: capture + read the text {captured - began:.1f}s | the model's interpretation "
+                      f"{described - captured:.1f}s ({page['words']} words in)", flush=True)
             if seen["summary"]:
                 self.say(seen["summary"])
                 topic = info["hint"] or seen["topic"]
@@ -975,11 +1049,40 @@ class Jarvis:
                 return self._wa_read(cmd.args.get("who"), cmd.args.get("mode", "read"))
             return self._wa_reply(cmd.args, heard)
         except wa_skill.WhatsAppError as exc:
+            if exc.kind == "not_open" and not self._wa_opening:          # not running: open it, wait for it, and carry on
+                self._wa_opening = True
+                try:
+                    if self._open_whatsapp():
+                        return self._whatsapp(cmd, heard)
+                finally:
+                    self._wa_opening = False
             return self._wa_failed(exc, cmd)
         except screen.ScreenError:
             reply = p.line("wa_failed", address=False)
             self.say(reply)
             return reply, {"error": "screen", "_spoken": True}
+
+    _wa_opening = False
+
+    def _open_whatsapp(self) -> bool:
+        """WhatsApp is not running and she asked about it: start it and wait (up to about 12 seconds) until its window is there."""
+        opened, _missing, _sites = open_apps_split(["whatsapp"], self.apps, self.dry_run)
+        if not opened:
+            return False
+        self.say(self.persona.line("wa_opening", address=False))
+        if self.dry_run:
+            return True
+        for _ in range(12):
+            time.sleep(1.0)
+            try:
+                self._messenger().window()
+                break
+            except wa_skill.WhatsAppError:
+                continue
+        else:
+            return False
+        time.sleep(2.5)                                          # (the window is up, but its chat list needs a moment to load)
+        return True
 
     def _wa_failed(self, exc, cmd: Command, name: str | None = None):
         """A WhatsApp problem, said plainly. 'ambiguous' becomes a question: which one?"""
@@ -1095,8 +1198,12 @@ class Jarvis:
             split = wa_skill.split_name_and_text(rest, names)
             if any(wa_skill.name_score(rest, n) >= 94 for n in names):         # "message rahul verma": all of it is a name
                 who, text = rest, None
+            elif split and args.get("explicit") and len(split[1].split()) < 2:
+                who, text = rest, None                                         # "send a message to sam bhatt": one stray word is part of the name
             elif split:
                 who, text = split
+            elif args.get("explicit") and not _MESSAGE_WORDS.search(rest):
+                who, text = rest, None                                         # "send a message to uncle joe": no such chat visible, still a name
             elif len(rest.split()) >= 3:
                 who, text = rest.split()[0], " ".join(rest.split()[1:])
         if text and heard:                                                         # her own words, capitals and punctuation, not the cleaned sentence
@@ -1113,6 +1220,8 @@ class Jarvis:
             return "(asked what to say)", {"_spoken": True}
         if not who or not text:
             self.say(p.line("wa_who", address=False))
+            if text:                                                               # the message is known, the chat is not: the next words name it
+                self.pending = {"kind": "wa_whom", "text": text, "tries": 0}
             return "(asked who to message)", {"_spoken": True}
         text = wa_skill.tidy_message(text)
         self.say(p.line("wa_typing", address=False))
@@ -1177,12 +1286,29 @@ class Jarvis:
                 else:
                     self.say(p.line("wa_what_say", address=False))
                 return True
+            if (again := router.parse_whatsapp(t)) is not None and again.intent == "wa_reply" and (again.args.get("who") or again.args.get("rest")):
+                self.pending = None                              # she said the whole command again ("send a message to Sam"): not a message
+                return self.handle(text, None, follow_up)
             said_text = text.strip()
             if (given := router.parse_whatsapp_context(t)) and given.intent == "wa_reply" and given.args.get("text"):
                 said_text = wa_skill.raw_message(text, given.args["text"])        # "reply it's going good" -> "it's going good"
             self.pending = None
             reply, result = self._whatsapp(Command("wa_reply", {"who": pending["name"], "text": said_text}, tier=2))
             self.last = self.audit.write(heard="(a message to type)", intent="wa_reply", args={"text_chars": len(text)}, tier=2,
+                                         result={k: v for k, v in result.items() if k != "_spoken"}, reply=reply, dry_run=self.dry_run)
+            return True
+        if kind == "wa_whom":                                    # "Which chat is it for?": the answer is a name
+            if _WA_NO.fullmatch(t) or _WA_DROP.fullmatch(t) or not t:
+                self.pending = None
+                self.say(p.line("cancel", address=False))
+                return True
+            if self._route(text, follow_up) is not None:         # a whole new command is not a name
+                self.pending = None
+                return self.handle(text, None, follow_up)
+            who = re.sub(r"\s+(?:on|in) whatsapp$", "", re.sub(r"^(?:to|for|it'?s for|it is for|send it to|tell)\s+", "", t)).strip()
+            self.pending = None
+            reply, result = self._whatsapp_safe(Command("wa_reply", {"who": who, "text": pending["text"]}, tier=2))
+            self.last = self.audit.write(heard="(a chat name)", intent="wa_reply", args={"text_chars": len(pending["text"])}, tier=2,
                                          result={k: v for k, v in result.items() if k != "_spoken"}, reply=reply, dry_run=self.dry_run)
             return True
         if kind == "wa_pick":
@@ -1390,6 +1516,21 @@ class Jarvis:
             if mode == "playing":
                 return (p.line("now_playing", address=False, **playing) if playing else p.line("now_playing_none", address=False),
                         {"playing": playing})
+            if mode == "chrome":                        # "how many Chrome profiles are open": a Chrome window's title ends with its profile
+                titles = [t for x in visible if x["exe"] == "chrome" for t in x["titles"]]
+                if not titles:
+                    return p.line("chrome_none", address=False), {"chrome_windows": 0}
+                profiles: list[str] = []
+                for t in titles:
+                    found = re.search(r"\s[-–—]\sGoogle Chrome(?:\s[-–—]\s(?P<who>.+))?$", t)
+                    who = (found.group("who") if found else None) or "the main profile"
+                    if who not in profiles:
+                        profiles.append(who)
+                windows = self._plural(len(titles), "window")
+                if len(profiles) == 1:
+                    return p.line("chrome_profiles_one", windows=windows, address=False), {"chrome_windows": len(titles), "profiles": 1}
+                return (p.line("chrome_profiles", windows=windows, count=f"{len(profiles)} profiles", names=join_names(profiles), address=False),
+                        {"chrome_windows": len(titles), "profiles": len(profiles)})
             if mode == "front":
                 front = next((x for x in visible if x["front"]), visible[0] if visible else None)
                 if front is None:
@@ -1487,6 +1628,9 @@ class Jarvis:
             if a.get("action") == "set" and int(a.get("level") or 0) > 100:       # "volume 240" (misheard 40?): never a blast
                 return p.line("volume_range", address=False), {"declined": "volume_range"}
             res = ctl.volume(a["action"], int(a.get("steps", 5)), a.get("level"))
+            if res.get("unreadable"):                                              # "what's my volume", but Windows won't say
+                self.emit("note", f"volume: could not read the level ({ctl.last_error or 'no reason given'})")
+                return p.line("volume_unknown", address=False), res
             if res.get("keys"):                                                    # Windows' audio was unreachable: say why in the log
                 self.emit("note", f"volume: Windows' audio could not be used ({ctl.last_error or 'no reason given'}); used the volume keys")
             if res.get("level") is not None:                   # Windows told us the real level
@@ -1574,6 +1718,8 @@ class Jarvis:
         if not targets:
             if a.get("all"):
                 return p.line("close_all_none", address=False), {"closed": []}
+            self.emit("note", f"close: nothing matched {missing}; the apps I can see are {[x['name'] for x in apps]} "
+                              "(a window that Windows has hidden or parked is not counted)")
             return p.line("close_none", name=(missing or ["that"])[0], address=False), {"error": "not_open", "missing": missing}
         if not closable:
             return (p.line("close_protected", apps=join_names([x["name"] for x in kept]), address=False),
@@ -1807,6 +1953,10 @@ class Jarvis:
             return self._answer_explain(text, follow_up)
         if str(pending.get("kind", "")).startswith("wa_"):
             return self._answer_wa(text, follow_up)
+        if _MEANS_STOP.search(text) and is_stop(text):    # "stop", "that's enough", "never mind" while he waits for a profile or a place
+            self.pending = None
+            self.say(self.persona.line("cancel", address=False))
+            return True
         if pending.get("kind") == "origin":
             return self._answer_origin(text, follow_up, audio)
         if pending.get("kind") != "query":
@@ -1886,6 +2036,8 @@ class Jarvis:
         that you were really asking for a skill, e.g. "time"; nothing has been said yet then.
         """
         name = self.persona.maybe_name()                 # usually None: most replies carry no name
+        chat_started = time.perf_counter()
+        self._chat_first = None                          # seconds until the first sentence was written (for [timing])
         if not self.brain.is_loaded():
             self.say(self.persona.line("thinking", address=False))   # covers the seconds the model needs to load
         spoken: list[str] = []
@@ -1896,6 +2048,8 @@ class Jarvis:
             # and dealt with below rather than raised.
             try:
                 for sentence in self.brain.chat(text, name, now=self._now_note() if _TIME_TALK.search(text) else ""):
+                    if self._chat_first is None:
+                        self._chat_first = time.perf_counter() - chat_started
                     self.emit("jarvis", sentence)
                     spoken.append(sentence)
                     yield sentence

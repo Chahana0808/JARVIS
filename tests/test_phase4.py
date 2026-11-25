@@ -515,6 +515,35 @@ def test_volume_in_the_engine(jarvis):
     assert said(jarvis)[-1] in jarvis.persona.lines["volume_range"]
 
 
+def test_asking_the_volume_reads_it_and_never_sets_it(jarvis):
+    jarvis.handle("what's my volume")
+    assert jarvis.last["intent"] == "volume" and "percent" in said(jarvis)[-1]
+    assert not [c for c in jarvis.system.api.calls if c[0] == "volume" and c[1] == "set"]
+
+
+def test_asking_the_volume_when_windows_will_not_say_does_not_press_keys():
+    class NoAudio(FakeApi):
+        def volume(self, action, level=None):
+            raise OSError("no audio service")
+
+    c = SystemControl({}, api=NoAudio(DESKTOP))
+    assert c.volume("get") == {"action": "get", "level": None, "muted": None, "unreadable": True}
+    assert c.api.calls == []                                                    # not a single volume key
+
+
+def test_a_rewrite_never_sets_a_volume_nobody_asked_for(jarvis):
+    jarvis.brain.rewrite = lambda text: "set the volume to 50"
+    assert jarvis._rewritten("how much is my loudness") is None
+    assert jarvis._rewritten("put the loudness to 50") is not None
+
+
+def test_powershell_errors_are_shown_without_the_xml_wrapper():
+    from jarvis.skills.system import _clean_error
+    wrapped = ('#< CLIXML\n<Objs><Obj S="progress"><TN><T>System.Management.Automation.PSCustomObject</T></TN></Obj>'
+               '<S S="Error">Add-Type : Cannot add type._x000D__x000A_</S></Objs>')
+    assert _clean_error(wrapped) == "Add-Type : Cannot add type."
+
+
 def test_a_folder_is_opened_by_name(jarvis):
     jarvis.handle("open file explorer and open pictures folder in it")
     assert jarvis.last["intent"] == "open_folder" and jarvis.last["result"] == {"folder": "pictures"}
@@ -540,3 +569,68 @@ def test_every_new_persona_line_exists_and_fills_in():
         for _ in range(6):
             line = persona.line(key, address=False, **fill)
             assert line and "{" not in line, (key, line)
+
+
+# ------------------------------------------------------------------ C's second live test
+def test_how_many_chrome_profiles_are_open(jarvis):
+    jarvis.system = control(DESKTOP + [(20, "Maps - Google Chrome - Work", "chrome"), (21, "Inbox - Google Chrome - Work", "chrome")], front=3)
+    jarvis.handle("how many chrome profiles are open")
+    assert jarvis.last["intent"] == "windows" and jarvis.last["result"]["profiles"] == 2
+    assert "Work" in said(jarvis)[-1] and "3 windows" in said(jarvis)[-1]
+
+
+def test_one_chrome_profile_and_none(jarvis):
+    jarvis.system = control(DESKTOP, front=3)
+    jarvis.handle("which chrome profiles are open")
+    assert said(jarvis)[-1] in [l.format(windows="1 window") for l in jarvis.persona.lines["chrome_profiles_one"]]
+    jarvis.system = control([(5, "Soul_Projects - Visual Studio Code", "Code")], front=5)
+    jarvis.handle("how many chrome windows are open")
+    assert said(jarvis)[-1] in jarvis.persona.lines["chrome_none"]
+
+
+@pytest.mark.parametrize("spoken,names,new_chat", [
+    ("open claude and start a new chat", ["claude"], True), ("open claude for a new chat", ["claude"], True),
+    ("open cloud and start a new chat", ["cloud"], True), ("open chat gpt on chrome", ["chat gpt"], False),
+    ("open chatgpt", ["chatgpt"], False)])
+def test_open_an_app_with_a_new_chat_or_on_chrome(spoken, names, new_chat):
+    from jarvis.router import route_rules
+    c = route_rules(spoken)
+    assert c.intent == "open_apps" and c.args["names"] == names and bool(c.args.get("new_chat")) == new_chat
+
+
+def test_asking_to_stop_while_he_waits_for_a_profile_cancels_the_question(jarvis):
+    jarvis.pending = {"kind": "profile", "tries": 0, "finish": lambda profile: ("never", {})}
+    for word in ("stop", "that's enough", "never mind", "enough"):
+        jarvis.pending = {"kind": "profile", "tries": 0, "finish": lambda profile: ("never", {})}
+        jarvis.handle(word)
+        assert jarvis.pending is None and said(jarvis)[-1] in jarvis.persona.lines["cancel"]
+
+
+def test_close_all_chrome_profiles_means_chrome():
+    c = control()
+    assert [a["name"] for a in c.match("all chrome profiles")] == ["Google Chrome"]
+    assert [a["name"] for a in c.match("every chrome window")] == ["Google Chrome"]
+
+
+def test_an_open_settings_window_is_listed_and_can_be_closed():
+    c = control(DESKTOP + [(30, "Settings", "ApplicationFrameHost")])
+    assert [a["name"] for a in c.match("settings")] == ["Settings"]
+
+
+def test_when_windows_audio_class_is_missing_the_keys_are_used_without_trying_again():
+    calls = []
+
+    class NoClass(FakeApi):
+        def volume(self, action, level=None):
+            calls.append(action)
+            raise OSError('Retrieving the COM class factory failed: 80040154 Class not registered')
+
+    c = SystemControl({}, api=NoClass(DESKTOP))
+    assert c.volume("set", level=30)["keys"] is True and len(calls) == 1
+    assert c.volume("up", 2)["keys"] is True and c.volume("get")["unreadable"] is True
+    assert len(calls) == 1                                                       # PowerShell is not tried a second time
+
+
+def test_hey_jee_wakes_him():
+    from jarvis.router import spoken_wake
+    assert spoken_wake("Hey Jee!") == ("weak", "")

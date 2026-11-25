@@ -56,7 +56,8 @@ class FakeWhatsApp:
         if self.search:
             chats = [{"name": n, "preview": "", "time": "Mon", "unread": 0} for n in self.hidden if self.search.lower() in n.lower()]
         rail = sum(1 for c in self.chats if c.get("unread")) or None
-        return wa.build_page(chats, self.view(), rail=rail, unreadable={i for i, c in enumerate(self.chats) if c["name"] in self.unreadable})
+        return wa.build_page(chats, self.view(), rail=rail, unreadable={i for i, c in enumerate(self.chats) if c["name"] in self.unreadable},
+                             searching=self.search or None)
 
     def open_by_name(self, name):
         self.open, self.draft, self.search = name, "", ""
@@ -98,6 +99,8 @@ class SmartHands(hands.DryHands):
     def press(self, combo):
         super().press(combo)
         app = self.app
+        if combo == "escape" and app.focus == "search":
+            app.search = ""
         if combo == "ctrl+a":
             app.selected = True
         elif combo == "backspace" and app.selected:
@@ -1215,3 +1218,88 @@ def test_the_typed_text_is_tidied_the_way_a_person_would_write_it(said, typed):
 ])
 def test_the_chat_named_at_the_end_of_a_message_is_peeled_off(text, names, expected):
     assert wa.peel_recipient(text, names) == expected
+
+
+# ------------------------------------------------------------------ C's second live test (search left typed, links, names, not open)
+def test_a_search_left_in_the_box_is_cleared_before_the_overview_counts():
+    app = FakeWhatsApp(hidden={"Sam Smith": {"subtitle": "online", "divider": None, "messages": [("them", "hi")]}})
+    app.search, app.focus = "sam", "search"                              # she had searched a name and left it there
+    out = _messenger(app).overview()
+    assert app.search == "" and ("press", "escape") in app.hands.calls
+    assert out["total"] == 10 and [r["name"] for r in out["unread"]] == ["Sam", "Study group", "Rahul Verma", "Cricket gang"]
+
+
+def test_a_clean_chat_list_is_never_clicked_for_the_search_check():
+    app = FakeWhatsApp()
+    _messenger(app).overview()
+    assert app.hands.calls == []
+
+
+def test_search_results_are_recognised_by_their_sections():
+    app = FakeWhatsApp()
+    app.search = "x"
+    assert wa.parse(app.read(1))["search_active"] is True
+    app.search = ""
+    assert wa.parse(app.read(1))["search_active"] is False
+
+
+@pytest.mark.parametrize("raw,spoken", [
+    ("Someone shared this https://www.instagram.com/reel/AbC123/?utm=1", "an Instagram reel"),
+    ("Cricket highlights www.youtube.com/watch?v=xyz", "a YouTube link"),
+    ("Title of a page example.com https://example.com/a/b", "a link"),
+    ("Notes: https://docs.google.com/document/d/1", "a Google Docs link"),
+    ("Go check it", "Go check it"),
+    ("I will be there at 5.30 sharp", "I will be there at 5.30 sharp"),
+])
+def test_a_web_link_is_described_not_read_out(raw, spoken):
+    assert wa.link_summary(raw) == spoken
+
+
+def test_a_chat_with_a_link_is_read_as_a_link():
+    app = FakeWhatsApp()
+    app.conv["Sam"]["messages"] = [("them", "Look at this https://www.instagram.com/reel/Zz9/?igsh=abc"), ("them", "Go check it")]
+    app.conv["Sam"]["divider"] = 0
+    chat = _messenger(app).read_chat("sam")
+    assert [m["text"] for m in chat["messages"]] == ["an Instagram reel", "Go check it"]
+
+
+def test_whatsapp_not_running_is_opened_not_refused(jarvis):
+    jarvis.system = control(DESKTOP, front=3)
+    jarvis.handle("analyze my whatsapp")
+    assert any(line in said(jarvis) for line in jarvis.persona.lines["wa_opening"])           # he says he is opening it (dry run: nothing starts)
+    assert said(jarvis)[-1] in jarvis.persona.lines["wa_not_open"]                            # and still fails plainly if it never appears
+
+
+def test_send_a_message_to_a_name_asks_what_to_say_and_a_stray_word_is_not_the_message(jarvis):
+    jarvis.handle("send a message to sam bat")                                                # (a misheard surname: not "Sam" + the text "bat")
+    assert jarvis.pending and jarvis.pending["kind"] == "wa_compose"
+    jarvis.pending = None
+    jarvis.handle("send a message to uncle joe")                                              # no such chat in view: still a name
+    assert jarvis.pending["kind"] == "wa_compose" and jarvis.pending["name"] == "uncle joe"
+    assert said(jarvis)[-1] in jarvis.persona.lines["wa_what_say"]
+
+
+def test_saying_the_whole_command_again_is_not_typed_as_the_message(jarvis):
+    jarvis.handle("send a message to uncle joe")
+    jarvis.handle("send a message to uncle joe on whatsapp")
+    assert jarvis.app.draft == "" and "Send a message" not in " ".join(said(jarvis))
+
+
+def test_a_message_without_a_chat_asks_which_chat_and_the_next_words_name_it(jarvis):
+    jarvis.app.open = "Mom"
+    jarvis.wa = None
+    jarvis.handle("tell him i will be late")
+    if jarvis.pending and jarvis.pending["kind"] == "wa_whom":
+        jarvis.handle("sam")
+        assert jarvis.app.draft == "I will be late" and jarvis.pending["kind"] == "wa_draft"
+
+
+@pytest.mark.parametrize("preview,group", [
+    ("Priya: lab moved to Friday", True), ("~ Rahul Kumar: see you there", True), ("You: ok", True),
+    ("+91 98765 43210: hello everyone", True), ("Anil Kumar Shah Jr: on my way", True),
+    ("Priya added you", True), ("Messages to this group are now secured with end-to-end encryption", True),
+    ("Sam left the group", True), ("You were added", True),
+    ("Can you send the notes today?", False), ("Call me when free", False), ("Okay", False),
+    ("https://example.com/a", False), ("Okay, see you at 5:30 then", False)])
+def test_a_group_is_told_from_a_person_by_its_last_message_line(preview, group):
+    assert wa.is_group_preview(preview) is group

@@ -52,7 +52,8 @@ class WakeDetector:
 
         # --- the spoken-name check (way 3) ---
         self.spoken_names = bool(getattr(cfg, "spoken_names", True)) and verify is not None
-        self.short_names = [str(n).lower() for n in getattr(cfg, "short_names", ["j", "jay"])]
+        self.short_names = sorted({str(n).lower() for n in getattr(cfg, "short_names", ["j", "jay"])}
+                                  | {"jey", "jaye", "jaay", "jah", "jaya"})   # (more ways the speech model writes a lone "J")
         self.max_sentence_s = float(getattr(cfg, "spoken_max_seconds", 6))
         self.vad = load_vad() if self.spoken_names else None
         self.vad_threshold = 0.5
@@ -183,8 +184,11 @@ class WakeDetector:
             return None                                # a click or cough, or we checked a second ago
         self._last_check_frame = self._frames_seen
         audio = np.concatenate(frames).astype(np.float32) / 32768.0
-        found = router.spoken_wake(self.verify(audio) or "", self.short_names)
+        heard = self.verify(audio) or ""
+        found = router.spoken_wake(heard, self.short_names)
         if found is None:
+            if 0 < len(heard.split()) <= 2 and speech_s < 1.5:           # a very short sound that was not taken for his name:
+                print(f"[wake?] heard {heard!r}: not taken for my name", flush=True)   # shows what a lone \"J\" was written as
             return None                                # not for JARVIS: forgotten immediately
         self.spoken_kind, self.spoken_rest = found
         self.spoken_audio = audio

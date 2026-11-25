@@ -685,3 +685,28 @@ edges, all fixed the same evening (names and messages in her log are not copied 
 * **A test bug found on the way:** the fake WhatsApp's conversations were shared between tests, which had hidden the first bug above; now copied.
 * Not ours to fix in code: "Yes, we did" heard for "Yes, read it", a stray "Thank you" in the room stopped him once, "Write" heard as "Right".
 * 9,072 quick tests pass (about 450 for WhatsApp); 13 slow tests pass.
+
+**Phase 6, second live test and timing logs (2026-11-25).** She asked where the seconds go, so every command now prints one `[timing]` line (terminal only): hearing, the
+rules, any second opinion / rewrite / classifier, time to understand, chat first sentence and the model's first-word delay and speed, memory, speaking and total; reading
+the screen prints its own split. Her long log showed: hearing 0.5-1.1 s; a second opinion adds 2-3.6 s on every sentence the rules miss; chat replies often
+started in 7-13 s (was 1-3 s early on; cause not yet known: memory at 82-95 percent, or Ollama re-reading its prompt); one question ran three model calls in a row (35 s).
+* **Fixed:** "what's my volume" was rewritten into "set the volume to 50" and changed it (now its own rule; a rewrite can never set a level she did not say; an unreadable
+  level is said, no keys pressed; PowerShell's XML error wrapper no longer hides the real reason). "Tell me about my system" gives the status. "Stop / that's enough / never
+  mind" cancels a pending question (profile, place). ChatGPT spellings and "cloud" for Claude; "on Chrome" ignored; "open Claude and start a new chat" is no WhatsApp command.
+  WhatsApp: a search left typed is cleared before counting; WhatsApp is opened if it is not running; links are described ("an Instagram reel"), never read out; "send a message
+  to <name>" asks what to say instead of typing a stray word, and "Which chat is it for?" now waits for the name; groups are recognised from more last-message shapes
+  (four-word senders, phone numbers, "X added you", "messages to this group..."). "How many Chrome profiles are open" counts Chrome windows by profile name.
+* **Diagnostics only (could not reproduce):** Settings not seen by "close settings" (Windows hides a parked Settings window; the log now lists what he can see), a lone "Jay"
+  not waking him (the log prints what Whisper wrote), the volume read failure (real error now shown).
+* **Limits said plainly:** he cannot see pictures ("2 images"); a group whose last line has no sender and no system wording still looks like a person.
+* 9,245 quick tests pass. Not yet re-tried live; checklist: `docs/PHASE6_RETEST_CHECKLIST.md`.
+
+**Third live test, same day (2026-11-25, evening).** Better than before. From her log (no names kept):
+* **Volume cannot be read on her laptop:** the Windows audio class (MMDeviceEnumerator, 0x80040154 "class not registered") is missing from the registry, and the DLL
+  will not supply it either, so no exact level can be read or set. He now remembers that and uses the volume keys at once (no slow PowerShell try each time); "what's my volume" says so.
+* **Settings was invisible to "close settings":** the title "Settings" was on the skip list. Removed (parked Settings windows are cloaked and skipped anyway). "Close all
+  Chrome profiles" means Chrome. A "close <app>" that matches nothing now gets the careful model's second opinion ("cities" for "settings").
+* "Hey Jee" now wakes him. Screen reading of a web page or other window feeds the model 800 characters instead of 1,100 (it took 6-18 s; chat text stays 1,300).
+* **Speed, as measured:** on battery with memory at 90-96 percent the model wrote 4-7 words a second (about 10 plugged in); chat replies took 10-21 s. The second opinion
+  cost 2.2-4.9 s on most chat questions and helped on perhaps four in ten. Nothing else was sped up; a decision for her (see the summary).
+* 9,249 quick tests pass.

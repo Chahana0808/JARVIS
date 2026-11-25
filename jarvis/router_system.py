@@ -194,6 +194,12 @@ def parse_volume(t: str):
         return Command("volume", {"action": "mute"}, tier=1)
     mentions = re.search(r"\b(?:volume|sound|audio)\b", t)
     loudness = re.search(r"\bvolume\b", t)
+    # A question, not an order: "what's my volume", "how loud is it", "how much is the volume", "check the volume level".
+    if re.search(r"\b(?:volume|sound level|how loud)\b", t) and not re.search(
+            r"\d|\b(?:up|down|louder|quieter|softer|increase|decrease|raise|lower|reduce|boost|crank|max|maximum|full|half|zero|"
+            r"minimum|min|set|make|turn|put|change|news|weather|market|of a|of an|of the|sphere|cylinder|cone|cube|box|tank)\b", t) and re.search(
+            r"\b(?:what|what's|whats|how|check|tell|current|level|status|is|are|show)\b", t):
+        return Command("volume", {"action": "get"})
     if loudness and not re.search(r"\b(?:news|weather|market|of a|of the|sphere|cylinder|cone|cube)\b", t):
         if m := re.search(r"\bvolume (?:to |at |of |by )?(?:the )?(?P<w>max|maximum|full|half|zero|minimum|min)\b|"
                           r"\b(?P<w2>max|maximum|full|half|zero|minimum|min) volume\b|\bvolume to the (?P<w3>max)\b", t):
@@ -327,6 +333,9 @@ def parse_system(t: str):
                  r"\bwhat am i (?:looking at|doing|working on)\b|\bwhat(?:'s| is) (?:on|in) (?:my |the )?(?:screen|front|foreground)\b|"
                  r"\b(?:which|what) (?:window|app|program) (?:am i )?(?:in|using)\b", t):
         return Command("windows", {"mode": "front"})
+    if re.search(r"\b(?:how many|which|what|list|show|tell me)\b.*\bchrome\b.*\b(?:profiles?|windows?|accounts?)\b.*\b(?:open|running|opened|active|in use)\b|"
+                 r"\bhow many (?:chrome )?profiles\b.*\b(?:open|running|opened|active|in use)\b|\bwhich (?:chrome )?profiles? (?:is|are) (?:open|running|in use|active)\b", t):
+        return Command("windows", {"mode": "chrome"})
     if re.search(r"\b(?:what|which)\b.*\b(?:apps?|windows?|programs?|applications?)\b.*\b(?:open|running|opened)\b|"
                  r"\bwhat(?:'s| is| do i have| have i got| all is| all's)? ?(?:currently |now )?(?:open|running)\b|\bwhat am i running\b|"
                  r"\b(?:show|list|tell) (?:me )?(?:all )?(?:the |my )?(?:open |running )?(?:apps|windows|programs)\b|"
@@ -352,7 +361,9 @@ def parse_system(t: str):
                 return Command("close_apps", {"names": names, "all": False}, tier=1)
     # Laptop status
     if re.search(r"\bsystem (?:status|info|information|health|stats|report|check)\b|\bhow(?:'s| is) (?:my |the )?(?:laptop|computer|pc|system|machine)\b|"
-                 r"\b(?:laptop|computer|pc) (?:status|health|performance)\b|\b(?:check|look at|test|scan) (?:on )?(?:my |the )(?:laptop|computer|pc|system|machine)\b", t):
+                 r"\b(?:laptop|computer|pc) (?:status|health|performance)\b|\b(?:check|look at|test|scan) (?:on )?(?:my |the )(?:laptop|computer|pc|system|machine)\b|"
+                 r"\b(?:tell me about|what about|info(?:rmation)? (?:on|about)|details (?:of|on|about)|give me|show me|what(?:'s| is)) (?:my |the )?(?:system|laptop|computer|pc|machine)\b(?! (?:settings|volume|screen))|"
+                 r"^(?:my |the )?system$|\b(?:my|the) (?:system|laptop|computer|pc|machine)(?:'s)? (?:details|stats|state|condition|specs)\b", t):
         return Command("status", {"focus": "all"})
     thing = re.search(r"\b(?:storage|disk space|disk|hard (?:drive|disk)|ssd|drive space|ram|memory|cpu|processor|free space|space)\b", t)
     cue = re.search(r"\b(?:how much|how is|how are|how's|how full|how busy|how hard|check|look(?:ing)? at|what(?:'s| is)|show|tell me|any|is my|usage|"

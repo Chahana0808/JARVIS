@@ -196,7 +196,12 @@ def badges_in_bmp(data: bytes, width: int, height: int) -> list[dict]:
 # ------------------------------------------------------------------ the chat list
 TIME_RE = re.compile(r"^(?:\d{1,2}[:.]\d{2}\s?(?:am|pm)?|yesterday|today|(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?"
                      r"|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$", re.I)
-_GROUP_PREVIEW = re.compile(r"^(?:~\s*)?(?P<who>[^\W\d_][\w.'’-]*(?: [\w.'’-]+){0,2}):\s+\S")
+_GROUP_PREVIEW = re.compile(r"^(?:~\s*)?(?P<who>(?:[^\W\d_]|\+\d)[\w.'’-]*(?: [\w.'’-]+){0,3}):\s+\S")
+# Messages WhatsApp itself writes in a group's last-message line (nobody is named in front of them).
+_GROUP_SYSTEM = re.compile(r"\b(?:added you|added \S+|removed \S+|left the group|joined (?:using|via|the group|from)|"
+                           r"(?:created|changed) (?:this )?(?:the )?group|changed the (?:group|subject|icon|description)|"
+                           r"messages (?:to|in) this group|you were added|you're now an admin|is now an admin|"
+                           r"(?:new )?members? (?:joined|added)|invite link|group (?:icon|description|name))\b", re.I)
 _NOT_A_SENDER = {"http", "https", "www", "ftp"}
 
 
@@ -210,6 +215,8 @@ def _centre(line: dict) -> float:
 
 def is_group_preview(preview: str) -> bool:
     """A group's last message reads 'Sender: text'; a one-to-one chat's reads just the text."""
+    if _GROUP_SYSTEM.search(preview or ""):
+        return True
     m = _GROUP_PREVIEW.match(preview or "")
     return bool(m) and m.group("who").lower() not in _NOT_A_SENDER and not TIME_RE.match(m.group("who"))
 
@@ -266,7 +273,28 @@ def find_search_box(lines: list[dict], size: tuple[int, int], pane_right: int) -
     for ln in lines:
         if ln["y"] < 0.25 * size[1] and ln["x"] < (pane_right or size[0]) and re.search(r"search", ln["t"], re.I):
             return int((ln["x"] + ln["r"]) / 2), int(_centre(ln))
+    # With a name typed in the box the placeholder ("Search or start a new chat") is gone: the box is the line under the title.
+    typed = [ln for ln in lines if 0.10 * size[1] <= ln["y"] < 0.18 * size[1] and 0.06 * size[0] <= ln["x"] < (pane_right or 0.4 * size[0])]
+    if typed:
+        ln = min(typed, key=lambda ln: ln["x"])
+        return int((ln["x"] + ln["r"]) / 2), int(_centre(ln))
     return None
+
+
+_SEARCH_SECTION = re.compile(r"^(?:contacts|groups in common|contacts and groups|messages|search results|chats in common)$", re.I)
+
+
+def search_active(lines: list[dict], size: tuple[int, int], pane_right: int) -> bool:
+    """True if something is typed in the chat list's search box: the list then shows search results (sections such as 'Contacts' and
+    'Groups in common', or a second 'Chats' heading below the box), not C's own chats."""
+    limit = pane_right or 0.42 * size[0]
+    for ln in lines:
+        if ln["x"] >= limit or ln["y"] < 0.15 * size[1]:
+            continue
+        text = _clean(ln["t"])
+        if _SEARCH_SECTION.match(text) or (text.lower() == "chats" and ln["y"] > 0.18 * size[1]):
+            return True
+    return False
 
 
 # ------------------------------------------------------------------ the open chat
@@ -274,6 +302,28 @@ _NOISE = re.compile(r"^(?:today|yesterday|type a message|search(?: or start a ne
                     r"(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|"
                     r"messages (?:and calls )?are end-to-end encrypted.*|\d+)$", re.I)
 _DIVIDER = re.compile(r"^\d+\s+unread\s+messages?$", re.I)
+
+
+_LINK = re.compile(r"https?://\S+|www\.\S+|\b[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.(?:com|in|org|net|co|io|me|app|ly|be|gl|link)\b(?:/\S*)?", re.I)
+
+
+def link_summary(text: str) -> str:
+    """A message that holds a web link is described, never read out letter by letter ("a link", "an Instagram reel"). The preview
+    card WhatsApp draws under a link (its title, the site, the address) arrives as one message, so all of it is replaced."""
+    if not _LINK.search(text or ""):
+        return text
+    low = text.lower()
+    if "instagram" in low:
+        return "an Instagram reel" if "/reel" in low or "reel" in low else "an Instagram link"
+    if "youtube" in low or "youtu.be" in low:
+        return "a YouTube link"
+    for site, label in (("linkedin", "a LinkedIn link"), ("twitter", "a link to a tweet"), ("x.com", "a link to a post"),
+                        ("facebook", "a Facebook link"), ("drive.google", "a Google Drive link"), ("docs.google", "a Google Docs link"),
+                        ("meet.google", "a Google Meet link"), ("zoom", "a Zoom link"), ("github", "a GitHub link"), ("amazon", "an Amazon link"),
+                        ("flipkart", "a Flipkart link"), ("maps", "a map link")):
+        if site in low:
+            return label
+    return "a link"
 
 
 def chat_view(lines: list[dict], size: tuple[int, int], pane_right: int) -> dict:
@@ -315,7 +365,7 @@ def chat_view(lines: list[dict], size: tuple[int, int], pane_right: int) -> dict
         composer = (int(left + 0.5 * pane_width), int(statistics.median(_centre(ln) for ln in bottom)))
     else:
         composer = (int(left + 0.5 * pane_width), int(height - 0.045 * height)) if pane_right else None
-    return {"title": title, "subtitle": subtitle, "group": group, "messages": [{"side": s, "text": t} for s, t, _y, _h in messages],
+    return {"title": title, "subtitle": subtitle, "group": group, "messages": [{"side": s, "text": link_summary(t)} for s, t, _y, _h in messages],
             "unread_from": unread_from, "draft": draft, "composer": composer}
 
 
@@ -344,7 +394,8 @@ def parse(page: dict) -> dict:
     lines, size, badges = page.get("raw", []), page.get("size", (0, 0)), page.get("badges", [])
     rows, pane_right = chat_rows(lines, size, badges)
     return {"rows": rows, "pane_right": pane_right, "rail": rail_unread(badges, size), "view": chat_view(lines, size, pane_right),
-            "search": find_search_box(lines, size, pane_right), "origin": tuple(page.get("origin", (0, 0))), "size": size, "lines": lines}
+            "search": find_search_box(lines, size, pane_right), "search_active": search_active(lines, size, pane_right),
+            "origin": tuple(page.get("origin", (0, 0))), "size": size, "lines": lines}
 
 
 # ------------------------------------------------------------------ names
@@ -533,10 +584,26 @@ class Messenger:
         """The names of the chats in the list on screen."""
         return [row["name"] for row in self.look(self.window())["rows"]]
 
+    def clear_search(self, hwnd: int, info: dict) -> dict:
+        """If a name is still typed in the chat list's search box, the list shows search results instead of her chats (and the unread
+        counts would be wrong). Click the box and press Escape (twice at most, then select-all and delete) and look again."""
+        for attempt in range(3):
+            if not info.get("search_active"):
+                break
+            point = info.get("search") or (max(info["pane_right"], 200) // 2, int(info["size"][1] * 0.13))
+            self._click(hwnd, point)
+            if attempt == 2:
+                self.hands.press("ctrl+a")
+                self.hands.press("backspace")
+            self.hands.press("escape")
+            self.sleep(0.6)
+            info = self.look(hwnd)
+        return info
+
     # -- the unread overview
     def overview(self) -> dict:
         hwnd = self.window()
-        info = self.look(hwnd)
+        info = self.clear_search(hwnd, self.look(hwnd))
         if not info["rows"]:
             raise WhatsAppError("no_list")
         seen: dict[str, dict] = {}
@@ -574,6 +641,7 @@ class Messenger:
         info = self.look(hwnd)
         if not name:
             return info
+        info = self.clear_search(hwnd, info)
         if match_name(name, [info["view"]["title"]]) and info["view"]["title"]:
             return info
         names = [r["name"] for r in info["rows"]]
@@ -665,7 +733,7 @@ def search_result(info: dict, name: str, search_y: int) -> tuple[int, int] | Non
 
 # ------------------------------------------------------------------ a made-up window (dry run and tests)
 def build_page(chats: list[dict], open_chat: dict | None = None, size: tuple[int, int] = (1920, 1140), rail: int | None = None,
-               unreadable: set[int] | None = None) -> dict:
+               unreadable: set[int] | None = None, searching: str | None = None) -> dict:
     """A WhatsApp window as the screen reader would report it, with the layout measured on C's laptop. `chats`: [{name, preview,
     time, unread, group}] (preview is used as given: put 'Sender: text' for a group). `open_chat`: {title, subtitle, messages:
     [(side, text)], draft, divider (index of the first new message)}."""
@@ -673,6 +741,8 @@ def build_page(chats: list[dict], open_chat: dict | None = None, size: tuple[int
         return {"t": text, "x": x, "y": y, "r": x + (width or int(h * 0.55 * len(text))), "h": h}
 
     lines = [line("WhatsApp", 65, 25, 15), line("Chats", 117, 86, 21), line("Search or start a new chat", 176, 157, 14)]
+    if searching:                                            # a name is typed in the box: its text, and the result sections
+        lines = [line("WhatsApp", 65, 25, 15), line("Chats", 117, 86, 21), line(searching, 176, 157, 14), line("Groups in common", 114, 240, 16)]
     badges = []
     if rail:
         badges.append({"x0": 55, "y0": 64, "x1": 80, "y1": 89, "count": rail, "plus": False})

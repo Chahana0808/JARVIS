@@ -281,6 +281,15 @@ lines:
     - "You have {count} open: {apps}."
     - "Open right now: {apps}."
     - "I can see {apps}."
+  chrome_profiles:             # {windows}, {count}, {names}
+    - "Chrome has {windows} open in {count}: {names}."
+    - "{windows} of Chrome are open, across {count}: {names}."
+  chrome_profiles_one:         # {windows}
+    - "Just one Chrome profile is open, with {windows}."
+    - "Only one profile is in use, with {windows}."
+  chrome_none:
+    - "Chrome isn't open at the moment."
+    - "I can't see any Chrome window open."
   windows_more:                # {count}, {apps}, {more}
     - "You have {count} open. The front ones are {apps}, and {more} more."
     - "{count} apps are open: {apps}, and {more} others."
@@ -446,6 +455,9 @@ lines:
   volume_level:                # {level}
     - "Volume is at {level} percent."
     - "{level} percent."
+  volume_unknown:
+    - "Windows won't tell me the volume on this laptop, but I can still turn it up, down, or to a number."
+    - "I can't read the volume level here. Say a number and I'll set it."
   volume_muted:
     - "Muted."
     - "Sound is off."
@@ -542,6 +554,10 @@ lines:
     - "Let me look at WhatsApp."
     - "One moment, checking WhatsApp."
     - "Checking your chats."
+  wa_opening:
+    - "WhatsApp wasn't open, so I'm opening it."
+    - "WhatsApp isn't running. Opening it now."
+    - "Let me open WhatsApp first."
   wa_not_open:
     - "WhatsApp isn't open. Open it and ask me again."
     - "I can't see WhatsApp running."
@@ -658,6 +674,9 @@ lines:
   no_search_in_app:            # {app} = WhatsApp
     - "I can't search inside {app} yet. Typing into other apps arrives with the messaging phase."
     - "Searching inside {app} isn't something I can do yet."
+  no_new_chat:                 # {app}: "open Claude and start a new chat"
+    - "It's open. Starting a new chat inside {app} is still yours to press."
+    - "{app} is up; I can't start a new chat in it yet."
   nothing_to_repeat:
     - "There's nothing to repeat yet."
     - "I haven't done anything yet to repeat."

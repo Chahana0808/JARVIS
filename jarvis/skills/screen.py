@@ -273,8 +273,8 @@ def describe_input(name: str, exe: str, title: str, page: dict) -> dict:
             return {"kind": "search", "title": m.group("q").strip(), "hint": m.group("q").strip(), "text": prose[:1100]}
         if m := re.match(r"^(?:\(\d+\)\s*)?(?P<t>.+?)\s*-\s*YouTube$", plain, re.I):
             return {"kind": "video", "title": m.group("t").strip(), "hint": "", "text": prose[:900]}
-        return {"kind": "web", "title": plain, "hint": "", "text": prose[:1100]}
-    return {"kind": "other", "title": plain or name, "hint": "", "text": prose[:1100]}
+        return {"kind": "web", "title": plain, "hint": "", "text": prose[:800]}
+    return {"kind": "other", "title": plain or name, "hint": "", "text": prose[:800]}
 
 
 def real_origin(hwnd: int) -> tuple[int, int]:

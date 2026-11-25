@@ -92,7 +92,12 @@ TABLE = [
     ("status", {"focus": "all"}, False, [
         "how's my laptop doing", "how is my laptop doing", "how is my computer doing", "check my system", "system status", "how's my system",
         "laptop status", "check my laptop", "how is my pc", "system health", "how's my pc doing", "how's my laptop",
-        "give me a system report", "how is my system doing", "how's my computer", "check my computer", "how is my machine doing"]),
+        "give me a system report", "how is my system doing", "how's my computer", "check my computer", "how is my machine doing",
+        "tell me about my system", "what about my system", "my system", "tell me about my laptop", "give me my laptop details",
+        "show me my system", "what's my system", "my computer's details"]),
+    ("volume", {"action": "get"}, False, [
+        "what's my volume", "what is my volume", "what's the volume", "how loud is it", "how much is my volume", "check the volume",
+        "check my volume level", "what's the volume level", "tell me the volume", "what's the current volume", "what is the sound level"]),
     ("setting", {"name": "internet"}, False, [
         "is my internet on", "is the internet on", "is my internet working", "am i connected to the internet", "do i have internet",
         "do i have an internet connection", "am i online", "is my laptop online", "check my internet", "check my internet connection",

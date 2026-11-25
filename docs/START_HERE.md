@@ -8,10 +8,10 @@ Written 2026-11-25. If you are a new chat, read this page first, then the files 
   and an animated blue screen. Python 3.12 in `.venv`. Repo: private GitHub `Chahana0808/JARVIS`, folder `C:\VSCodes\Soul_Projects\JARVIS`.
 * Phases 0 to 4 are done and merged into `main` (voice loop, apps, searches, weather/news/markets, system control, speed, Wi-Fi, brightness).
   Phase 5 (college portal) is shelved by her.
-* **Phase 6 is built but not yet accepted**, on branch `phase-6-screen-reading` (pushed): part 1 *understanding the screen* and part 3
+* **Phase 6 parts 1 and 3 were ACCEPTED by C and merged into `main` on 2026-11-25** (branch `phase-6-screen-reading`): part 1 *understanding the screen* and part 3
   *WhatsApp* (unread overview, read a chat, reply typed unsent and sent only after her spoken yes). It already worked once on her real
   WhatsApp (2026-11-24); nine rough edges from her log were fixed afterwards and are not yet re-tried live.
-* **Email (Phase 6 part 2) has NOT been started. Do not start it, and do not start any next phase, until C clearly says so.**
+* **Email (Phase 6 part 2): C said go on 2026-11-25.** Branch `phase-6-email`: design first, show her the plan in a few lines, build only after her go-ahead. No phase after email until she says so.
 
 ## 2. Where we stopped, and what she is doing now
 C is testing Phase 6 live in this new chat. **Your first job: ask her how the test went and read the terminal log she pastes.** Do not build

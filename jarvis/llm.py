@@ -54,7 +54,7 @@ _REWRITE_PROMPT = (
     "close everything | close this window | open the <folder> folder | check my storage | check my memory | check my cpu | "
     "how is my laptop doing | is my internet on | which wifi am i connected to | is my energy saver on | is my hotspot on | "
     "is night light on | is airplane mode on | is bluetooth on | turn bluetooth on | turn bluetooth off | volume up | volume down | "
-    "mute | unmute | set the volume to <number> | lock my laptop | continue | what time is it | what's the weather | "
+    "mute | unmute | what's my volume | set the volume to <number> | lock my laptop | continue | what time is it | what's the weather | "
     "what's the news | how is the stock market doing | what's the date | what's my battery | goodbye\n"
     'Examples: "now close claude" -> close claude. "get rid of the calculator" -> close calculator. "i cannot hear you" -> volume up. '
     '"where are you" -> show your screen. "shut the bluetooth off" -> turn bluetooth off. "show me what i have running" -> what is open. '
@@ -237,6 +237,7 @@ class Brain:
         self.history: deque = deque(maxlen=6)    # the last 3 exchanges, for context
         self._server_ok = False
         self.warm = False                         # True once warm_up() has loaded the model and read its prompts
+        self.last_stats: dict = {}                # how the last chat reply went: first_token (s), tokens, gen_s (for the [timing] line)
 
     def ensure_server(self) -> bool:
         """Start Ollama if it isn't running (waits a few seconds the first time it has to)."""
@@ -422,7 +423,17 @@ class Brain:
                 options={"temperature": 0.75, "num_ctx": 2048, "num_predict": int(self.cfg.max_reply_tokens)},
                 keep_alive=self.cfg.keep_alive,
             )
-            for sentence in sentences_from((chunk["message"]["content"] for chunk in stream), limit):
+            self.last_stats = {}
+            began = time.perf_counter()
+
+            def pieces():
+                for count, chunk in enumerate(stream, 1):          # (each piece is about one word-part: pieces per second = speed)
+                    now = time.perf_counter() - began
+                    self.last_stats.setdefault("first_token", now)
+                    self.last_stats["tokens"], self.last_stats["gen_s"] = count, now
+                    yield chunk["message"]["content"]
+
+            for sentence in sentences_from(pieces(), limit):
                 spoken.append(sentence)
                 yield sentence
         except SkillRequested:

@@ -121,6 +121,8 @@ _GIST_NAMED = [
 
 def _who(m: re.Match) -> str | None:
     who = (m.group("who") or "").strip(" '")
+    if re.search(r"\b(?:and|then|start|begin|create|search|new|for)\b", who):          # "open claude and start a new chat" is not a chat called that
+        return None
     return None if not who or who in ("me", "my", "the", "all", "any", "unread", "new", "whatsapp", "his", "her", "their", "your", "our",
                                        "these", "those", "this", "that", "it", "them", "him", "next", "last") else who
 
@@ -196,6 +198,8 @@ def parse_reply(t: str) -> Command | None:
                 continue
             args = _split_reply(re.sub(r"^to\s+", "", rest))
             if args:
+                if "rest" in args and re.match(r"(?:send|write|drop|shoot)\b.{0,25}?\b(?:message|text|whatsapp|msg|line) to\b", t):
+                    args["explicit"] = True            # "send a message to <name>": what follows is a name, not the message itself
                 return Command("wa_reply", args, tier=2)
     return None
 
