@@ -482,6 +482,9 @@ class Jarvis:
         first = getattr(self, "_chat_first", None)
         if first is not None:
             parts.append(f"chat first sentence {first:.1f}s")
+            source = getattr(self.brain, "last_source", "local")
+            why = "" if source == "online" else (f" ({self.brain.cloud.last_reason})" if self.brain.cloud.last_reason else "")
+            parts.append(f"brain: {source}{why}")
             stats = getattr(self.brain, "last_stats", None) or {}
             if stats.get("tokens"):                              # where the model's time went: waiting to start, or writing slowly
                 rate = stats["tokens"] / max(stats["gen_s"] - stats["first_token"], 0.05) if stats["tokens"] > 1 else 0.0
@@ -916,6 +919,7 @@ class Jarvis:
                 seen = {"summary": "", "topic": ""}
             if not self.quiet:                                       # where the seconds went (the [timing] line only has the total)
                 described = time.perf_counter()
+                self._show_brain("screen text never leaves this laptop")
                 print(f"[timing] screen: capture + read the text {captured - began:.1f}s | the model's interpretation "
                       f"{described - captured:.1f}s ({page['words']} words in)", flush=True)
             if seen["summary"]:
@@ -1111,6 +1115,8 @@ class Jarvis:
         self.say(p.line("wa_wait", address=False))
         info = self._messenger().overview()
         rows, unread = info["rows"], info["unread"]
+        if not self.quiet:                                       # the facts behind the count (no names): what was taken for a badge
+            print(f"[whatsapp] Chats icon says {info['rail']}; badges seen: {info.get('debug')}; dropped as not real: {info.get('trimmed', 0)}", flush=True)
         self._wa_remember(rows=rows, queue=[r["name"] for r in unread], open=None,
                           counts={wa_skill._norm(r["name"]): r["unread"] for r in unread})
         log = {"chats_seen": len(rows), "unread_chats": len(unread), "unread": info["total"], "people": info["people"], "groups": info["groups"]}
@@ -2029,6 +2035,16 @@ class Jarvis:
             self.say(self._ask_profile_line(retry=True))
         return True
 
+    def _show_brain(self, why: str = ""):
+        """One clear terminal line saying which brain is working: ONLINE (DeepSeek, the question left this laptop) or LOCAL."""
+        if self.quiet:
+            return
+        if why or self.brain.last_source != "online":
+            reason = why or self.brain.cloud.last_reason
+            print(f"[brain] LOCAL  (qwen, on this laptop){' - ' + reason if reason else ''}", flush=True)
+        else:
+            print("[brain] ONLINE (DeepSeek) - only this plain question was sent, nothing personal", flush=True)
+
     def _chat(self, text: str) -> tuple[str, str | None]:
         """Conversation: the language model writes, the voice speaks sentence by sentence.
 
@@ -2050,6 +2066,8 @@ class Jarvis:
                 for sentence in self.brain.chat(text, name, now=self._now_note() if _TIME_TALK.search(text) else ""):
                     if self._chat_first is None:
                         self._chat_first = time.perf_counter() - chat_started
+                        if not self.quiet:                       # which brain is answering (terminal only)
+                            self._show_brain()
                     self.emit("jarvis", sentence)
                     spoken.append(sentence)
                     yield sentence

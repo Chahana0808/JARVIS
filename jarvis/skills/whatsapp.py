@@ -253,7 +253,8 @@ def chat_rows(lines: list[dict], size: tuple[int, int], badges: list[dict] | Non
             exact = badge["count"] is not None and not badge.get("plus")
         left = min((ln["x"] for ln in same), default=t["x"] - 300)
         rows.append({"name": name or "an unnamed chat", "preview": preview, "time": _clean(t["t"]), "unread": unread, "exact": exact,
-                     "group": is_group_preview(preview), "click": (int(left + 40), int(cy + 14))})
+                     "group": is_group_preview(preview), "click": (int(left + 40), int(cy + 14)),
+                     "badge": (mine[0]["x1"] - mine[0]["x0"], mine[0]["y1"] - mine[0]["y0"]) if mine else None})
     return rows, int(pane_right)
 
 
@@ -631,9 +632,19 @@ class Messenger:
             self.hands.scroll(x, y, self.notches * scrolled)
         rows = list(seen.values())
         unread = [r for r in rows if r["unread"]]
+        trimmed = 0
+        if rail and len(unread) > rail:
+            # The number on the Chats icon is how many chats are unread. More green badges than that means some were not badges
+            # (a green dot, a ring, a tick): keep the ones that look most like a real badge (a number read, then the biggest).
+            ranked = sorted(unread, key=lambda r: (not r["exact"], -((r.get("badge") or (0, 0))[0] * (r.get("badge") or (0, 0))[1])))
+            for r in ranked[rail:]:
+                r["unread"], r["exact"] = 0, True
+            trimmed = len(unread) - rail
+            unread = [r for r in rows if r["unread"]]
         return {"rows": rows, "unread": unread, "total": sum(r["unread"] for r in unread), "people": sum(1 for r in unread if not r["group"]),
                 "groups": sum(1 for r in unread if r["group"]), "rail": rail, "complete": not rail or len(unread) >= rail,
-                "exact": all(r["exact"] for r in unread), "scrolled": scrolled}
+                "exact": all(r["exact"] for r in unread), "scrolled": scrolled, "trimmed": trimmed,
+                "debug": [{"count": r["unread"], "exact": r["exact"], "badge": r.get("badge"), "group": r["group"]} for r in rows if r.get("badge")]}
 
     # -- opening a chat
     def open_chat(self, hwnd: int, name: str | None) -> dict:

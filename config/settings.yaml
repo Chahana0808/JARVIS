@@ -44,6 +44,16 @@ llm:
                           # about 18 seconds, so it is kept longer and loaded in the background when JARVIS starts
   max_reply_tokens: 60    # keeps spoken replies short
   max_reply_sentences: 2  # conversation replies stop after this many sentences
+  # The online brain (DeepSeek) is used ONLY for plain chat / explaining questions with nothing personal in them, and only when
+  # a key is set. Screen reading, WhatsApp, email, files, system status, command understanding: always the local model above.
+  # Any question mentioning her contacts, messages, screen, files, accounts, numbers, "my ..." and so on stays local too.
+  # Put the key in config/local_deepseek.yaml (never committed) as:   api_key: sk-...
+  cloud:
+    enabled: true
+    model: deepseek-chat
+    max_reply_sentences: 6   # online answers may be a real explanation (about 40 seconds spoken at most)
+    max_tokens: 260
+    timeout_s: 8         # if it has not answered by then, the local model answers instead
 
 home:
   city: "Vadodara"                # your home city, e.g. Vadodara. It is where "from here" trips start, and

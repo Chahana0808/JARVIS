@@ -1303,3 +1303,24 @@ def test_a_message_without_a_chat_asks_which_chat_and_the_next_words_name_it(jar
     ("https://example.com/a", False), ("Okay, see you at 5:30 then", False)])
 def test_a_group_is_told_from_a_person_by_its_last_message_line(preview, group):
     assert wa.is_group_preview(preview) is group
+
+
+def test_more_green_badges_than_the_chats_icon_says_drops_the_unreadable_extra():
+    """The Chats icon says 1 chat is unread, but two rows show something green: the one whose number cannot be read is not a real badge."""
+    chats = [{"name": "Sam", "preview": "Can you send the notes today?", "time": "9:41 pm", "unread": 1},
+             {"name": "Mom", "preview": "Call me when free", "time": "Yesterday", "unread": 1}]
+    app = FakeWhatsApp(chats=chats, unreadable={"Mom"})
+    app.read = lambda hwnd, browser=False, badges=False: wa.build_page(
+        app.chats, app.view(), rail=1, unreadable={1}, searching=None)
+    out = _messenger(app).overview()
+    assert [r["name"] for r in out["unread"]] == ["Sam"] and out["total"] == 1 and out["exact"] and out["trimmed"] == 1
+
+
+def test_the_online_brain_gets_room_to_explain_but_the_local_one_stays_short():
+    from jarvis.llm import _cloud_system
+    from jarvis.persona import Persona
+
+    prompt = Persona().system_prompt
+    online = _cloud_system(prompt)
+    assert "four to six sentences" in online and "30 words" not in " ".join(online.split())
+    assert "30 words" in " ".join(prompt.split())                              # (the local persona is unchanged)
