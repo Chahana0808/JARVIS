@@ -28,6 +28,7 @@ from .settings import CONFIG, ROOT, load_settings, load_yaml
 from .hud import window as hud_window
 from .skills import basics, chrome, folders, hands as hands_skill, markets, news, screen, timezones, travel, web
 from .skills import whatsapp as wa_skill
+from .engine_mail import MailMixin
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .skills.briefings import BriefingError, Briefings
 from .skills.system import BROWSERS, DryApi, SystemControl
@@ -100,7 +101,7 @@ _UNFINISHED = re.compile(r"(?:\b(?:to|from|and|the|a|an|in|on|for|of|at|with|abo
                          r"how|what|if|search|open)\b|\.\.\.|â€¦|,)[\s.]*$", re.IGNORECASE)
 
 
-class Jarvis:
+class Jarvis(MailMixin):
     def __init__(self, source=None, dry_run: bool = False, mute: bool = False, log: bool = True,
                  cfg=None, quiet: bool = False):
         """source   where audio comes from (None = typed text only)
@@ -618,6 +619,11 @@ class Jarvis:
             reply, result = self._whatsapp(cmd, text)
             if result.pop("_spoken", False):
                 return reply, keep, result, then
+        elif cmd.intent in ("compose", "compose_edit"):                      # writing an email: the draft, the changes, the send
+            reply, result = (self._compose(cmd, text) if cmd.intent == "compose"
+                             else self._mail_edit(cmd.args["kind"], cmd.args.get("text", ""), text))
+            if result.pop("_spoken", False):
+                return reply, keep, result, then
         elif cmd.intent == "resume":
             reply, result = self._resume()
             if result.pop("_spoken", False):
@@ -999,6 +1005,8 @@ class Jarvis:
     def _route(self, text: str, follow_up: bool = False) -> Command | None:
         """The rules, after the short WhatsApp forms ("what does he want", "tell him I'll do it later", "next one") which only make
         sense while WhatsApp was just talked about."""
+        if self._mail_fresh() and (edit := self._mail_context_command(router.clean(text, follow_up))):
+            return edit                                          # "also mention ... in the email", "send the email"
         if self._wa_fresh():
             t = router.clean(text, follow_up)
             found = router.parse_whatsapp_context(t) if t else None
@@ -1027,6 +1035,8 @@ class Jarvis:
             return {"text_chars": len(str(cmd.args.get("text") or cmd.args.get("rest") or ""))}
         if cmd.intent == "wa_read":
             return {"mode": cmd.args.get("mode"), "named": bool(cmd.args.get("who"))}
+        if cmd.intent in ("compose", "compose_edit"):                  # never a name, address or the words of an email in the log
+            return {"channel": cmd.args.get("channel"), "kind": cmd.args.get("kind"), "content_chars": len(str(cmd.args.get("content") or cmd.args.get("text") or ""))}
         return cmd.args
 
     def _messenger(self):
@@ -1959,6 +1969,8 @@ class Jarvis:
             return self._answer_explain(text, follow_up)
         if str(pending.get("kind", "")).startswith("wa_"):
             return self._answer_wa(text, follow_up)
+        if str(pending.get("kind", "")).startswith("mail_"):
+            return self._answer_mail(text, follow_up)
         if _MEANS_STOP.search(text) and is_stop(text):    # "stop", "that's enough", "never mind" while he waits for a profile or a place
             self.pending = None
             self.say(self.persona.line("cancel", address=False))

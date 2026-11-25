@@ -236,6 +236,21 @@ _CLOUD_RULE = ("The request comes from speech recognition, so a word may be capi
                "one or two short spoken sentences.")
 
 
+_MAIL_TOPIC_SYSTEM = (
+    "You write the body of a formal email for a busy professional. Write two to four short paragraphs (120 to 180 words), plain "
+    "sentences, accurate and specific, with one concrete point or example. No markdown, no bullet points, no greeting and no "
+    "sign-off (those are added later). Begin with one line 'Subject: ' and a subject of at most eight words, then a blank line, "
+    "then the body.")
+_MAIL_TEXT_SYSTEM = (
+    "Turn the person's own words into the body of a polite, formal email. Keep every fact, name and number exactly; invent nothing "
+    "and add no extra details. One to three short paragraphs, as short as the content allows. No markdown, no greeting and no "
+    "sign-off (those are added later). Begin with one line 'Subject: ' and a subject of at most eight words, then a blank line, "
+    "then the body.")
+_MAIL_REVISE_SYSTEM = (
+    "You edit the body of an email. Apply exactly the change asked, keep the rest, and keep a formal, polite tone. Invent no facts. "
+    "Reply with the full new body only: plain paragraphs, no markdown, no subject, no greeting, no sign-off.")
+
+
 _BREVITY = re.compile(r"Everything you say is read aloud.*?no URLs\.", re.S)
 _CLOUD_LENGTH = ("Everything you say is read aloud, so write plain spoken sentences: no lists, no markdown, no emojis, no URLs. "
                  "For a simple factual question answer in one or two sentences. When asked to explain, elaborate, or why/how something "
@@ -389,6 +404,75 @@ class Brain:
         out = {"definition": clean_for_speech(str(data.get("definition", ""))).strip(), "steps": steps,
                "example": str(data.get("example", "")).strip()[:400], "takeaway": clean_for_speech(str(data.get("takeaway", ""))).strip()}
         return out if out["definition"] else {}
+
+    # ---- writing a message (email now; other channels later). The online brain may write only from a bare general topic.
+    def _generate(self, system: str, user: str, online: bool, local_tokens: int, online_tokens: int = 420) -> tuple[str, str]:
+        """(text, 'online' | 'local'). online=True means the privacy check has already passed for exactly this text."""
+        if online and not self.cloud.usable():
+            try:
+                text = self.cloud.complete([{"role": "system", "content": system}, {"role": "user", "content": user}],
+                                           online_tokens, timeout=25)
+                if text.strip():
+                    return text, "online"
+            except Exception as exc:
+                self.cloud.failed_at = time.monotonic() or 1e-9
+                self.cloud.last_reason = f"online brain failed ({type(exc).__name__}); used the local one"
+        try:
+            import ollama
+
+            self.ensure_server()
+            reply = ollama.chat(model=self.cfg.model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                                options={"temperature": 0.5, "num_ctx": 2048, "num_predict": local_tokens}, keep_alive=self.cfg.keep_alive)
+            return str(reply["message"]["content"]).strip(), "local"
+        except Exception as exc:
+            self._server_ok = False
+            raise BrainOffline(str(exc)) from exc
+
+    def write_message(self, kind: str, instruction: str, channel: str = "email") -> dict:
+        """{'subject', 'body', 'source', 'cloud_safe'}. kind 'topic': written from a general subject, by the online brain when the
+        subject passes the privacy check (only the bare subject is sent: never a name, address or her own words). kind 'text': her own
+        words made formal, always on this laptop."""
+        from .compose import clean_body
+
+        if kind == "topic":
+            online = not privacy_check(instruction)
+            system = _MAIL_TOPIC_SYSTEM
+            user = f"Subject to write about: {instruction}"
+        else:
+            online = False
+            system = _MAIL_TEXT_SYSTEM
+            user = f"The person's words: {instruction}"
+        text, source = self._generate(system, user, online, local_tokens=300 if kind == "topic" else 220)
+        subject, body = clean_body(text)
+        if not body:
+            body = text.strip()
+        if not subject:
+            subject = self.subject_for(body, instruction)
+        return {"subject": subject, "body": body, "source": source, "cloud_safe": kind == "topic" and online}
+
+    def subject_for(self, body: str, fallback: str = "") -> str:
+        """A short subject line (the local model; the plain topic if it has nothing)."""
+        try:
+            text, _ = self._generate("Write a short email subject line (at most 8 words, no quotes, no full stop) for this email. Reply "
+                                     "with the subject only.", body[:600], online=False, local_tokens=20)
+            subject = re.sub(r"^\W*subject\W*[:\-]?\s*", "", text.splitlines()[0] if text.splitlines() else "", flags=re.I).strip(" \"'.")
+        except BrainOffline:
+            subject = ""
+        if not subject or len(subject.split()) > 12:
+            words = (fallback or body).split()[:8]
+            subject = " ".join(words).strip(" .,").capitalize()
+        return subject
+
+    def revise_message(self, body: str, instruction: str, cloud_safe: bool) -> dict:
+        """Change a remembered draft as asked. The online brain only sees it while it is still cloud-safe and the change itself passes
+        the privacy check."""
+        from .compose import clean_body
+
+        online = bool(cloud_safe) and not privacy_check(instruction)
+        user = f"Email body:\n{body}\n\nChange to make: {instruction}"
+        text, source = self._generate(_MAIL_REVISE_SYSTEM, user, online, local_tokens=300)
+        _subject, new = clean_body(text)
+        return {"body": new or body, "source": source, "changed": bool(new) and new != body}
 
     def rewrite(self, text: str) -> str:
         """Say a sentence the rules did not understand as one of the commands they do know. "" if it is not one."""

@@ -244,6 +244,12 @@ def parse_screen_read(t: str):
     return parse(t)
 
 
+def parse_compose(t: str):
+    """"Write an email to Sam about ...": a message to compose (the channel is in the command; WhatsApp and Telegram can use it too)."""
+    from .router_compose import parse
+    return parse(t)
+
+
 def parse_whatsapp(t: str):
     """Sentences plainly about WhatsApp: the unread overview, reading a named chat, writing to a named person."""
     from .router_whatsapp import parse
@@ -618,6 +624,12 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     kind = farewell_kind(t)
     if kind:
         return Command("farewell", {"kind": kind})
+
+    # Writing an email ("write an email to Sam about climate change"): before the topic words (weather, news...) can claim it
+    if mail := parse_compose(t):
+        if profile and not mail.args.get("profile"):
+            mail.args["profile"] = profile
+        return mail
 
     # Guest mode (no nicknames)
     if "guest mode" in t:

@@ -1,0 +1,209 @@
+"""Writing and sending a message, the same way for every channel (email now; WhatsApp and Telegram plug in later).
+
+The core is channel-free: it knows people (contacts), keeps ONE draft in memory so it can be changed later ("also mention X",
+"make it shorter", "I do not want that part"), and understands how she asks for changes. A channel adapter (skills/email.py for Gmail)
+only knows how to open the draft and send it. The engine joins the two and keeps the spoken yes before anything is sent.
+
+Privacy: a draft knows whether its text is still `cloud_safe` (written from a general topic only, with nothing personal added). Only
+then may the online brain help change it. Names, addresses and anything personal are only ever used on this laptop.
+"""
+import difflib
+import re
+import time
+from dataclasses import dataclass, field
+
+from .settings import load_yaml
+
+DRAFT_LIFE_S = 30 * 60           # a draft is remembered for 30 minutes (so she can come back after a pause and change it)
+
+
+# ------------------------------------------------------------------ people
+def _norm(name: str) -> str:
+    return re.sub(r"[^a-z0-9 ]+", "", re.sub(r"[._-]+", " ", str(name).lower())).strip()
+
+
+class Contacts:
+    """Her private contacts file, config/local_contacts.yaml:
+          sam: sam@example.com                       (just an email address), or
+          priya: {email: p@example.com, whatsapp: Priya S, telegram: priya_s}     (one entry per channel)"""
+
+    def __init__(self, data: dict | None = None):
+        raw = load_yaml("local_contacts") if data is None else data
+        self.people: dict[str, dict[str, str]] = {}
+        for name, value in (raw or {}).items():
+            if isinstance(value, dict):
+                entry = {str(k).lower(): str(v).strip() for k, v in value.items() if v}
+            else:
+                entry = {"email": str(value).strip()}
+            if _norm(name):
+                self.people[_norm(name)] = entry
+
+    def __bool__(self):
+        return bool(self.people)
+
+    def names(self) -> list[str]:
+        return list(self.people)
+
+    def find(self, spoken: str, channel: str = "email") -> tuple[str, str | None, list[str]]:
+        """(display name, address on that channel or None, other possible names). The name is "" when nobody fits."""
+        want = _norm(spoken)
+        if not want or not self.people:
+            return "", None, []
+        scored: list[tuple[float, str]] = []
+        for name in self.people:
+            tokens = name.split()
+            if want == name:
+                score = 100.0
+            elif want in tokens or set(want.split()) <= set(tokens):
+                score = 92.0                                     # "rahul" for "rahul verma"
+            else:
+                score = 100 * max(difflib.SequenceMatcher(None, want, name).ratio(),
+                                  max((difflib.SequenceMatcher(None, want, tok).ratio() for tok in tokens), default=0))
+            scored.append((score, name))
+        scored.sort(reverse=True)
+        best, name = scored[0]
+        if best < 80:
+            return "", None, []
+        close = [n for s, n in scored[1:] if s >= best - 4 and self.people[n].get(channel) != self.people[name].get(channel)]
+        return name, self.people[name].get(channel), close
+
+
+# ------------------------------------------------------------------ the draft in memory
+@dataclass
+class Draft:
+    channel: str
+    to_name: str
+    to_addr: str
+    instruction: str                  # what she asked for (a topic, or her own words)
+    kind: str                         # "topic" (the model writes it) or "text" (her words, tidied)
+    subject: str = ""
+    body: str = ""
+    profile: str | None = None        # the Chrome profile she named, if any
+    source: str = "local"             # who wrote the body: "online" or "local"
+    cloud_safe: bool = False          # True while nothing personal is in it: only then may the online brain change it
+    made: float = field(default_factory=time.monotonic)
+    history: list[str] = field(default_factory=list)
+
+    def set_body(self, body: str):
+        if self.body and self.body != body:
+            self.history.append(self.body)
+        self.body = body
+        self.made = time.monotonic()
+
+    def fresh(self, seconds: float = DRAFT_LIFE_S) -> bool:
+        return time.monotonic() - self.made < seconds
+
+    @property
+    def first_name(self) -> str:
+        return (self.to_name.split() or [""])[0].title()
+
+    def words(self) -> int:
+        return len(self.body.split())
+
+
+_REGARDS = re.compile(r"^\s*(?:kind |best |warm |with )?(?:regards|wishes|sincerely|yours (?:sincerely|faithfully|truly)|thanks|thank you|cheers)\b.*$",
+                      re.I)
+_GREETING = re.compile(r"^\s*(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^\n]{0,40},?\s*$", re.I)
+
+
+def clean_body(text: str) -> tuple[str, str]:
+    """(subject or "", body) from a model's reply: plain paragraphs, no markdown, no greeting or sign-off (those are added in code)."""
+    subject = ""
+    lines = [ln.rstrip() for ln in str(text).replace("\r", "").split("\n")]
+    out: list[str] = []
+    for ln in lines:
+        stripped = ln.strip()
+        if (m := re.match(r"^\W*subject\W*[:\-]\s*(?P<s>.+)$", stripped, re.I)) and not subject and not out:
+            subject = re.sub(r"[*_`\"]+", "", m.group("s")).strip()
+            continue
+        out.append(re.sub(r"^\s*(?:[*#>]+|\d+[.)]|[-•])\s+", "", re.sub(r"[*_`]+", "", ln)))
+    while out and (not out[0].strip() or _GREETING.match(out[0])):
+        out.pop(0)
+    while out and (not out[-1].strip() or _REGARDS.match(out[-1]) or re.match(r"^\W*\[?your name\]?\W*$", out[-1], re.I)):
+        out.pop()
+    body = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+    return subject[:120], body
+
+
+def assemble(draft: Draft, sign_name: str = "") -> str:
+    """The whole email text: greeting, the body, a closing."""
+    greeting = f"Dear {draft.first_name}," if draft.first_name else "Hello,"
+    closing = "Kind regards" + (f",\n{sign_name}" if sign_name else ",")
+    return f"{greeting}\n\n{draft.body}\n\n{closing}"
+
+
+def spoken_summary(draft: Draft) -> str:
+    """One short sentence for reading aloud: what it says, not all of it."""
+    first = re.split(r"(?<=[.!?])\s+", draft.body.strip())[0] if draft.body else ""
+    return first if len(first.split()) <= 30 else " ".join(first.split()[:28]) + "..."
+
+
+# ------------------------------------------------------------------ what she can say about a draft
+_THE_MAIL = r"(?:the |this |that |my |an? )?(?:e-?mail|mail|draft|message)"
+_THE_MAIL_OPT = rf"(?:(?:in|of|to|for|on) {_THE_MAIL} ?)?"
+_IT = rf"(?: {_THE_MAIL}| it| this| that)?"
+_MOD = r"(?:(?:a bit|a little|a lot|much|way|far|slightly|more|even|quite|bit) )*"
+_LEAD = r"(?:(?:no|nope|nah|wait|actually|hmm|okay|ok|please|sorry|and|also|then|just|but|oh)[\s,]+)*"
+
+# Each pattern: (kind, regex). `named` patterns also need the word email/mail/draft when there is no open question.
+_EDITS: list[tuple[str, re.Pattern, bool]] = [(kind, re.compile(rx), named) for kind, rx, named in (
+    ("subject", rf"{_LEAD}(?:change|set|make|update|edit|fix|use|put)(?: {_THE_MAIL}'?s?)?(?: the| this| that| my)? (?:subject|title)(?: line)?(?: (?:to|as|be|says?|with|:))? (?P<text>.+)", False),
+    ("subject", rf"{_LEAD}(?:the )?subject (?:should|must|will) (?:be|say|read) (?P<text>.+)", False),
+    ("to", rf"{_LEAD}(?:send|address|change|switch|make|redirect)(?: {_THE_MAIL})? (?:it )?(?:to|for) (?P<text>[a-z][a-z .'-]{{1,30}})", True),
+    ("to", rf"{_LEAD}(?:change|switch) the (?:recipient|receiver|person|address) (?:to|with) (?P<text>.+)", False),
+    ("shorter", rf"{_LEAD}(?:make|keep|write){_IT} {_MOD}(?:shorter|briefer|more concise|more brief|smaller|tighter)", False),
+    ("shorter", rf"{_LEAD}(?:shorten|trim|cut|condense|tighten)(?: {_THE_MAIL}| it| this| that)?(?: down)?", False),
+    ("longer", rf"{_LEAD}(?:make|keep|write){_IT} {_MOD}(?:longer|more detailed|more detail|more elaborate|bigger|fuller)", False),
+    ("longer", rf"{_LEAD}(?:expand|elaborate on|lengthen|flesh out|add more detail to)(?: {_THE_MAIL}| it| this| that)?", False),
+    ("formal", rf"{_LEAD}(?:make|keep|write){_IT} {_MOD}(?:formal|professional|polite|official)", False),
+    ("casual", rf"{_LEAD}(?:make|keep|write){_IT} {_MOD}(?:casual|informal|friendly|relaxed|warmer|simpler)", False),
+    ("remove", rf"{_LEAD}(?:i )?(?:do not|don'?t) (?:want|need|like|wish) (?:to (?:mention|say|include|have)|the (?:part|bit|line|sentence|paragraph) (?:about|on|where)|any mention of|anything (?:about|on)|this|that|it|the part|the bit|the line) ?(?P<text>.*)", True),
+    ("remove", rf"{_LEAD}(?:do not|don'?t|never|without) (?:mention|say|include|write|talk about|bring up|add|put)(?: anything (?:about|on))?(?: about| on)? (?P<text>.+)", True),
+    ("remove", rf"{_LEAD}(?:remove|delete|drop|take out|leave out|skip|cut|omit|get rid of|scrap)(?: the)?(?: (?:part|bit|line|sentence|paragraph|section|mention))?(?: (?:about|on|of|where|that says))? (?P<text>.+?)(?: (?:from|in|out of) {_THE_MAIL})?", True),
+    ("add", rf"{_LEAD}(?:also |and )?(?:mention|include|say|add|put in|write|tell (?:him|her|them)|let (?:him|her|them) know|bring up|talk about|cover|touch on|refer to)(?: that| about| on| in (?:it|there|the e-?mail|the mail|the draft))? (?P<text>.+)", True),
+    ("add", rf"{_LEAD}(?:add|include|append)(?: this| the following| a line| a sentence| a paragraph)?(?: to (?:it|that|the e-?mail|the mail|the draft))?:? (?P<text>.+)", True),
+    ("rewrite", rf"{_LEAD}(?:rewrite|redo|rephrase|reword|rework|write)(?: {_THE_MAIL}| it| this| that)?(?: again| differently| properly| better)(?: (?:and|but|so|saying|with|to|where) (?P<text>.+))?", False),
+    ("rewrite", rf"{_LEAD}(?:change|edit|fix|update|rewrite|redo)(?: {_THE_MAIL}| it| this| that)(?: (?:so (?:that )?|to |and |by |:)?(?P<text>.+))?", False),
+    ("rewrite", rf"{_LEAD}(?:change|edit|fix|update) (?:this|that|it)(?: in {_THE_MAIL})?[ ,:]*(?P<text>.*)", True),
+    ("open", rf"{_LEAD}(?:open|show|bring up|let me see|let me check|let me edit|let me read|i(?:'ll| will) (?:send|check|edit|look at|read))(?: me)?{_IT}(?: (?:in|on|with) (?:gmail|chrome|the browser|google chrome))?(?: first| myself)?", True),
+    ("read", rf"{_LEAD}(?:read|say|tell me|repeat){_IT}(?: (?:again|back|to me|out|aloud|out loud|please))*", True),
+    ("send", rf"{_LEAD}(?:please )?(?:send|ship|fire off|dispatch|go ahead and send|post)(?: {_THE_MAIL}| it| that| this)?(?: (?:now|off|please|away))*", True),
+)]
+_SEND_WORDS = re.compile(r"\b(?:e-?mail|mail|draft|gmail)\b")
+
+
+def parse_edit(t: str, open_question: bool) -> tuple[str, str] | None:
+    """How she wants a remembered draft changed: (kind, text) or None. t is the cleaned lower-case sentence.
+    With no question open, the short verbs ("add ...", "remove ...") only count if she names the email or draft."""
+    if not t:
+        return None
+    named = bool(_SEND_WORDS.search(t))
+    for kind, pattern, needs_name in _EDITS:
+        m = pattern.fullmatch(t)
+        if m and (open_question or named or not needs_name):
+            text = (m.groupdict().get("text") or "").strip(" .,")
+            text = re.sub(r"^(?:in|of|to|for|on|about) (?:the |this |that |my |an? )?(?:e-?mail|mail|draft|message)\b[ ,:]*", "", text).strip(" .,")
+            text = re.sub(r"[ ,]*(?:in|of|to|for|on) (?:the |this |that |my |an? )?(?:e-?mail|mail|draft|message)$", "", text).strip(" .,")
+            if kind == "to":
+                text = re.sub(r"\s+(?:instead|please|now|rather|then)$", "", text).strip()
+            if kind in ("add", "subject", "to") and not text:
+                continue
+            if not open_question and kind in ("rewrite", "shorter", "longer", "formal", "casual", "subject") and not named:
+                # outside a question these only count when the email is named, so ordinary sentences are never taken for an edit
+                if kind != "subject" or "subject" not in t:
+                    continue
+            return kind, text
+    return None
+
+
+def instruction_for(kind: str, text: str) -> str:
+    """The change as one clear instruction for the writing model."""
+    return {
+        "shorter": "Make it shorter: about two thirds of the length, keep the key points.",
+        "longer": "Make it longer and more detailed, with one more concrete point or example.",
+        "formal": "Make the tone more formal and professional.",
+        "casual": "Make the tone warmer, simpler and friendlier, still polite.",
+        "add": f"Also mention this, in a natural place: {text}",
+        "remove": f"Remove everything about this, and do not mention it: {text}" if text else "Remove the part she does not want.",
+        "rewrite": f"Rewrite it, taking this into account: {text}" if text else "Rewrite it more clearly and better.",
+    }.get(kind, text)

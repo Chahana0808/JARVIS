@@ -737,3 +737,23 @@ draft, and edit it when she comes back with "change this / mention that", is not
   line now prints the icon's number and each badge's size (no names) so the next log shows exactly what was taken for a badge.
 * Screen description sped up: the model reads 900 characters instead of 1,300 and writes at most 80 tokens (about 30 words), since
   its speed (4 to 7 words a second at 97 percent memory) is the limit, not the text reader.
+
+## 2026-11-25: Phase 6 part 2, email (branch phase-6-email), built as a generic message composer
+
+Built so the same core serves WhatsApp and Telegram later (only an adapter per app differs).
+
+* `jarvis/compose.py` (channel-free): `Contacts` (her private file `config/local_contacts.yaml`: `name: email`, or one address per channel),
+  `Draft` (kept in memory 30 minutes, with a `cloud_safe` flag), `clean_body`, `assemble`, and `parse_edit` (many wordings for "make it
+  shorter", "also mention X", "I do not want that", "change the subject", "send it to Y instead", "open it in Gmail", "send it").
+* `jarvis/router_compose.py`: "write / send / draft an email to X about / describing / saying ..." (about: a topic for the model; saying:
+  her own words), with an optional Chrome profile. Checked early so words like "climate" are not taken for the weather.
+* `jarvis/skills/email.py` (Gmail adapter): a compose link with recipient, subject and body, opened in the chosen Chrome profile (so that
+  profile's Gmail account is the sender); send is Ctrl+Enter with the keyboard guard, only in a Chrome window whose title says Gmail/Compose.
+* `jarvis/engine_mail.py` (a mixin of the engine): the draft, read-back, yes / no / drop / change flow, the profile question, audit entries
+  without the words of the email. Nothing is sent without her spoken yes.
+* **Who writes what:** for a bare general topic that passes the privacy check, only the topic is sent to DeepSeek, which writes the
+  subject and body (tested live: 146 words, formal, plausible). The local model, the contact lookup, the greeting, the closing, opening
+  Gmail and sending all stay on the laptop. Her own words, personal topics, and any draft that has had personal text added are written
+  and changed by the local model only.
+* New sheet `mail_draft` on the JARVIS screen; persona lines `mail_*`; tests/conftest.py makes sure no test ever uses her DeepSeek key.
+* 9,520 or so quick tests pass. Not yet tried against her real Gmail. Checklist: `docs/EMAIL_TEST_CHECKLIST.md`.
