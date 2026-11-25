@@ -15,8 +15,9 @@ from .hud import window as hud_window
 from .llm import BrainOffline
 from .router import Command
 from .settings import load_yaml
-from .skills import chrome
+from .skills import chrome, screen
 from .skills import email as email_skill
+from .skills import whatsapp as wa_skill
 
 _YES = re.compile(r"(?:(?:yes|yeah|yep|yup|sure|ok|okay|alright|all right|please|absolutely|definitely|go ahead|go on|send it|send|proceed|"
                   r"confirm|do it|fire away|looks good|sounds good|that'?s (?:right|good|fine|correct)|and send it|and|then|now)[\s,]*)+")
@@ -65,6 +66,8 @@ class MailMixin:
     # ------------------------------------------------------------------ starting a draft
     def _compose(self, cmd: Command, heard: str = ""):
         p, a = self.persona, cmd.args
+        if a.get("channel") == "whatsapp":
+            return self._compose_chat(cmd, heard)
         contacts = Contacts()
         if not contacts:
             self.say(p.line("mail_no_contacts", address=False))
@@ -86,6 +89,67 @@ class MailMixin:
             self.pending = {"kind": "mail_what", "name": name, "addr": addr, "profile": a.get("profile"), "tries": 0}
             return "(asked what to write)", {"_spoken": True}
         return self._mail_write(name, addr, a["kind"], a["content"], a.get("profile"), heard)
+
+    # ------------------------------------------------------------------ the WhatsApp adapter: the model writes, WhatsApp's own flow delivers
+    def _compose_chat(self, cmd: Command, heard: str = ""):
+        """"Send a message to Sam describing ...": the body is written (online for a bare general topic, else local), kept as the draft, and
+        typed into the chat by the existing WhatsApp flow, which asks for her yes before anything is sent."""
+        p, a = self.persona, cmd.args
+        spoken_name = a["who"]
+        _name, address, _close = Contacts().find(spoken_name, "whatsapp")
+        chat = address or spoken_name                                   # a chat name saved in her contacts file, else the name she said
+        online = not privacy_check(a["content"]) and not self.brain.cloud.usable()
+        self.say(p.line("mail_working" if online else "mail_working_slow", address=False))
+        try:
+            out = self.brain.write_message("topic", a["content"], "whatsapp")
+        except BrainOffline:
+            self.say(p.line("mail_offline", address=False))
+            return "(writer offline)", {"_spoken": True, "error": "offline"}
+        text = wa_skill.tidy_message(out["body"])
+        self.draft = Draft(channel="whatsapp", to_name=chat, to_addr="", instruction=a["content"], kind="topic", body=out["body"],
+                           source=out["source"], cloud_safe=out["cloud_safe"])
+        self._mail_note(f"message written by the {out['source'].upper()} brain" + ("" if out["source"] == "online" else
+                        f" ({self.brain.cloud.last_reason or 'kept local'})") + "; the chat name stayed on this laptop")
+        command = Command("wa_reply", {"who": chat, "text": text})
+        try:
+            return self._wa_draft(chat, text)
+        except wa_skill.WhatsAppError as exc:
+            if exc.kind == "not_open" and not self._wa_opening:
+                self._wa_opening = True
+                try:
+                    opened = self._open_whatsapp()
+                finally:
+                    self._wa_opening = False
+                if opened:
+                    try:
+                        return self._wa_draft(chat, text)
+                    except wa_skill.WhatsAppError as again:
+                        return self._wa_failed(again, command)
+            return self._wa_failed(exc, command)
+        except screen.ScreenError:
+            reply = p.line("wa_failed", address=False)
+            self.say(reply)
+            return reply, {"error": "screen", "_spoken": True}
+
+    def _wa_revise(self, kind: str, text: str, heard: str, pending: dict):
+        """"Make it shorter" for a typed WhatsApp draft: the same remembered draft, changed by the model, typed again (still unsent)."""
+        p, d = self.persona, self.draft
+        instruction = instruction_for(kind, text)
+        self.say(p.line("mail_working" if d.cloud_safe and not privacy_check(instruction) else "mail_working_slow", address=False))
+        try:
+            out = self.brain.revise_message(d.body, instruction, d.cloud_safe, "whatsapp")
+        except BrainOffline:
+            self.say(p.line("mail_offline", address=False))
+            return True
+        if not out["changed"]:
+            self.say(p.line("mail_nothing_changed", address=False))
+            return True
+        d.set_body(out["body"])
+        d.source = out["source"]
+        self._mail_note(f"change '{kind}' done by the {out['source'].upper()} brain")
+        self.pending = None
+        self._whatsapp_safe_draft(pending["name"], wa_skill.tidy_message(out["body"]))
+        return True
 
     def _mail_write(self, name: str, addr: str, kind: str, content: str, profile: str | None, heard: str = ""):
         p = self.persona
@@ -299,6 +363,8 @@ class MailMixin:
     def _mail_context_command(self, t: str):
         """With a draft in memory and no question open: "change this in the email", "also mention ... in the email", "send the email"."""
         if not self._mail_fresh() or not t:
+            return None
+        if self.draft.channel != "email":
             return None
         edit = parse_edit(t, open_question=False)
         return Command("compose_edit", {"kind": edit[0], "text": edit[1]}, tier=2) if edit else None

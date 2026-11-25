@@ -757,3 +757,13 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   and changed by the local model only.
 * New sheet `mail_draft` on the JARVIS screen; persona lines `mail_*`; tests/conftest.py makes sure no test ever uses her DeepSeek key.
 * 9,520 or so quick tests pass. Not yet tried against her real Gmail. Checklist: `docs/EMAIL_TEST_CHECKLIST.md`.
+
+### 2026-11-25 (later): the WhatsApp adapter of the composer
+* "Send a message to X describing / explaining / summarising / outlining / regarding ..." (and "about how / why / what ...") makes the
+  model write a short friendly message (`Brain.write_message(..., "whatsapp")`: 2 to 4 sentences, no subject; online brain for a bare
+  general topic, local otherwise). The existing WhatsApp flow types it into the chat and asks for her yes. Her own words ("tell Sam
+  I'll be late", "send a message to Sam about the notes") are untouched.
+* "Make it shorter / longer / more formal / more casual / don't mention X" while a written message is typed: the same remembered draft is
+  rewritten and typed again. "Replace it with ...", "add ...", "drop it", "no" keep working the old way and keep the draft in step.
+* A contacts entry may give the WhatsApp chat name (`sam: {email: ..., whatsapp: "Sam Work"}`).
+* Live check with DeepSeek: 45 to 51 word message from the bare topic. Telegram still needs its own adapter (not built).

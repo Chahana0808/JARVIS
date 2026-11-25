@@ -29,6 +29,8 @@ from .hud import window as hud_window
 from .skills import basics, chrome, folders, hands as hands_skill, markets, news, screen, timezones, travel, web
 from .skills import whatsapp as wa_skill
 from .engine_mail import MailMixin
+from .compose import parse_edit
+from .cloud import privacy_check
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .skills.briefings import BriefingError, Briefings
 from .skills.system import BROWSERS, DryApi, SystemControl
@@ -1393,6 +1395,9 @@ class Jarvis(MailMixin):
         """The message is typed and waiting. Yes sends it; no leaves it unsent; drop it erases it; replace it with... or add ... changes it.
         Nothing is sent without a clear yes."""
         pending, p = self.pending, self.persona
+        if self.draft is not None and self.draft.channel == "whatsapp" and self.draft.fresh() and (change := parse_edit(t, True)) \
+                and change[0] in ("shorter", "longer", "formal", "casual", "remove") and change[1] not in ("it", "that", "this", "everything", "all"):
+            return self._wa_revise(change[0], change[1], text, pending)      # "make it shorter": the written message is changed by the model
         meaning = self._wa_classify(t, drafting=True)
         name, current = pending["name"], pending["text"]
         audit = lambda intent, result, reply: setattr(self, "last", self.audit.write(
@@ -1408,6 +1413,8 @@ class Jarvis(MailMixin):
                 return True
             reply = p.line("wa_sent" if out["cleared"] else "wa_sent_unsure", name=name, address=False)
             self.say(reply)
+            if self.draft is not None and self.draft.channel == "whatsapp":
+                self.draft = None
             self._wa_remember()
             audit("wa_send", {"sent": True, "chars": len(current), "seen_gone": bool(out["cleared"])}, "(sent)")
             return True
@@ -1432,6 +1439,10 @@ class Jarvis(MailMixin):
         if meaning and meaning[0] in ("replace", "add"):
             said_new = wa_skill.raw_message(text, meaning[1])
             new = said_new if meaning[0] == "replace" else f"{current} {said_new}"
+            if self.draft is not None and self.draft.channel == "whatsapp":      # her own words went in: keep the draft in step, local only
+                self.draft.set_body(new)
+                if privacy_check(said_new):
+                    self.draft.cloud_safe = False
             self.pending = None
             reply, result = self._whatsapp_safe_draft(name, wa_skill.tidy_message(new))
             audit("wa_replace", {k: v for k, v in result.items() if k != "_spoken"}, reply)

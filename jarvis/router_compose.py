@@ -48,9 +48,47 @@ def _split(rest: str) -> tuple[str, str | None, str]:
     return who, kind, content
 
 
+# ---- a chat message (WhatsApp) that the model should WRITE from a subject. Only clearly generative wordings count: "tell Sam I'll be
+# late" and "send a message to Sam about the notes" keep typing her own words, exactly as before.
+_CHAT = r"(?:whatsapp(?: message| msg| text)?|message|msg|text|dm)"
+_CHAT_FORMS = [re.compile(pattern) for pattern in (
+    rf"{_FILLER}{_VERB} (?:an? |the |one |another )?{_KIND}{_CHAT} {_TO} (?P<rest>.+)",
+    rf"{_FILLER}(?:whatsapp|message|text|dm) (?P<rest>[a-z].+)",
+)]
+_CHAT_TOPIC = re.compile(r"\s(?:describing|explaining|summari[sz]ing|outlining|detailing|regarding|on the topic of|and (?:explain|describe|summari[sz]e)|"
+                         r"about (?=(?:how|why|what|when|where|who|which)\b))\s*")
+
+
+def _parse_chat(t: str) -> Command | None:
+    if re.search(r"\b(?:e-?mail|mail|gmail|telegram|instagram|signal)\b", t):
+        return None
+    for form in _CHAT_FORMS:
+        m = form.fullmatch(t)
+        if not m:
+            continue
+        rest = m.group("rest")
+        profile = None
+        if pm := _PROFILE.search(" " + rest):
+            profile, rest = pm.group("p").strip(), (" " + rest)[:pm.start()].strip()
+        hit = _CHAT_TOPIC.search(" " + rest)
+        if not hit or _TEXT.search(" " + rest[:max(hit.start() - 1, 0)]):
+            continue
+        who = (" " + rest)[:hit.start()].strip()
+        content = (" " + rest)[hit.end():].strip()
+        who = re.sub(r"^(?:my |our |the )", "", who).strip()
+        if not who or not content or len(who.split()) > 4 or re.search(r"\b(?:an?|the|this|that|it)\b$", who):
+            continue
+        if re.match(r"(?:about|on|regarding)\b", content):
+            content = re.sub(r"^(?:about|on|regarding)\s+", "", content)
+        return Command("compose", {"channel": "whatsapp", "who": who, "kind": "topic", "content": content, "profile": None}, tier=2)
+    return None
+
+
 def parse(t: str) -> Command | None:
     t = re.sub(r"[,\s]+jarvis$", "", t.strip())
-    if not re.search(r"\b(?:e-?mail|mail|gmail)\b", t) or _NOT.search(t):
+    if not re.search(r"\b(?:e-?mail|mail|gmail)\b", t):
+        return _parse_chat(t)
+    if _NOT.search(t):
         return None
     if re.search(r"\b(?:whatsapp|telegram|instagram|signal)\b", t):
         return None

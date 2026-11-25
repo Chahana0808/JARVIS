@@ -251,6 +251,13 @@ _MAIL_REVISE_SYSTEM = (
     "Reply with the full new body only: plain paragraphs, no markdown, no subject, no greeting, no sign-off.")
 
 
+_CHAT_TOPIC_SYSTEM = (
+    "You write a WhatsApp message for the user to send to a friend or colleague. Two to four short sentences (40 to 70 words), "
+    "friendly, clear and natural, accurate and specific. Plain text only: no greeting line, no sign-off, no subject, no markdown, "
+    "no bullet points, no emojis. Reply with the message only.")
+_CHAT_REVISE_SYSTEM = (
+    "You edit a WhatsApp message. Apply exactly the change asked, keep the rest, keep it friendly and short. Invent no facts. "
+    "Reply with the full new message only: plain text on one paragraph, no quotes, no greeting line, no sign-off.")
 _BREVITY = re.compile(r"Everything you say is read aloud.*?no URLs\.", re.S)
 _CLOUD_LENGTH = ("Everything you say is read aloud, so write plain spoken sentences: no lists, no markdown, no emojis, no URLs. "
                  "For a simple factual question answer in one or two sentences. When asked to explain, elaborate, or why/how something "
@@ -434,18 +441,22 @@ class Brain:
         words made formal, always on this laptop."""
         from .compose import clean_body
 
+        chat = channel != "email"                          # a chat message (WhatsApp...): short and friendly, no subject, no greeting
         if kind == "topic":
             online = not privacy_check(instruction)
-            system = _MAIL_TOPIC_SYSTEM
+            system = _CHAT_TOPIC_SYSTEM if chat else _MAIL_TOPIC_SYSTEM
             user = f"Subject to write about: {instruction}"
         else:
             online = False
             system = _MAIL_TEXT_SYSTEM
             user = f"The person's words: {instruction}"
-        text, source = self._generate(system, user, online, local_tokens=300 if kind == "topic" else 220)
+        text, source = self._generate(system, user, online, local_tokens=(110 if chat else 300) if kind == "topic" else 220,
+                                      online_tokens=200 if chat else 420)
         subject, body = clean_body(text)
         if not body:
             body = text.strip()
+        if chat:
+            return {"subject": "", "body": " ".join(body.split()), "source": source, "cloud_safe": kind == "topic" and online}
         if not subject:
             subject = self.subject_for(body, instruction)
         return {"subject": subject, "body": body, "source": source, "cloud_safe": kind == "topic" and online}
@@ -463,15 +474,19 @@ class Brain:
             subject = " ".join(words).strip(" .,").capitalize()
         return subject
 
-    def revise_message(self, body: str, instruction: str, cloud_safe: bool) -> dict:
+    def revise_message(self, body: str, instruction: str, cloud_safe: bool, channel: str = "email") -> dict:
         """Change a remembered draft as asked. The online brain only sees it while it is still cloud-safe and the change itself passes
         the privacy check."""
         from .compose import clean_body
 
         online = bool(cloud_safe) and not privacy_check(instruction)
-        user = f"Email body:\n{body}\n\nChange to make: {instruction}"
-        text, source = self._generate(_MAIL_REVISE_SYSTEM, user, online, local_tokens=300)
+        user = f"{'Message' if channel != 'email' else 'Email body'}:\n{body}\n\nChange to make: {instruction}"
+        chat = channel != "email"
+        text, source = self._generate(_CHAT_REVISE_SYSTEM if chat else _MAIL_REVISE_SYSTEM, user, online,
+                                      local_tokens=110 if chat else 300, online_tokens=200 if chat else 420)
         _subject, new = clean_body(text)
+        if chat:
+            new = " ".join(new.split())
         return {"body": new or body, "source": source, "changed": bool(new) and new != body}
 
     def rewrite(self, text: str) -> str:

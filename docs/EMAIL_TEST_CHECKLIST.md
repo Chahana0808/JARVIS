@@ -24,3 +24,17 @@ First tests: send to YOURSELF (add yourself as a contact), and say "open it in G
 
 Things to report: Gmail opened in the wrong profile; Ctrl+Enter did not send (then "sent unsure" is said); the compose window was
 not found in time; any wording that was not understood.
+
+## WhatsApp (the same composer)
+
+| Say | Expect |
+|---|---|
+| "Send a message to <chat> describing how AI is changing the world today" | the model writes 2 to 4 short sentences (online brain for a general topic), WhatsApp opens the chat and types it, he reads it and asks "Shall I send it?" |
+| "Make it shorter" / "more casual" / "longer" / "don't mention X" | the same message is rewritten and typed again (still unsent) |
+| "Replace it with ..." / "drop it" / "no" | exactly as before (your own words, nothing from the model) |
+| "Yes" | sent; he checks the box emptied |
+| "Tell <chat> I will be late" | unchanged: your own words, no model |
+| "Send a message to <chat> about the notes" | unchanged: typed as you said it (only "describing / explaining / summarising / regarding / about how-why-what" asks the model to write) |
+
+A chat name that differs from how you say it can be put in `config/local_contacts.yaml`: `sam: {email: ..., whatsapp: "Sam Work"}`.
+Telegram is not built yet (it needs its own adapter; the writing, the draft memory and the changes are shared).
