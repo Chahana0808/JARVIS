@@ -231,6 +231,11 @@ def sentences_from(chunks, limit: int = 2):
         yield leftover
 
 
+_CLOUD_RULE = ("The request comes from speech recognition, so a word may be capitalised oddly or slightly misheard. NEVER ask a "
+               "clarifying question and never ask for context: pick the most common meaning and answer it directly, in the same "
+               "one or two short spoken sentences.")
+
+
 class Brain:
     def __init__(self, cfg, persona):
         """cfg = the 'llm' section of settings.yaml."""
@@ -427,7 +432,7 @@ class Brain:
         if self.cloud.allowed(text, needs_now=bool(now)):
             try:
                 cloud_messages = [{"role": "system", "content": self.persona.system_prompt.replace("{address_rule}", _NO_NAME)
-                                   + "\n" + _NOW_RULE}]
+                                   + "\n" + _NOW_RULE + "\n" + _CLOUD_RULE}]
                 cloud_messages.extend(self.cloud_history)
                 cloud_messages.append({"role": "user", "content": text})
                 began = time.perf_counter()
@@ -435,6 +440,7 @@ class Brain:
                 def cloud_pieces():
                     for count, piece in enumerate(self.cloud.stream(cloud_messages, int(self.cfg.max_reply_tokens) * 2), 1):
                         moment = time.perf_counter() - began
+                        self.last_source = "online"              # (set at the first word, so the terminal can say it before the reply)
                         self.last_stats.setdefault("first_token", moment)
                         self.last_stats["tokens"], self.last_stats["gen_s"] = count, moment
                         yield piece
@@ -452,6 +458,7 @@ class Brain:
                     self.cloud.failed_at = time.monotonic() or 1e-9
                     self.cloud.last_reason = f"online brain failed ({type(exc).__name__}); used the local one"
                     self.last_stats = {}
+                    self.last_source = "local"
         if self.last_source == "online" or spoken:
             self._remember(text, spoken, private)
             return

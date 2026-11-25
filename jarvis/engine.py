@@ -2053,6 +2053,8 @@ class Jarvis:
                 for sentence in self.brain.chat(text, name, now=self._now_note() if _TIME_TALK.search(text) else ""):
                     if self._chat_first is None:
                         self._chat_first = time.perf_counter() - chat_started
+                        if not self.quiet:                       # which brain is answering (terminal only)
+                            print(f"[brain] {self.brain.last_source}", flush=True)
                     self.emit("jarvis", sentence)
                     spoken.append(sentence)
                     yield sentence
