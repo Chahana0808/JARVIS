@@ -906,3 +906,9 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   row of bulbs on every panel; four-pointed sparkles appearing everywhere; a shooting star every few seconds; a snowball now and then
   that bursts into powder.
 * University calendar: its secret address now reads, but held no events yet (the Classroom copy had not filled it at that time).
+
+### 2026-11-28 (evening, later): Christmas glass and layout, Stark weather
+* Christmas: the yellow glass is gone; clear icy glass (lightly frosted, darkened just enough to read) with a white glow that gently
+  pulses round every panel and on the headings. System is small, in the top-left corner above Santa; the tree, Santa, the cottages
+  and the lake are uncovered; weather sits beside the orb under the moon; markets and headlines on the right; the calendar along the snow.
+* Stark: the weather panel now runs down to the activity panel (no gap); its forecast fills the lower part.

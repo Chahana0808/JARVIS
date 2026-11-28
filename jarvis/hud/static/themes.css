@@ -459,3 +459,48 @@
 [data-theme="xmas"] .tab { border-color: rgba(255, 255, 255, .4); color: #fff; }
 [data-theme="xmas"] .panel > .in { background: linear-gradient(165deg, rgba(255, 250, 232, .17), rgba(255, 236, 200, .08)); backdrop-filter: blur(6px) brightness(.6) saturate(1.25); -webkit-backdrop-filter: blur(6px) brightness(.6) saturate(1.25); }
 [data-theme="xmas"] .cal-due { color: #ffb3b3; }
+
+/* ================================================================== CHRISTMAS, fourth pass: clear icy glass with a white glow; the tree and Santa uncovered */
+:root.has-bg[data-theme="xmas"] .stage-grid { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr) 300px 330px;
+  grid-template-rows: 150px minmax(0, 1fr) minmax(0, 1fr) 220px; padding-top: 60px; gap: 16px;
+  grid-template-areas: "sys . orb . mkt" ". . orb wea mkt" ". . orb wea news" "log cal cal cal news"; }
+:root.has-bg[data-theme="xmas"] .p-log { justify-self: stretch; width: auto; }
+:root.has-bg[data-theme="xmas"] .p-system .gauges { justify-content: space-around; }
+:root.has-bg[data-theme="xmas"] .p-system .gauge { width: 66px; height: 66px; }
+:root.has-bg[data-theme="xmas"] .p-system .gauge b { font-size: 15px; }
+:root.has-bg[data-theme="xmas"] .p-system > .in { padding: 10px 12px; }
+:root.has-bg[data-theme="xmas"] .p-system h2 { margin-bottom: 6px; }
+:root.has-bg[data-theme="xmas"] .orb-wrap { width: min(100%, 42vh, 360px); }
+:root.has-bg[data-theme="xmas"] .transcript { width: 100%; }
+
+[data-theme="xmas"] .panel { padding: 1.5px; border-radius: 16px; background: rgba(255, 255, 255, .85);
+  box-shadow: 0 0 6px 1px rgba(255, 255, 255, .95), 0 0 18px 4px rgba(210, 235, 255, .55), 0 0 42px 8px rgba(255, 255, 255, .22);
+  animation: frost-glow 4s ease-in-out infinite; }
+@keyframes frost-glow { 50% { box-shadow: 0 0 8px 2px #fff, 0 0 26px 6px rgba(210, 235, 255, .75), 0 0 60px 14px rgba(255, 255, 255, .3); } }
+[data-theme="xmas"] .panel > .in { border-radius: 14.5px; background: linear-gradient(165deg, rgba(230, 244, 255, .10), rgba(200, 225, 255, .04));
+  backdrop-filter: blur(3px) brightness(.72) saturate(1.3); -webkit-backdrop-filter: blur(3px) brightness(.72) saturate(1.3); }
+[data-theme="xmas"] .panel h2 { color: #ffffff; text-shadow: 0 0 6px #fff, 0 0 14px rgba(200, 230, 255, .9), 0 0 26px rgba(255, 255, 255, .5), 0 1px 2px rgba(0, 0, 0, .5); }
+[data-theme="xmas"] .panel h2 em { color: #e8f4ff; }
+[data-theme="xmas"] .panel::before { background: linear-gradient(#ffffff, #eef6ff); }
+[data-theme="xmas"] .cal-day, [data-theme="xmas"] .w-day, [data-theme="xmas"] .m-card { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .45);
+  box-shadow: inset 0 0 8px rgba(255, 255, 255, .12); }
+[data-theme="xmas"] .cal-day.today { border-color: #fff; box-shadow: 0 0 10px #fff, inset 0 0 10px rgba(255, 255, 255, .25); }
+[data-theme="xmas"] .tab { border-color: rgba(255, 255, 255, .55); }
+[data-theme="xmas"] .tab.on, [data-theme="xmas"] .tab[aria-selected="true"] { background: rgba(255, 255, 255, .85); color: #12305a; text-shadow: none; }
+[data-theme="xmas"] .panel .up, [data-theme="xmas"] .panel .k-festival { color: #7dffb4; } [data-theme="xmas"] .panel .down { color: #ffb0b0; }
+
+/* ================================================================== STARK: no gap between the weather and the activity panels */
+[data-theme="stark"] .p-weather { align-self: stretch; }
+[data-theme="stark"] .p-weather > .in { display: flex; flex-direction: column; }
+[data-theme="stark"] .p-weather .w-strip { margin-top: auto; }
+:root.has-bg[data-theme="xmas"] .stage-grid { grid-template-areas: "sys . orb . mkt" ". . orb wea mkt" ". . orb . news" "log cal cal cal news"; }
+:root.has-bg[data-theme="xmas"] .p-weather { align-self: start; }
+[data-theme="stark"] .p-weather > .in { justify-content: space-evenly; }
+[data-theme="stark"] .p-weather .w-strip { margin-top: 0; }
+[data-theme="stark"] .p-weather .w-day { padding: 14px 2px 14px; }
+[data-theme="stark"] .p-weather .w-now b, [data-theme="stark"] .p-weather .w-temp { font-size: 1.15em; }
+[data-theme="stark"] .p-weather > .in { justify-content: flex-start; }
+[data-theme="stark"] .p-weather .w-now { margin-top: 8%; }
+[data-theme="stark"] .p-weather .w-strip { margin-top: auto; }
+[data-theme="stark"] .p-weather .w-day { padding: 22px 2px 20px; }
+[data-theme="stark"] .p-weather .w-day svg { width: 26px; height: 26px; }
