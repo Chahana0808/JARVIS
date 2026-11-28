@@ -880,3 +880,19 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   * Every answer ends with a reminder of deadlines and exams in the next 5 days not already said.
   * The screen: a CALENDAR panel (the next seven days, today highlighted, items coloured by kind, "due soon" below) in all five
     themes, each in its own place; a calendar sheet with every day of the asked period.
+
+### 2026-11-28 (late): her review of the themes: Tron removed, Stark and Christmas reworked, a click-through theme button
+* **Tron removed** (she did not take to it). Four themes now: Classic, Stark, Mission, Christmas.
+* **Theme button**: kept the look she liked (the colours and the name) but one click moves to the next theme; no menu.
+* **Her own backdrop pictures**: `data/backgrounds/<theme>.jpg` (or .png / .webp; data/ is never committed) becomes that theme's backdrop,
+  served only from that folder (`/bg/<theme>`, letters only). With a picture, the drawn scene steps aside; the animations, the decorated
+  orb and the panels stay on top. This is how a realistic scene, or a picture of a character she likes, can be used: she supplies it, for
+  her own screen. (JARVIS's drawings stay original; a known character's helmet or face is not drawn in code.)
+* **Stark**: the weather panel no longer slides under the activity panel (at her 1915 x 1046 screen); the helmet drawing (original, red and
+  gold, a glowing visor) now sits exactly round the orb; seven target reticles instead of three, moving every 2.6 s and locking; a
+  second, vertical scan line; a faint gold grid.
+* **Christmas**: bright instead of dark blue: a twilight sky, a big glowing moon with Santa's sleigh and reindeer crossing it, snowy hills
+  and pines, drifting fog, a gingerbread house with glowing windows and fairy lights, a full decorated tree (layered boughs with snow,
+  shiny baubles, twinkling lights, a star), a snowman, presents and cookies; a string of glowing bulbs along the top; the orb wrapped in
+  a garland of twinkling lights with snow on top and a red bow; every panel with candy-cane edges, snow on top, holly and a bauble.
+  The markets now have their own space (top right) above the headlines. Snow falls at two depths (big soft flakes up close).

@@ -5,6 +5,7 @@
 * GET /api/...         data the screen can ask for by itself: news topic tabs, markets, weather
 Everything is on 127.0.0.1 only, so nothing outside this laptop can reach it.
 """
+import re
 import json
 import queue
 import subprocess
@@ -168,7 +169,29 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json({"theme": self.hud.theme, **self.hud.config})
         if url.path.startswith("/api/"):
             return self._api(url.path[5:], {k: v[0] for k, v in parse_qs(url.query).items()})
+        if url.path.startswith("/bg/"):
+            return self._background(url.path[4:])
         return self._static(url.path)
+
+    def _background(self, name: str):
+        """A theme's backdrop picture that she chose (data/backgrounds/<theme>.jpg / .png / .webp, never committed)."""
+        from ..settings import ROOT
+
+        folder = ROOT / "data" / "backgrounds"
+        found = next((folder / f"{name}{ext}" for ext in (".jpg", ".jpeg", ".png", ".webp")
+                      if re.fullmatch(r"[a-z]{2,12}", name) and (folder / f"{name}{ext}").is_file()), None)
+        if found is None:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        body = found.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", {".png": "image/png", ".webp": "image/webp"}.get(found.suffix.lower(), "image/jpeg"))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(body)
 
     def _api(self, name: str, query: dict):
         provider = self.hud.providers.get(name)

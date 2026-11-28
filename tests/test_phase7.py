@@ -112,8 +112,8 @@ def test_a_second_copy_is_refused():
 
 # ------------------------------------------------------------------ the screen's themes
 @pytest.mark.parametrize("said, name", [
-    ("switch to the stark theme", "stark"), ("change the theme to tron", "tron"), ("use the classic look", "arc"),
-    ("mission control theme", "mission"), ("try tron", "tron"), ("change the theme", "next"), ("next theme", "next"),
+    ("switch to the stark theme", "stark"), ("change the theme to mission", "mission"), ("use the classic look", "arc"),
+    ("mission control theme", "mission"), ("try stark", "stark"), ("change the theme", "next"), ("next theme", "next"),
     ("show me another look", "next"), ("switch to the iron man theme", "stark"), ("switch to the christmas theme", "xmas"),
     ("christmas theme", "xmas"), ("use the holiday look", "xmas"), ("try xmas", "xmas"),
 ])
@@ -142,11 +142,13 @@ def test_the_violet_theme_is_gone_and_the_new_ones_exist():
     css, themes, js = (static / "hud.css").read_text(encoding="utf-8"), (static / "themes.css").read_text(encoding="utf-8"), \
         (static / "hud.js").read_text(encoding="utf-8")
     assert 'data-theme="violet"' not in css and "violet" not in js.replace('an old saved "violet"', "")
-    for name in ("stark", "tron", "mission", "xmas"):
+    for name in ("stark", "mission", "xmas"):
         assert f'[data-theme="{name}"]' in themes and f"{name}:" in js
-        assert f'data-theme="{name}"' in (static / "index.html").read_text(encoding="utf-8")          # (in the theme picker)
+    assert '[data-theme="tron"]' not in themes and "tron:" not in js                                  # (removed at her request)
+    assert 'id="theme-menu"' not in (static / "index.html").read_text(encoding="utf-8")               # (one click = next theme, no menu)
+    assert '$("#theme").addEventListener("click", () => setTheme("next"))' in js
     decor = (static / "themes.js").read_text(encoding="utf-8")
-    assert all(f"{n}," in decor or f"{n} }}" in decor for n in ("stark", "tron", "mission", "xmas"))
+    assert "const THEMES = { stark, mission, xmas };" in decor
     html = (static / "index.html").read_text(encoding="utf-8")
     assert 'href="themes.css"' in html and 'class="mark-tech"' in html
 
@@ -163,3 +165,35 @@ def test_the_activity_log_columns_size_to_their_content():
 
     css = (Path(__file__).resolve().parent.parent / "jarvis" / "hud" / "static" / "hud.css").read_text(encoding="utf-8")
     assert "grid-template-columns: max-content minmax(44px, max-content) minmax(0, 1fr)" in css and "56px 48px 1fr" not in css
+
+
+
+@pytest.mark.parametrize("said", ["switch to the tron theme", "try tron"])
+def test_tron_is_no_longer_a_theme(said):
+    cmd = router.route_rules(said)
+    assert cmd is None or cmd.intent != "hud_theme" or cmd.args.get("name") != "tron"
+
+
+def test_her_own_backdrop_picture_is_served_only_from_her_private_folder(tmp_path, monkeypatch):
+    import http.client
+    import threading
+
+    from jarvis import settings
+    from jarvis.hud.server import Hud
+
+    (tmp_path / "data" / "backgrounds").mkdir(parents=True)
+    (tmp_path / "data" / "backgrounds" / "xmas.jpg").write_bytes(b"\xff\xd8picture")
+    monkeypatch.setattr(settings, "ROOT", tmp_path)
+    hud = Hud(port=8791)
+    hud.start()
+    try:
+        def get(path):
+            c = http.client.HTTPConnection("127.0.0.1", 8791, timeout=5)
+            c.request("GET", path)
+            r = c.getresponse()
+            return r.status, r.read()
+        assert get("/bg/xmas") == (200, b"\xff\xd8picture")
+        assert get("/bg/stark")[0] == 404                                     # no picture: the drawn scene is used
+        assert get("/bg/..%2F..%2Fsecret")[0] == 404 and get("/bg/XMAS")[0] == 404
+    finally:
+        hud.stop()

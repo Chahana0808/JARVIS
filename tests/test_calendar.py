@@ -200,6 +200,6 @@ def test_the_panel_and_the_sheet_exist_in_every_theme():
     static = Path(__file__).resolve().parent.parent / "jarvis" / "hud" / "static"
     html, css, js = ((static / n).read_text(encoding="utf-8") for n in ("index.html", "themes.css", "hud.js"))
     assert 'class="panel p-calendar"' in html and "/api/calendar" in js and "calendar(d)" in (static / "system.js").read_text(encoding="utf-8")
-    for theme in ("stark", "tron", "mission", "xmas"):
+    for theme in ("stark", "mission", "xmas"):
         assert f'[data-theme="{theme}"] .stage-grid {{ grid-template-areas:' in css or f'[data-theme="{theme}"] .stage-grid {{ grid-template-columns' in css
     assert css.count("cal") > 10 and ':root[data-theme="arc"] .p-calendar' in css

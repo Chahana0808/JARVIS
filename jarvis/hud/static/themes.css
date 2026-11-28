@@ -111,56 +111,6 @@
 .stark-suit b { color: var(--hot); font-weight: 600; text-align: right; }
 @keyframes suitbar { from { width: var(--lo); } to { width: var(--hi); } }
 
-/* ================================================================== TRON: a neon grid world. Cyan light, black, a little orange */
-:root[data-theme="tron"] {
-  --a: #00e7ff; --b: #0a5cff; --hot: #ffffff; --orange: #ff7a1a;
-  --bg: #000105; --panel: rgba(0, 6, 14, .9); --edge: #00e7ff; --edge2: rgba(10, 92, 255, .8);
-  --text: #e8fcff; --dim: #4c87a0; --line: rgba(0, 231, 255, .2); --down: var(--orange); --avoid: var(--orange);
-  --font-display: "Orbitron", "Bahnschrift", sans-serif;
-  --font-body: "Rajdhani", "Bahnschrift", sans-serif;
-  --font-mono: "Cascadia Mono", "Consolas", monospace;
-}
-[data-theme="tron"] .stage-grid { grid-template-columns: 1fr 1fr 1.15fr 1.15fr; grid-template-rows: minmax(0, 1fr) 270px;
-  grid-template-areas: "log orb orb news" "sys wea mkt news"; gap: 22px; }
-[data-theme="tron"] .bg-grid, [data-theme="tron"] .bg-radar, [data-theme="tron"] .stream, [data-theme="tron"] .ruler { display: none; }
-[data-theme="tron"] .bg-glow { background: radial-gradient(ellipse 60% 20% at 50% 64%, rgba(0, 231, 255, .16), transparent 70%); }
-[data-theme="tron"] .panel { --cut: 0px; padding: 2px; background: var(--edge); clip-path: none; position: relative;
-  box-shadow: 0 0 14px rgba(0, 231, 255, .55), inset 0 0 0 1px rgba(255, 255, 255, .5); }
-[data-theme="tron"] .panel > .in { clip-path: none; box-shadow: inset 0 0 24px rgba(0, 231, 255, .12); }
-[data-theme="tron"] .panel::after { content: ""; position: absolute; left: 0; top: -1px; height: 3px; width: 120px; z-index: 3; pointer-events: none;
-  background: linear-gradient(90deg, transparent, #fff, var(--a), transparent); filter: drop-shadow(0 0 6px #fff); animation: cycle 4.5s linear infinite; }
-[data-theme="tron"] .p-markets::after { background: linear-gradient(90deg, transparent, #fff, var(--orange), transparent); animation-duration: 6s; animation-delay: -2s; }
-[data-theme="tron"] .p-weather::after { animation-delay: -1s; } [data-theme="tron"] .p-news::after { animation-duration: 7s; animation-delay: -3s; }
-@keyframes cycle { from { transform: translateX(-130px); } to { transform: translateX(calc(100vw / 3)); } }
-[data-theme="tron"] .panel h2 { color: var(--hot); text-shadow: 0 0 10px var(--a); }
-[data-theme="tron"] .panel h2 i { width: 14px; height: 4px; }
-[data-theme="tron"] .top { border-bottom: 2px solid var(--a); box-shadow: 0 2px 16px rgba(0, 231, 255, .45); }
-[data-theme="tron"] .bottom { border-top: 2px solid var(--a); }
-[data-theme="tron"] .orb-wrap { width: min(100%, 44vh, 360px); }
-[data-theme="tron"] .orb .arcs { stroke-width: 8; stroke-linecap: butt; stroke-dasharray: 90 30; filter: drop-shadow(0 0 10px var(--a)); }
-[data-theme="tron"] .orb .dash { stroke: var(--orange); }
-[data-theme="tron"] .orb .core { stroke-width: 4; filter: drop-shadow(0 0 22px var(--a)); }
-[data-theme="tron"] .orb .mark-tech { stroke-width: 7; filter: drop-shadow(0 0 10px var(--a)) drop-shadow(0 0 2px #fff); }
-[data-theme="tron"] .chip { border-radius: 0; border-width: 2px; }
-[data-theme="tron"] .corner { width: 40px; height: 40px; border-color: var(--hot); filter: drop-shadow(0 0 8px var(--a)); }
-/* the floor running to the horizon, the circuit traces, the light cycles crossing the floor */
-.tron-floor { position: absolute; left: -40%; right: -40%; bottom: -6%; height: 52%; transform: perspective(380px) rotateX(62deg); transform-origin: 50% 100%;
-  background-image: linear-gradient(rgba(0, 231, 255, .55) 2px, transparent 2px), linear-gradient(90deg, rgba(0, 231, 255, .55) 2px, transparent 2px);
-  background-size: 80px 80px; animation: tron-floor 2.4s linear infinite;
-  -webkit-mask-image: linear-gradient(transparent, #000 45%); mask-image: linear-gradient(transparent, #000 45%); }
-@keyframes tron-floor { to { background-position: 0 80px; } }
-.tron-horizon { position: absolute; left: 0; right: 0; top: 50%; height: 2px; background: linear-gradient(90deg, transparent, var(--a), #fff, var(--a), transparent);
-  box-shadow: 0 0 24px var(--a), 0 0 60px rgba(0, 231, 255, .5); opacity: .7; }
-.tron-circuit path { fill: none; stroke: rgba(0, 231, 255, .35); stroke-width: 1.5; }
-.tron-circuit .pulse { stroke: #fff; stroke-width: 2.5; stroke-dasharray: 18 400; animation: packet 4s linear infinite; filter: drop-shadow(0 0 6px var(--a)); }
-.tron-circuit .pulse.o { stroke: var(--orange); animation-duration: 5.5s; filter: drop-shadow(0 0 6px var(--orange)); }
-@keyframes packet { from { stroke-dashoffset: 418; } to { stroke-dashoffset: 0; } }
-.tron-bike { position: absolute; height: 3px; width: 34%; top: 72%; left: -40%; border-radius: 2px;
-  background: linear-gradient(90deg, transparent, rgba(0, 231, 255, .2) 30%, var(--a) 92%, #fff); box-shadow: 0 0 12px var(--a); animation: bike 9s cubic-bezier(.4, 0, .6, 1) infinite; }
-.tron-bike.o { top: 84%; background: linear-gradient(90deg, transparent, rgba(255, 122, 26, .2) 30%, var(--orange) 92%, #fff); box-shadow: 0 0 12px var(--orange);
-  animation-duration: 12s; animation-delay: -5s; animation-direction: reverse; }
-@keyframes bike { 0% { transform: translateX(0); } 60%, 100% { transform: translateX(420%); } }
-
 /* ================================================================== MISSION: a flight-control console. Steel blue, amber, green GO lights */
 :root[data-theme="mission"] {
   --a: #5cb4ff; --b: #2b5d9c; --hot: #ffffff; --amber: #ffb547; --go: #46e08a;
@@ -337,8 +287,6 @@
 :root[data-theme="arc"] .transcript { height: 92px; margin-top: 10px; }
 :root:not([data-theme="arc"]) .p-calendar { grid-area: cal; min-height: 0; }
 [data-theme="stark"] .stage-grid { grid-template-areas: "sys orb orb mkt" "wea orb orb news" "log cal cal news"; }
-[data-theme="tron"] .stage-grid { grid-template-columns: 1fr 1fr 1.15fr 1.15fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 250px;
-  grid-template-areas: "log orb orb news" "wea orb orb news" "sys cal cal mkt"; }
 [data-theme="mission"] .stage-grid { grid-template-areas: "sys wea mkt mkt" "orb orb orb news" "log cal cal news"; }
 [data-theme="xmas"] .stage-grid { grid-template-areas: "sys orb news" "wea orb news" "log cal mkt"; }
 [data-theme="xmas"] .cal-day.today { border-color: var(--gold); }
@@ -351,3 +299,107 @@
 [data-theme="stark"] .p-weather { align-self: stretch; }
 [data-theme="mission"] .orb-wrap { width: min(60%, 34vh, 300px); }
 [data-theme="stark"] .stage-grid { grid-template-areas: "sys orb orb news" "wea orb orb news" "log cal cal mkt"; }
+
+/* ================================================================== backdrop pictures she chooses (data/backgrounds/THEME.jpg) */
+:root.has-bg body { background-image: var(--bg-image) !important; background-size: cover !important; background-position: center !important; background-attachment: fixed !important; }
+:root.has-bg .bg-glow { background: radial-gradient(ellipse 80% 70% at 50% 50%, transparent 40%, rgba(0, 0, 0, .45) 100%); }
+
+/* ================================================================== STARK, second pass: the helmet round the orb, more reticles */
+[data-theme="stark"] .orb-wrap { z-index: 0; isolation: isolate; }
+.stark-helmet-wrap { position: absolute; inset: -36% -30% -44% -30%; z-index: -1; pointer-events: none; }
+.stark-helmet-wrap .stark-helmet { position: static; width: 100%; height: 100%; transform: none; opacity: .5; filter: drop-shadow(0 0 30px rgba(224, 50, 43, .35)); }
+.stark-helmet-wrap .stark-helmet path { stroke: rgba(255, 210, 122, .55); stroke-width: 2; }
+.stark-helmet-wrap .shell { opacity: .55; } .stark-helmet-wrap .crest, .stark-helmet-wrap .cheek { opacity: .7; }
+.stark-helmet-wrap .visor { fill: rgba(191, 244, 255, .28); stroke: #bff4ff; filter: drop-shadow(0 0 12px #bff4ff); animation: eye 5s ease-in-out infinite; }
+.stark-helmet-wrap .seam, .stark-helmet-wrap .vent { fill: none; stroke: rgba(255, 210, 122, .7); }
+.stark-helmet-wrap .ring { fill: none; stroke: rgba(255, 180, 58, .25); stroke-width: 2; stroke-dasharray: 4 10; }
+:root.has-bg[data-theme="stark"] .stark-helmet-wrap { display: none; }
+.stark-grid { position: absolute; inset: 0; opacity: .14; background-image: linear-gradient(rgba(255, 180, 58, .5) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 180, 58, .5) 1px, transparent 1px);
+  background-size: 90px 90px; -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 10%, transparent 70%); mask-image: radial-gradient(ellipse at 50% 50%, #000 10%, transparent 70%); }
+.stark-scan.v { left: 0; right: auto; top: 0; bottom: 0; width: 2px; height: auto; background: linear-gradient(transparent, var(--red), var(--gold), var(--red), transparent);
+  animation: stark-scan-v 9s cubic-bezier(.5, 0, .5, 1) infinite; }
+@keyframes stark-scan-v { 0% { transform: translateX(40px); } 50% { transform: translateX(calc(100vw - 40px)); } 100% { transform: translateX(40px); } }
+.stark-reticle { transition: left 1.2s cubic-bezier(.6, 0, .2, 1), top 1.2s cubic-bezier(.6, 0, .2, 1), width .5s, height .5s; }
+.stark-reticle::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: var(--red); border-radius: 50%; box-shadow: 0 0 8px var(--red); }
+[data-theme="stark"] .stage-grid { grid-template-rows: auto minmax(0, 1fr) 200px; }
+[data-theme="stark"] .p-system { align-self: start; }
+[data-theme="stark"] .p-weather { align-self: start; min-height: 0; }
+
+/* ================================================================== CHRISTMAS, second pass: a bright snowy night, decorated everything */
+:root[data-theme="xmas"] {
+  --a: #ffd24a; --b: #e8344a; --hot: #ffffff; --gold: #ffd24a; --red: #e8202c; --green: #2fbf71;
+  --bg: #1d3e6e; --panel: rgba(18, 40, 70, .58); --edge: rgba(255, 210, 74, .9); --edge2: rgba(232, 32, 44, .7);
+  --text: #ffffff; --dim: #cfe0f2; --line: rgba(255, 255, 255, .22); --good: #3dff8b; --up: #3dff8b; --down: #ff6b6b; --avoid: #ff6b6b; --okay: #ffd24a;
+  --font-display: "Bahnschrift", "Segoe UI", sans-serif;
+  --font-body: "Bahnschrift", "Segoe UI", sans-serif;
+}
+[data-theme="xmas"] body { background: linear-gradient(180deg, #0f2a55 0%, #2a5590 38%, #6d93c4 64%, #dce9f7 100%); font-stretch: normal; }
+[data-theme="xmas"] .bg-grid, [data-theme="xmas"] .corner { display: none; }
+[data-theme="xmas"] .bg-glow { background: radial-gradient(ellipse 60% 40% at 50% 100%, rgba(255, 200, 120, .35), transparent 70%); }
+[data-theme="xmas"] .stage-grid { grid-template-columns: 300px 1fr 360px; grid-template-rows: 250px minmax(0, 1fr) 230px;
+  grid-template-areas: "sys orb mkt" "wea orb news" "log cal news"; padding-top: 56px; gap: 16px; }
+[data-theme="xmas"] .top { background: linear-gradient(rgba(10, 30, 60, .55), transparent); border-bottom: none; }
+[data-theme="xmas"] .brand b { color: #fff; font-weight: 700; text-shadow: 0 0 12px #e8202c, 0 0 2px #000; }
+[data-theme="xmas"] .panel { padding: 3px; overflow: visible; clip-path: none; --cut: 0px;
+  background: repeating-linear-gradient(135deg, #e8202c 0 10px, #ffffff 10px 20px); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 20, 50, .35), 0 0 0 1px rgba(255, 255, 255, .3); }
+[data-theme="xmas"] .panel > .in { clip-path: none; border-radius: 8px; background: linear-gradient(170deg, rgba(20, 48, 84, .78), rgba(10, 26, 50, .82)); backdrop-filter: blur(10px); }
+[data-theme="xmas"] .panel::before { content: ""; position: absolute; left: -3px; right: -3px; top: -9px; height: 16px; z-index: 2; pointer-events: none; border-radius: 10px 10px 8px 8px;
+  background: linear-gradient(#ffffff, #e6f1fb); box-shadow: 0 3px 4px rgba(0, 30, 60, .25); }
+[data-theme="xmas"] .panel::after { content: ""; display: block; position: absolute; left: 8px; right: 8px; top: 5px; height: 9px; z-index: 2; pointer-events: none;
+  background: radial-gradient(circle at 50% 0, #ffffff 4px, transparent 4.5px) 0 0 / 22px 9px repeat-x; animation: none; transform: none; width: auto; filter: none; }
+.xmas-holly { position: absolute; right: -10px; top: -20px; width: 46px; z-index: 3; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+[data-theme="xmas"] .panel h2 { color: var(--gold); font: 700 13px var(--font-display); letter-spacing: .24em; }
+[data-theme="xmas"] .panel h2 i { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #e8202c 40%, #6a0a0a); box-shadow: 0 0 8px #e8202c; animation: none; }
+[data-theme="xmas"] .p-markets h2 i, [data-theme="xmas"] .p-calendar h2 i { background: radial-gradient(circle at 35% 30%, #fff, #2fbf71 40%, #0a3a1e); box-shadow: 0 0 8px #2fbf71; }
+[data-theme="xmas"] .p-weather h2 i, [data-theme="xmas"] .p-log h2 i { background: radial-gradient(circle at 35% 30%, #fff, #ffd24a 40%, #6a4a0a); box-shadow: 0 0 8px #ffd24a; }
+[data-theme="xmas"] .orb-wrap { width: min(100%, 46vh, 380px); margin-top: 0; z-index: 0; isolation: isolate; }
+[data-theme="xmas"] .orb .core { fill: #12305a; stroke: var(--gold); filter: drop-shadow(0 0 18px var(--gold)); }
+[data-theme="xmas"] .orb .arcs { stroke: #e8202c; filter: drop-shadow(0 0 10px #e8202c); }
+[data-theme="xmas"] .orb .dash { stroke: #3dff8b; }
+[data-theme="xmas"] .orb-label b { color: #fff; text-shadow: 0 0 10px #e8202c, 0 2px 4px rgba(0, 0, 0, .5); }
+[data-theme="xmas"] .orb-label i { color: #fff; }
+[data-theme="xmas"] .callout { color: #fff; } [data-theme="xmas"] .callout b { color: var(--gold); } [data-theme="xmas"] .callout i { color: #fff; }
+[data-theme="xmas"] .transcript { width: min(56%, 520px); align-self: flex-end; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+[data-theme="xmas"] .xmas-greeting { color: #fff; text-shadow: 0 0 10px #e8202c, 0 1px 2px #000; font-size: 12px; }
+/* the scene */
+.xmas-scene { position: absolute; inset: 0; overflow: hidden; }
+:root.has-bg .xmas-scene { display: none; }
+.xmas-moon { position: absolute; right: 22%; top: 10%; width: 130px; height: 130px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 38%, #fffdf2, #f3ecd0 55%, #d9cfa8 100%); box-shadow: 0 0 60px 20px rgba(255, 248, 220, .45), 0 0 160px 60px rgba(255, 248, 220, .2); }
+.xmas-hills { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 44%; }
+.xmas-hills .far { fill: #c9dcf0; } .xmas-hills .near { fill: #f4f9ff; }
+.xmas-pines { position: absolute; left: 0; right: 0; bottom: 18%; width: 100%; height: 26%; opacity: .9; }
+.xmas-house { position: absolute; right: 6%; bottom: 9%; width: 250px; filter: drop-shadow(0 8px 14px rgba(0, 20, 50, .35)); }
+.xmas-house .win { fill: #ffcf6a; filter: drop-shadow(0 0 10px #ffb84a); animation: window 6s ease-in-out infinite; }
+@keyframes window { 50% { fill: #ffe39a; } }
+.xmas-house .hbulb { animation: bulb 1.4s ease-in-out infinite; } .xmas-house .hbulb:nth-child(2n) { animation-delay: -.7s; }
+.xmas-fog { position: absolute; left: -20%; right: -20%; bottom: 4%; height: 30%; background: radial-gradient(ellipse 50% 60% at 30% 70%, rgba(255, 255, 255, .55), transparent 70%),
+  radial-gradient(ellipse 40% 50% at 75% 80%, rgba(255, 255, 255, .45), transparent 70%); filter: blur(18px); animation: fog 38s ease-in-out infinite alternate; }
+.xmas-fog.two { bottom: 18%; opacity: .55; animation-duration: 52s; animation-direction: alternate-reverse; }
+@keyframes fog { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+/* lights along the top: real glow */
+.xmas-lights { position: absolute; left: 0; right: 0; top: 56px; height: 70px; }
+.xmas-lights path { fill: none; stroke: #20372a; stroke-width: 2.4; }
+.xmas-lights .bulb { animation: bulb 1.8s ease-in-out infinite; }
+.xmas-lights .bulb ellipse { filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 14px currentColor); }
+/* the tree, the snowman, the presents */
+.xmas-tree { position: absolute; left: 0; bottom: 0; height: 62%; pointer-events: auto; cursor: pointer; filter: drop-shadow(0 10px 18px rgba(0, 20, 50, .35)); }
+.xmas-tree .bough { fill: url(#bough); stroke: #0b3a20; stroke-width: 1; }
+.xmas-tree .snowline { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; opacity: .95; }
+.xmas-tree .tbulb { animation: twinkle 1.8s ease-in-out infinite; filter: drop-shadow(0 0 4px currentColor); transform-box: fill-box; transform-origin: center; }
+.xmas-tree.fast .tbulb { animation-duration: .4s; }
+.xmas-tree .bauble { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
+.xmas-tree .star { fill: #ffd24a; filter: drop-shadow(0 0 12px #ffd24a) drop-shadow(0 0 30px #ffb84a); animation: star 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.xmas-snowman { position: absolute; right: 2%; bottom: 0; height: 30%; filter: drop-shadow(0 6px 10px rgba(0, 20, 50, .35)); }
+[data-theme="xmas"] .xmas-gifts { left: 22%; right: auto; bottom: 0; transform: none; }
+.xmas-cookies .bite { fill: #2a5590; }
+:root.has-bg .xmas-tree, :root.has-bg .xmas-snowman { display: none; }
+/* the orb in snow and lights */
+.xmas-wreath { position: absolute; inset: -9%; z-index: 2; pointer-events: none; }
+.xmas-wreath svg { width: 100%; height: 100%; overflow: visible; }
+.xmas-wreath .garland { fill: none; stroke: #1f6b3c; stroke-width: 14; stroke-dasharray: 3 3; filter: drop-shadow(0 0 2px #0b3a20); }
+.xmas-wreath .wbulb { animation: bulb 1.6s ease-in-out infinite; filter: drop-shadow(0 0 6px currentColor); }
+.xmas-wreath .snowcap { fill: #fff; filter: drop-shadow(0 3px 3px rgba(0, 30, 60, .35)); }
+.xmas-santa { top: 9%; }
+.xmas-house { right: auto; left: 33%; bottom: 28%; width: 230px; }

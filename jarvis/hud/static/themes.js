@@ -5,7 +5,7 @@
   let timers = [], snow = null;
 
   function stop() {
-    timers.forEach(t => clearInterval(t) || clearTimeout(t)); timers = [];
+    timers.forEach(t => { if (typeof t === "object") t.undo(); else { clearInterval(t); clearTimeout(t); } }); timers = [];
     if (snow) { snow.stop(); snow = null; }
     bg.innerHTML = front.innerHTML = centre.innerHTML = "";
   }
@@ -14,47 +14,51 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
-  /* ---------------------------------------------------------------- STARK: helmet, vision curve, scan, target reticles, suit status */
+  /* ---------------------------------------------------------------- STARK: armour display. An original helmet drawn round the orb,
+     the vision curve, scan lines, many target reticles, a suit-status readout. With her own backdrop picture the drawing steps aside. */
   function stark() {
-    bg.innerHTML = `
-      <svg class="stark-helmet" viewBox="-200 -240 400 480" aria-hidden="true">
-        <path d="M0-226 C120-226 178-140 178-30 C178 70 150 150 96 196 L40 220 H-40 L-96 196 C-150 150-178 70-178-30 C-178-140-120-226 0-226Z"/>
-        <path class="plate" d="M-150-120 C-90-176 90-176 150-120"/><path class="plate" d="M-162-60 H162"/>
-        <path class="eye" d="M-168-40 C-100-62 100-62 168-40 L160 6 C100-12-100-12-160 6Z"/>
-        <path d="M-120 40 V150 M-100 50 V166 M-80 58 V178 M120 40 V150 M100 50 V166 M80 58 V178"/>
-        <path d="M-56 70 H56 L44 120 H-44Z"/><path d="M-30 140 H30 M-24 156 H24"/>
-        <circle cx="0" cy="-150" r="10"/><path d="M0-226 V-160 M-178-30 H-196 M178-30 H196"/>
-      </svg>
-      <i class="stark-curve l"></i><i class="stark-curve r"></i>`;
-    front.innerHTML = `<div class="stark-scan"></div>
+    const wrap = document.getElementById("orb-wrap");
+    const helmet = document.createElement("div");
+    helmet.className = "stark-helmet-wrap"; helmet.setAttribute("aria-hidden", "true");
+    helmet.innerHTML = `
+      <svg class="stark-helmet" viewBox="-260 -300 520 600">
+        <defs>
+          <linearGradient id="sh-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd27a"/><stop offset=".55" stop-color="#c98a2e"/><stop offset="1" stop-color="#6e4313"/></linearGradient>
+          <linearGradient id="sh-red" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff4a3d"/><stop offset=".5" stop-color="#9e1712"/><stop offset="1" stop-color="#3a0605"/></linearGradient>
+          <radialGradient id="sh-glow"><stop offset="0" stop-color="#ff5a3d" stop-opacity=".35"/><stop offset="1" stop-color="#ff5a3d" stop-opacity="0"/></radialGradient>
+        </defs>
+        <circle r="250" fill="url(#sh-glow)"/>
+        <path class="shell" fill="url(#sh-red)" d="M0-282 C150-282 236-178 238-40 C240 80 214 182 150 244 L74 282 H-74 L-150 244 C-214 182-240 80-238-40 C-236-178-150-282 0-282Z"/>
+        <path class="crest" fill="url(#sh-gold)" d="M0-282 C40-282 62-250 64-214 L40-150 H-40 L-64-214 C-62-250-40-282 0-282Z"/>
+        <path class="cheek" fill="url(#sh-gold)" d="M-238-40 C-232 70-206 168-150 236 L-118 200 C-160 140-182 60-186-30Z"/>
+        <path class="cheek" fill="url(#sh-gold)" d="M238-40 C232 70 206 168 150 236 L118 200 C160 140 182 60 186-30Z"/>
+        <path class="visor" d="M-214-96 C-120-140 120-140 214-96 L200-44 C110-80-110-80-200-44Z"/>
+        <path class="seam" d="M-186-30 C-120 0 120 0 186-30 M-150 236 L-96 150 H96 L150 236 M-118 200 L-74 282 M118 200 L74 282"/>
+        <path class="vent" d="M-60 196 H60 M-52 214 H52 M-44 232 H44"/>
+        <circle class="ring" r="150"/>
+      </svg>`;
+    wrap.prepend(helmet);
+    timers.push({ undo: () => helmet.remove() });
+    bg.innerHTML = `<i class="stark-curve l"></i><i class="stark-curve r"></i><div class="stark-grid"></div>`;
+    front.innerHTML = `<div class="stark-scan"></div><div class="stark-scan v"></div>
       <div class="stark-suit">
         ${[["ARMOUR", "88%", "96%"], ["POWER", "60%", "92%"], ["THRUST", "8%", "34%"], ["REPULSOR", "20%", "70%"], ["TARGETS", "10%", "45%"]]
           .map(([n, lo, hi]) => `<div>${n}<span><i style="--lo:${lo};--hi:${hi}"></i></span><b>${hi}</b></div>`).join("")}
       </div>`;
-    const marks = Array.from({ length: 3 }, (_, i) => {
+    const marks = Array.from({ length: 7 }, () => {
       const r = document.createElement("div"); r.className = "stark-reticle"; r.innerHTML = `<b></b>`; front.appendChild(r); return r;
     });
-    const labels = ["TRACKING", "LOCK", "SCAN", "ANALYSE", "ID ?", "RANGE 4.2 m", "THERMAL", "VECTOR"];
+    const labels = ["TRACKING", "LOCK", "SCAN", "ANALYSE", "ID ?", "RANGE 4.2 m", "THERMAL", "VECTOR", "PING", "PROFILE", "SIGNAL", "MATCH 98%"];
     function move() {
       for (const r of marks) {
+        if (Math.random() < .35) continue;                          // (not all at once: a busy, living display)
         r.classList.remove("lock");
-        r.style.left = rnd(8, 88) + "vw"; r.style.top = rnd(14, 82) + "vh";
+        r.style.left = rnd(6, 90) + "vw"; r.style.top = rnd(12, 84) + "vh";
         r.querySelector("b").textContent = pick(labels) + " " + Math.floor(rnd(100, 999));
-        later(1700, () => Math.random() < .5 && r.classList.add("lock"));
+        later(1500, () => Math.random() < .55 && r.classList.add("lock"));
       }
     }
-    move(); every(4200, move);
-  }
-
-  /* ---------------------------------------------------------------- TRON: floor to the horizon, circuit traces, light cycles */
-  function tron() {
-    bg.innerHTML = `<div class="tron-floor"></div><div class="tron-horizon"></div>
-      <svg class="tron-circuit" viewBox="0 0 1600 900" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true">
-        ${["M0 140 H260 L300 180 H520", "M1600 120 H1330 L1290 160 H1080", "M0 760 H180 L220 720 H420", "M1600 780 H1400 L1360 740 H1150",
-           "M800 0 V60 L840 100 V180", "M60 0 V220 L100 260 V420"].map((d, i) =>
-          `<path d="${d}"/><path class="pulse${i % 3 === 2 ? " o" : ""}" d="${d}" style="animation-delay:${-i * 0.7}s"/>`).join("")}
-      </svg>
-      <i class="tron-bike"></i><i class="tron-bike o"></i>`;
+    move(); every(2600, move);
   }
 
   /* ---------------------------------------------------------------- MISSION: ground track, orbit, elapsed time, GO board, ticker */
@@ -93,13 +97,16 @@
     every(7000, () => { board.forEach(b => b.classList.remove("hold")); if (Math.random() < .4) pick([...board]).classList.add("hold"); });
   }
 
-  /* ---------------------------------------------------------------- CHRISTMAS: snow, lights, tree, gifts, cookies, Santa */
+  /* ---------------------------------------------------------------- CHRISTMAS: a bright, snowy holiday night. All drawings original.
+     With her own backdrop picture (data/backgrounds/xmas.jpg) the drawn scene steps aside and the snow, fog, lights, Santa, the
+     decorated orb and the panel decorations play over her picture. */
   const GIFT_NOTES = ["Ho ho ho!", "Merry Christmas, C!", "A gift of 0 unread emails", "Hot cocoa, extra marshmallows", "Peace on Earth, and in the inbox",
                       "One more cookie? Go on.", "You've been very nice this year", "Snow day: approved", "Season's greetings from JARVIS"];
+  const LIGHTS = ["#ff3b3b", "#ffd24a", "#3dff8b", "#4ab8ff", "#ff9a3c"];
   function sparkle(x, y, colours) {
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 16; i++) {
       const s = document.createElement("i"); s.className = "xmas-spark";
-      const a = Math.random() * Math.PI * 2, d = rnd(30, 80);
+      const a = Math.random() * Math.PI * 2, d = rnd(30, 90);
       s.style.cssText = `left:${x}px;top:${y}px;background:${pick(colours)};--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 20}px`;
       document.body.appendChild(s); setTimeout(() => s.remove(), 950);
     }
@@ -107,92 +114,156 @@
   function note(host, text) {
     const n = document.createElement("div"); n.className = "xmas-note"; n.textContent = text; host.appendChild(n); setTimeout(() => n.remove(), 3300);
   }
-  function snowfall() {
+  function snowfall() {                                           // two depths: small sharp flakes, and big soft ones close to the eye
     const canvas = document.createElement("canvas"); canvas.id = "snow"; document.body.appendChild(canvas);
     const ctx = canvas.getContext("2d"); let w, h, flakes, run = true;
     function size() {
       w = canvas.width = innerWidth; h = canvas.height = innerHeight;
-      flakes = Array.from({ length: Math.round(w * h / 9000) }, () => ({ x: rnd(0, w), y: rnd(0, h), r: rnd(.8, 3.2), v: rnd(.3, 1.2), s: rnd(0, 6) }));
+      flakes = Array.from({ length: Math.round(w * h / 7000) }, () => {
+        const near = Math.random() < .12;
+        return { x: rnd(0, w), y: rnd(0, h), r: near ? rnd(3, 6) : rnd(.8, 2.6), v: near ? rnd(1.1, 2) : rnd(.3, 1.1), s: rnd(0, 6), near };
+      });
     }
     size(); addEventListener("resize", size);
     (function frame(t) {
       if (!run) return;
       requestAnimationFrame(frame);
       if (document.hidden) return;
-      ctx.clearRect(0, 0, w, h); ctx.fillStyle = "rgba(255,255,255,.85)";
+      ctx.clearRect(0, 0, w, h);
       for (const f of flakes) {
-        f.y += f.v; f.x += Math.sin(t / 1600 + f.s) * .4;
-        if (f.y > h + 4) { f.y = -4; f.x = rnd(0, w); }
-        ctx.globalAlpha = .35 + f.r / 5; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fill();
+        f.y += f.v; f.x += Math.sin(t / 1700 + f.s) * (f.near ? .8 : .4);
+        if (f.y > h + 8) { f.y = -8; f.x = rnd(0, w); }
+        const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+        g.addColorStop(0, `rgba(255,255,255,${f.near ? .75 : .95})`); g.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fill();
       }
     })(0);
     return { stop() { run = false; removeEventListener("resize", size); canvas.remove(); } };
   }
-  function santa() {
+  function santa() {                                              // Santa's sleigh and reindeer crossing in front of the moon
     const s = document.createElement("div"); s.className = "xmas-santa";
-    s.innerHTML = `<svg viewBox="0 0 340 90" aria-hidden="true">
-      ${[0, 52, 104].map(x => `<g transform="translate(${x} 30)" fill="#c58b5a">
-          <ellipse cx="22" cy="18" rx="20" ry="9"/><rect x="8" y="24" width="3" height="16"/><rect x="32" y="24" width="3" height="16"/>
-          <circle cx="44" cy="8" r="6"/><path d="M44 2 l-4-10 m4 10 l6-9 m-6 9" stroke="#c58b5a" stroke-width="2" fill="none"/>
-          ${x === 104 ? '<circle cx="50" cy="8" r="3" fill="#ff3b30"/>' : ""}</g>`).join("")}
-      <path d="M150 50 C170 60 175 46 170 40" stroke="#ffcf5c" stroke-width="1.5" fill="none"/>
-      <g transform="translate(176 26)"><path d="M0 26 H86 C96 26 100 18 98 8 L92 0 L70 14 H10 Z" fill="#c8102e" stroke="#ffcf5c" stroke-width="2"/>
-        <path d="M-6 34 H96 C104 34 106 30 106 26" stroke="#ffcf5c" stroke-width="3" fill="none"/>
-        <circle cx="40" cy="2" r="11" fill="#c8102e"/><circle cx="40" cy="8" r="6" fill="#f3d2b5"/><path d="M30-4 L40-18 L52-4 Z" fill="#c8102e"/>
-        <circle cx="40" cy="-18" r="3" fill="#fff"/><path d="M33 10 Q40 20 47 10" fill="#fff"/>
-        <rect x="58" y="-8" width="20" height="16" rx="2" fill="#2fbf71" stroke="#ffcf5c"/></g>
-      ${Array.from({ length: 9 }, (_, i) => `<circle class="trail" cx="${300 + i * 9}" cy="${58 + (i % 3) * 4}" r="${2 - i * .15}"/>`).join("")}
+    s.innerHTML = `<svg viewBox="0 0 360 100" aria-hidden="true"><g fill="#1b1410">
+      ${[0, 50, 100, 150].map((x, i) => `<g transform="translate(${x} ${34 + (i % 2) * 4})">
+          <path d="M4 18 C8 8 30 6 38 12 L44 6 L48 8 L44 16 C40 22 22 26 8 24 Z"/><path d="M12 22 l-6 14 M18 23 l2 15 M32 22 l-4 14 M38 20 l6 13" stroke="#1b1410" stroke-width="2.4"/>
+          <path d="M44 6 l-2-8 m2 8 l5-7 m-5 7 l9-3" stroke="#1b1410" stroke-width="1.8" fill="none"/></g>`).join("")}
+      <path d="M190 50 C200 54 205 50 208 46" stroke="#1b1410" stroke-width="1.5" fill="none"/>
+      <g transform="translate(208 30)"><path d="M0 34 H92 C104 34 108 24 104 12 L96 4 L76 20 H8 Z"/><path d="M-8 42 H100 C110 42 114 36 112 30" stroke="#1b1410" stroke-width="3" fill="none"/>
+        <circle cx="44" cy="6" r="12"/><path d="M34 0 L46-16 L58 0 Z"/><rect x="60" y="-6" width="24" height="20" rx="3"/></g></g>
+      ${Array.from({ length: 10 }, (_, i) => `<circle class="trail" cx="${326 + i * 8}" cy="${70 + (i % 3) * 3}" r="${2.2 - i * .17}"/>`).join("")}
     </svg>`;
-    front.appendChild(s); later(16500, () => s.remove());
+    front.appendChild(s); later(17000, () => s.remove());
+  }
+  function tree() {                                               // a full, decorated tree: layered boughs, snow, baubles, lights, a star
+    let boughs = "", baubles = "", bulbs = "";
+    const tiers = [[60, 120, 70], [100, 170, 108], [140, 220, 150], [180, 270, 192], [220, 322, 236]];
+    tiers.forEach(([top, bottom, half], i) => {
+      boughs += `<path class="bough" d="M150 ${top} C${150 - half * .4} ${top + 30} ${150 - half * .8} ${bottom - 18} ${150 - half} ${bottom} C${150 - half * .5} ${bottom - 8} ${150 + half * .5} ${bottom - 8} ${150 + half} ${bottom} C${150 + half * .8} ${bottom - 18} ${150 + half * .4} ${top + 30} 150 ${top}Z" style="--d:${i}"/>
+        <path class="snowline" d="M${150 - half} ${bottom} C${150 - half * .5} ${bottom - 10} ${150 + half * .5} ${bottom - 10} ${150 + half} ${bottom}"/>`;
+      for (let k = 0; k < 4 + i; k++) {
+        const x = 150 + rnd(-half * .8, half * .8), y = rnd(top + 26, bottom - 6);
+        baubles += `<circle class="bauble" cx="${x}" cy="${y}" r="${rnd(4.5, 7.5)}" fill="url(#bl${k % 4})"/>`;
+      }
+      for (let k = 0; k < 8 + i * 2; k++) {
+        const f = k / (7 + i * 2), x = 150 - half * .9 + f * half * 1.8, y = bottom - 14 - Math.sin(f * Math.PI) * 10;
+        bulbs += `<circle class="tbulb" cx="${x}" cy="${y}" r="2.4" fill="${LIGHTS[(k + i) % LIGHTS.length]}" style="color:${LIGHTS[(k + i) % LIGHTS.length]};animation-delay:${-rnd(0, 2)}s"/>`;
+      }
+    });
+    return `<svg class="xmas-tree" viewBox="0 0 300 380" aria-label="Christmas tree (click it)">
+      <defs>${["#e8202c", "#ffd24a", "#3b8bff", "#ffffff"].map((c, k) => `<radialGradient id="bl${k}" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset=".25" stop-color="${c}"/><stop offset="1" stop-color="#2a0a0a"/></radialGradient>`).join("")}
+        <linearGradient id="bough" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f8f4e"/><stop offset=".6" stop-color="#155a31"/><stop offset="1" stop-color="#0b3a20"/></linearGradient></defs>
+      <ellipse cx="150" cy="352" rx="130" ry="14" fill="rgba(255,255,255,.7)"/>
+      <rect x="138" y="318" width="24" height="36" fill="#6b4226"/>
+      ${boughs}${bulbs}${baubles}
+      <path class="star" d="M150 26 l8 17 19 3-14 13 4 19-17-9-17 9 4-19-14-13 19-3z"/>
+    </svg>`;
   }
   function xmas() {
-    const colours = ["#ff4d5e", "#ffcf5c", "#4fe3a1", "#5cc8ff", "#ff9f40"];
-    let bulbs = "", d = "M0 10";
-    for (let x = 0; x <= 1600; x += 80) d += ` Q${x + 40} 46 ${x + 80} 10`;
-    for (let x = 20; x < 1600; x += 40) {
-      const y = 10 + 36 * Math.sin(((x % 80) / 80) * Math.PI) * .9;
-      bulbs += `<ellipse class="bulb" cx="${x}" cy="${y + 7}" rx="5" ry="7" fill="${colours[(x / 40) % colours.length | 0]}" style="color:${colours[(x / 40) % colours.length | 0]}"/>`;
-    }
-    front.innerHTML = `<svg class="xmas-lights" viewBox="0 0 1600 60" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/>${bulbs}</svg>
-      <div class="xmas-greeting">SEASON'S GREETINGS · ALL SYSTEMS MERRY</div>`;
-    // the tree: a wireframe tree of lit nodes, a star on top; and on the right gifts and a plate of cookies
-    let orns = "";
-    for (let i = 0; i < 34; i++) {
-      const y = rnd(40, 300), half = (y - 20) * .42;
-      orns += `<circle class="orn" cx="${120 + rnd(-half, half)}" cy="${y}" r="${rnd(3, 6)}" fill="${pick(colours)}" style="filter:drop-shadow(0 0 5px currentColor);color:inherit"/>`;
-    }
-    centre.innerHTML = `
-      <svg class="xmas-tree" viewBox="0 0 240 340" aria-label="Christmas tree (click it)">
-        <rect class="trunk" x="108" y="300" width="24" height="34" rx="3"/>
-        <path class="layer" d="M120 20 L190 120 H50 Z"/><path class="layer" d="M120 70 L210 200 H30 Z"/><path class="layer" d="M120 140 L230 305 H10 Z"/>
-        <path class="wire" d="M70 110 Q120 130 175 104 M48 190 Q120 220 195 182 M26 290 Q120 320 218 280"/>
-        ${orns}
-        <path class="star" d="M120 2 l6 13 14 2-10 10 3 14-13-7-13 7 3-14-10-10 14-2z"/>
-      </svg>
-      <div class="xmas-gifts">
-        ${[["#c8102e", "#ffcf5c", 60], ["#2fbf71", "#ff4d5e", 46], ["#5cc8ff", "#ffffff", 52]].map(([box, ribbon, s], i) => `
-          <div class="xmas-gift" data-i="${i}"><svg width="${s}" height="${s}" viewBox="0 0 60 60">
-            <rect x="6" y="24" width="48" height="34" fill="${box}" rx="2"/><rect x="27" y="24" width="6" height="34" fill="${ribbon}"/>
-            <g class="lid"><rect x="2" y="16" width="56" height="10" fill="${box}" rx="2" stroke="rgba(0,0,0,.2)"/><rect x="27" y="16" width="6" height="10" fill="${ribbon}"/>
-              <path d="M30 16 C20 2 10 10 30 16 C50 10 40 2 30 16" fill="none" stroke="${ribbon}" stroke-width="3"/></g></svg></div>`).join("")}
-        <div class="xmas-gift xmas-cookies"><svg width="74" height="40" viewBox="0 0 74 40">
-          <ellipse cx="37" cy="32" rx="35" ry="7" fill="#e9eef2"/>
-          <circle cx="24" cy="24" r="10" fill="#c98a4b"/><circle cx="48" cy="24" r="10" fill="#c98a4b"/><circle cx="36" cy="18" r="10" fill="#d9995a"/>
-          ${[[21, 21], [27, 26], [45, 22], [50, 27], [34, 15], [39, 19]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="#4a2a14"/>`).join("")}
-          <circle class="bite" cx="44" cy="10" r="6" fill="#061019"/></svg></div>
+    // the drawn scene (behind everything; hidden when she has her own picture)
+    bg.innerHTML = `<div class="xmas-scene">
+        <div class="xmas-moon"></div>
+        <svg class="xmas-hills" viewBox="0 0 1600 420" preserveAspectRatio="none"><path class="far" d="M0 220 C200 150 380 200 560 160 C760 115 960 190 1160 150 C1340 115 1480 150 1600 130 V420 H0Z"/>
+          <path class="near" d="M0 300 C240 250 420 300 700 270 C980 240 1240 300 1600 260 V420 H0Z"/></svg>
+        <svg class="xmas-pines" viewBox="0 0 1600 300" preserveAspectRatio="none">${Array.from({ length: 22 }, (_, i) => {
+          const x = i * 76 + rnd(-20, 20), hgt = rnd(90, 190);
+          return `<path d="M${x} ${300 - hgt} L${x + hgt * .28} 300 H${x - hgt * .28}Z" fill="#14402a"/><path d="M${x} ${300 - hgt} L${x + hgt * .12} ${300 - hgt * .62} H${x - hgt * .12}Z" fill="#f4faff" opacity=".9"/>`;
+        }).join("")}</svg>
+        <svg class="xmas-house" viewBox="0 0 260 220">
+          <path d="M20 110 L130 30 L240 110Z" fill="#7a3b1c"/><path d="M8 116 L130 22 L252 116" stroke="#fff" stroke-width="12" fill="none" stroke-linejoin="round"/>
+          <rect x="36" y="106" width="188" height="110" fill="#a9592b"/><rect x="36" y="106" width="188" height="110" fill="url(#gb)" opacity=".25"/>
+          <defs><pattern id="gb" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 8 Q4 4 8 8 T16 8" stroke="#fff" fill="none"/></pattern></defs>
+          <rect class="win" x="56" y="130" width="40" height="36" rx="4"/><rect class="win" x="164" y="130" width="40" height="36" rx="4"/>
+          <rect x="112" y="150" width="36" height="66" rx="16" fill="#5b2b12"/><circle cx="140" cy="186" r="3" fill="#ffd24a"/>
+          ${Array.from({ length: 12 }, (_, k) => `<circle class="hbulb" cx="${40 + k * 16}" cy="${112 + (k % 2) * 3}" r="3.2" fill="${LIGHTS[k % 5]}" style="color:${LIGHTS[k % 5]}"/>`).join("")}
+          <path d="M36 216 H224" stroke="#fff" stroke-width="10" stroke-linecap="round"/>
+        </svg>
+        <div class="xmas-fog"></div><div class="xmas-fog two"></div>
       </div>`;
-    const tree = centre.querySelector(".xmas-tree");
-    tree.addEventListener("click", e => { tree.classList.toggle("fast"); sparkle(e.clientX, e.clientY, colours); });
+    // the string of lights along the top, a glowing bulb on each sag
+    let bulbs = "", d = "M0 8";
+    for (let x = 0; x <= 1600; x += 100) d += ` Q${x + 50} 50 ${x + 100} 8`;
+    for (let x = 25, i = 0; x < 1600; x += 50, i++) {
+      const y = 8 + 38 * Math.sin(((x % 100) / 100) * Math.PI) * .95;
+      const c = LIGHTS[i % LIGHTS.length];
+      bulbs += `<g class="bulb" style="color:${c};animation-delay:${-rnd(0, 2)}s"><rect x="${x - 3}" y="${y}" width="6" height="5" fill="#2b3b30"/><ellipse cx="${x}" cy="${y + 13}" rx="6" ry="9" fill="${c}"/></g>`;
+    }
+    front.innerHTML = `<svg class="xmas-lights" viewBox="0 0 1600 70" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/>${bulbs}</svg>
+      <div class="xmas-greeting">✦ SEASON'S GREETINGS · ALL SYSTEMS MERRY ✦</div>`;
+    // centre: the tree, a snowman, presents and cookies (presents and cookies can be clicked)
+    centre.innerHTML = `${tree()}
+      <svg class="xmas-snowman" viewBox="0 0 120 170" aria-hidden="true">
+        <ellipse cx="60" cy="160" rx="50" ry="8" fill="rgba(255,255,255,.6)"/>
+        <circle cx="60" cy="122" r="40" fill="url(#sn)"/><circle cx="60" cy="66" r="28" fill="url(#sn)"/><circle cx="60" cy="30" r="20" fill="url(#sn)"/>
+        <defs><radialGradient id="sn" cx=".35" cy=".3"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c9dcec"/></radialGradient></defs>
+        <rect x="42" y="0" width="36" height="16" rx="2" fill="#1a1a1a"/><rect x="34" y="14" width="52" height="5" rx="2" fill="#1a1a1a"/><rect x="42" y="10" width="36" height="4" fill="#c8102e"/>
+        <circle cx="53" cy="27" r="2.4" fill="#1a1a1a"/><circle cx="67" cy="27" r="2.4" fill="#1a1a1a"/><path d="M60 32 L78 36 L60 37Z" fill="#ff8a2a"/>
+        <path d="M36 46 C50 54 70 54 84 46 L84 56 C70 62 50 62 36 56Z" fill="#c8102e"/><path d="M72 54 L78 80 L68 80 L66 56Z" fill="#c8102e"/>
+        <circle cx="60" cy="66" r="2.6" fill="#1a1a1a"/><circle cx="60" cy="80" r="2.6" fill="#1a1a1a"/>
+        <path d="M33 66 L6 48 M87 66 L114 50" stroke="#5b3a1e" stroke-width="3" stroke-linecap="round"/></svg>
+      <div class="xmas-gifts">
+        ${[["#c8102e", "#ffd24a", 64], ["#1f8f4e", "#ffffff", 50], ["#2f6fe0", "#ffd24a", 56], ["#ffd24a", "#c8102e", 44]].map(([box, ribbon, sz], i) => `
+          <div class="xmas-gift" data-i="${i}"><svg width="${sz}" height="${sz}" viewBox="0 0 60 60">
+            <defs><linearGradient id="gift${i}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".35"/><stop offset=".4" stop-color="${box}"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></linearGradient></defs>
+            <rect x="6" y="24" width="48" height="34" fill="${box}" rx="2"/><rect x="6" y="24" width="48" height="34" fill="url(#gift${i})" rx="2"/><rect x="27" y="24" width="6" height="34" fill="${ribbon}"/>
+            <g class="lid"><rect x="2" y="16" width="56" height="10" fill="${box}" rx="2"/><rect x="2" y="16" width="56" height="10" fill="url(#gift${i})" rx="2"/><rect x="27" y="16" width="6" height="10" fill="${ribbon}"/>
+              <path d="M30 16 C18 0 8 10 30 16 C52 10 42 0 30 16" fill="none" stroke="${ribbon}" stroke-width="3.4"/></g></svg></div>`).join("")}
+        <div class="xmas-gift xmas-cookies"><svg width="80" height="44" viewBox="0 0 80 44">
+          <ellipse cx="40" cy="36" rx="38" ry="7" fill="#eef3f6"/>
+          <circle cx="26" cy="27" r="11" fill="#c98a4b"/><circle cx="52" cy="27" r="11" fill="#c98a4b"/><circle cx="39" cy="20" r="11" fill="#dc9d5c"/>
+          ${[[22, 24], [29, 30], [48, 25], [55, 30], [36, 17], [42, 22]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.8" fill="#4a2a14"/>`).join("")}
+          <circle class="bite" cx="48" cy="11" r="6.5" fill="rgba(0,0,0,.0)" stroke="none"/></svg></div>
+      </div>`;
+    // the orb in snow and lights: a wreath of bulbs round it, snow on top, a bow
+    const wrap = document.getElementById("orb-wrap"), wreath = document.createElement("div");
+    wreath.className = "xmas-wreath"; wreath.setAttribute("aria-hidden", "true");
+    wreath.innerHTML = `<svg viewBox="-220 -220 440 440">
+        <circle r="196" class="garland"/>
+        ${Array.from({ length: 28 }, (_, k) => { const a = k / 28 * Math.PI * 2; const c = LIGHTS[k % 5];
+          return `<circle class="wbulb" cx="${Math.cos(a) * 196}" cy="${Math.sin(a) * 196}" r="5.5" fill="${c}" style="color:${c};animation-delay:${-rnd(0, 2)}s"/>`; }).join("")}
+        <path class="snowcap" d="M-150-128 C-110-176 110-176 150-128 C130-138 112-130 96-140 C80-130 60-142 40-136 C20-146 0-134-20-142 C-40-134-60-146-80-136 C-100-144-124-132-150-128Z"/>
+        <g class="bow" transform="translate(0 196)"><path d="M0 0 C-30-26-46-6-30 8 C-18 16-6 6 0 0 C6 6 18 16 30 8 C46-6 30-26 0 0Z" fill="#c8102e"/><circle r="7" fill="#e8344a"/>
+          <path d="M-4 6 L-16 34 M4 6 L16 34" stroke="#c8102e" stroke-width="6" stroke-linecap="round"/></g>
+      </svg>`;
+    wrap.prepend(wreath);
+    timers.push({ undo: () => wreath.remove() });
+    // every panel gets a decoration: a bauble on its heading, holly in a corner (CSS), snow on top (CSS)
+    document.querySelectorAll(".stage-grid .panel").forEach(panel => {
+      const holly = document.createElement("i"); holly.className = "xmas-holly"; holly.setAttribute("aria-hidden", "true");
+      holly.innerHTML = `<svg viewBox="0 0 40 30"><path d="M4 16 C8 4 18 6 20 14 C22 6 32 4 36 16 C28 14 24 20 20 18 C16 20 12 14 4 16Z" fill="#1f8f4e"/><circle cx="17" cy="18" r="3.4" fill="#e8202c"/><circle cx="23" cy="18" r="3.4" fill="#e8202c"/><circle cx="20" cy="22.5" r="3.4" fill="#ff3b3b"/></svg>`;
+      panel.appendChild(holly);
+      timers.push({ undo: () => holly.remove() });
+    });
+    const treeEl = centre.querySelector(".xmas-tree");
+    treeEl.addEventListener("click", e => { treeEl.classList.toggle("fast"); sparkle(e.clientX, e.clientY, LIGHTS); });
     centre.querySelectorAll(".xmas-gift").forEach(g => g.addEventListener("click", e => {
-      sparkle(e.clientX, e.clientY, colours);
+      sparkle(e.clientX, e.clientY, LIGHTS);
       if (g.classList.contains("xmas-cookies")) { g.classList.toggle("eaten"); note(g, g.classList.contains("eaten") ? "Nom. Santa won't notice." : "Fresh batch!"); return; }
       g.classList.add("open"); note(g, pick(GIFT_NOTES)); setTimeout(() => g.classList.remove("open"), 2600);
     }));
     snow = snowfall();
-    later(4000, santa); every(45000, santa);                           // Santa flies past now and then
+    later(3500, santa); every(40000, santa);
   }
 
-  const THEMES = { stark, tron, mission, xmas };
+  const THEMES = { stark, mission, xmas };
   window.applyDecor = function (name) { stop(); (THEMES[name] || (() => {}))(); };
   window.applyDecor(document.documentElement.dataset.theme);
 })();

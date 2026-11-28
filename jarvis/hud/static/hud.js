@@ -63,7 +63,9 @@ function tickClock() {
 setInterval(tickClock, 1000); tickClock();
 
 // The themes, in the order the button goes through them (themes.css). "arc" is the classic look.
-const THEMES = { arc: "Classic", stark: "Stark", tron: "Tron", mission: "Mission", xmas: "Christmas" };
+const THEMES = { arc: "Classic", stark: "Stark", mission: "Mission", xmas: "Christmas" };
+const SWATCH = { arc: ["#050914", "#22d3ee", "#3b82f6"], stark: ["#1a0505", "#e0322b", "#ffb43a"], mission: ["#0e1726", "#5cb4ff", "#ffb547"],
+                 xmas: ["#c8102e", "#2fbf71", "#ffcf5c"] };
 function setTheme(name) {
   if (name === "next") {
     const keys = Object.keys(THEMES), at = keys.indexOf(document.documentElement.dataset.theme);
@@ -73,22 +75,17 @@ function setTheme(name) {
   document.documentElement.dataset.theme = name;
   store.set("jarvis-theme", name);
   const label = $("#theme-name"); if (label) label.textContent = THEMES[name];
-  const item = document.querySelector(`#theme-menu li[data-theme="${name}"]`);
-  document.querySelectorAll("#theme-menu li").forEach(li => li.classList.toggle("on", li === item));
-  if (item) $("#theme-sw").innerHTML = item.querySelector(".sw").innerHTML;
+  $("#theme-sw").innerHTML = SWATCH[name].map(c => `<i style="background:${c}"></i>`).join("");
+  // A picture she put in data/backgrounds/<theme>.jpg (private) becomes the theme's backdrop; without one, the drawn scene is used.
+  const probe = new Image(), root = document.documentElement;
+  probe.onload = () => { if (root.dataset.theme === name) { root.classList.add("has-bg"); root.style.setProperty("--bg-image", `url(/bg/${name}?v=${Date.now()})`); } };
+  probe.onerror = () => { if (root.dataset.theme === name) { root.classList.remove("has-bg"); root.style.removeProperty("--bg-image"); } };
+  root.classList.remove("has-bg"); probe.src = `/bg/${name}?probe=${Date.now()}`;
   if (typeof fx !== "undefined") fx.pickColour();        // the particles follow the theme
   if (window.applyDecor) window.applyDecor(name);        // each theme's own drawings and moving parts (themes.js)
 }
-// The theme picker: a button showing the current look; it opens a list of all five, each with its colours.
-(function picker() {
-  const box = $("#theme-picker"), btn = $("#theme"), menu = $("#theme-menu");
-  const open = on => { menu.hidden = !on; box.classList.toggle("open", on); btn.setAttribute("aria-expanded", String(on)); };
-  btn.addEventListener("click", e => { e.stopPropagation(); open(menu.hidden); });
-  menu.addEventListener("click", e => { const li = e.target.closest("li"); if (li) { setTheme(li.dataset.theme); open(false); } });
-  menu.addEventListener("keydown", e => { const li = e.target.closest("li"); if (li && (e.key === "Enter" || e.key === " ")) { setTheme(li.dataset.theme); open(false); } });
-  document.addEventListener("click", () => open(false));
-  document.addEventListener("keydown", e => { if (e.key === "Escape") open(false); });
-})();
+// The theme button: shows the current look; each click moves on to the next one (C: no menu).
+$("#theme").addEventListener("click", () => setTheme("next"));
 
 /* ------------------------------------------------------------------ the orb */
 const NS = "http://www.w3.org/2000/svg";
