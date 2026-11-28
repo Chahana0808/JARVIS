@@ -709,6 +709,15 @@ lines:
   theme_named:                 # {theme}
     - "{theme} it is."
     - "Switched to {theme}."
+  theme_unknown:               # {asked}, {themes}
+    - "A {asked} theme? Not in my wardrobe yet, I'm afraid. I can do {themes}."
+    - "I'd love to dress up as {asked}, but nobody has made that outfit yet. Currently on the rack: {themes}."
+    - "{asked}? Splendid idea, sadly still on the drawing board. For now it's {themes}."
+    - "I've checked every drawer: no {asked} theme. Shall I make do with {themes}?"
+    - "The {asked} theme is fashionably late. In the meantime: {themes}."
+  theme_list:                  # {themes}
+    - "My wardrobe: {themes}. Say switch to, and the name."
+    - "I can wear {themes}. Pick one and I'll change in a blink."
   theme_next:
     - "Here's the next look."
     - "Another look, coming up."

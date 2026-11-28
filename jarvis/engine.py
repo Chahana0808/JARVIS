@@ -807,9 +807,15 @@ class Jarvis(MailMixin, CalendarMixin):
                 return reply, keep, result, then
         elif cmd.intent == "hud_theme":                    # the screen's look (Phase 7): CLASSIC, STARK, TRON, MISSION
             name = cmd.args.get("name", "next")
-            self._to_hud("theme", {"name": name})
-            label = {"arc": "Classic", "stark": "Stark", "mission": "Mission", "xmas": "Christmas"}.get(name)
-            reply = p.line("theme_named" if label else "theme_next", theme=label or "", address=False)
+            themes = "Classic, Stark, Mission and Christmas"
+            if name == "unknown":                         # a theme that does not exist (yet): a witty no, and the ones there are
+                reply = p.line("theme_unknown", asked=cmd.args.get("asked", "that").title(), themes=themes, address=False)
+            elif name == "list":
+                reply = p.line("theme_list", themes=themes, address=False)
+            else:
+                self._to_hud("theme", {"name": name})
+                label = {"arc": "Classic", "stark": "Stark", "mission": "Mission", "xmas": "Christmas"}.get(name)
+                reply = p.line("theme_named" if label else "theme_next", theme=label or "", address=False)
             result = {"theme": name}
         elif cmd.intent == "autostart":                   # starting with Windows (Phase 7): one file in her Startup folder
             from . import autostart

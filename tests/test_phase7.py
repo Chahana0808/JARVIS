@@ -224,3 +224,33 @@ def test_the_online_brain_is_told_it_cannot_do_things():
     from jarvis.llm import _CLOUD_RULE
 
     assert "never say you are opening" in _CLOUD_RULE
+
+
+# ------------------------------------------------------------------ themes that do not exist (yet): a witty no
+@pytest.mark.parametrize("said, asked", [
+    ("switch to the new year theme", "new year"), ("jarvis switch to the new year theme", "new year"), ("use the halloween theme", "halloween"),
+    ("diwali theme", "diwali"), ("change the theme to ocean", "ocean"), ("put on the batman theme", "batman"),
+])
+def test_an_unknown_theme_is_named_back(said, asked):
+    cmd = router.route_rules(said)
+    assert cmd.intent == "hud_theme" and cmd.args == {"name": "unknown", "asked": asked}
+
+
+@pytest.mark.parametrize("said, name", [("jarvis switch to the christmas theme", "xmas"), ("change the theme to stark", "stark"),
+                                        ("what themes do you have", "list"), ("list your themes", "list")])
+def test_known_themes_and_the_list(said, name):
+    assert router.route_rules(said).args["name"] == name
+
+
+@pytest.mark.parametrize("said", ["switch to chrome", "switch to dark mode", "what is a theme park", "open the music app"])
+def test_not_theme_requests(said):
+    cmd = router.route_rules(said)
+    assert cmd is None or cmd.intent != "hud_theme"
+
+
+def test_the_witty_no_names_the_theme_and_the_real_ones_and_changes_nothing(jarvis):
+    sent = []
+    jarvis._to_hud = lambda kind, data=None: sent.append(kind)
+    jarvis.handle("switch to the new year theme")
+    said = " ".join(d for s, d in jarvis.events if s == "jarvis")
+    assert "New Year" in said and "Classic, Stark, Mission and Christmas" in said and "theme" not in sent

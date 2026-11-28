@@ -926,3 +926,6 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
 * "Open vision studio coach" was a mishearing: aliases added. After a failed open, just the app name opens it (it went to chat, where the
   online brain said "opening it" without opening anything); the online brain is now told it cannot do things and to say so.
 * Auto-start does not change hearing: the same program, models and microphone; the first wake was other talk in the room.
+* Themes by voice: "switch to the Christmas theme" (and every other theme) already worked. A theme that does not exist ("switch to the New
+  Year theme", "diwali theme", "change the theme to ocean") gets a witty no that names the real ones (five rotating lines); "what themes do
+  you have" lists them. Nothing on the screen changes for an unknown theme.

@@ -684,6 +684,16 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     if re.fullmatch(r"(?:(?:change|switch)(?: the| your)?(?: screen(?:'?s)?)? (?:theme|look|style|skin|colou?rs?)|next theme|another theme|"
                     r"(?:a |the )?(?:different|other|new) (?:theme|look)|show me (?:another|the next|a different) (?:theme|look))(?: please)?", t):
         return Command("hud_theme", {"name": "next"})
+    if re.fullmatch(r"(?:(?:what|which) (?:themes|looks|skins|styles) (?:do you have|are there|have you got|can you (?:do|show|use))|"
+                    r"(?:list|show me|tell me|name) (?:all )?(?:the |your |my )?(?:themes|looks|skins)(?: you have)?|how many themes(?: do you have)?)(?: please)?", t):
+        return Command("hud_theme", {"name": "list"})
+    if m := (re.fullmatch(r"(?:(?:change|switch|set|turn|put)(?: the| your)?(?: screen(?:'?s)?)? (?:theme|look|style|skin)(?: (?:to|into))?|"
+                          r"(?:switch|change|go|turn) (?:to|into)|use|try|apply|show me|give me|put on)(?: the| a| an| my)? "
+                          r"(?P<x>[a-z][a-z' -]{1,30}?) (?:theme|look|skin|style)(?: please)?", t)
+             or re.fullmatch(r"(?P<x>[a-z][a-z' -]{1,30}?) theme(?: please)?", t)
+             or re.fullmatch(r"(?:change|switch|set|make) (?:the |your )?(?:screen(?:'?s)? )?(?:theme|look|skin|style) (?:to|into) (?:the |a |an )?"
+                             r"(?P<x>[a-z][a-z' -]{1,30}?)(?: one| please)?", t)):
+        return Command("hud_theme", {"name": "unknown", "asked": m.group("x").strip()})      # "switch to the new year theme": not made yet
 
     # Guest mode (no nicknames)
     if "guest mode" in t:
