@@ -260,6 +260,10 @@ _NOT_CHATTY = re.compile(
     r"how far is|how long (?:does it take|to get|will it take)|directions?|distance)\b")
 
 
+_THEME_NAMES = {"classic": "arc", "original": "arc", "default": "arc", "arc": "arc", "stark": "stark", "iron man": "stark", "mission": "mission", "mission control": "mission", "console": "mission", "christmas": "xmas", "xmas": "xmas",
+                "holiday": "xmas", "festive": "xmas", "santa": "xmas", "snow": "xmas"}
+
+
 def looks_like_chat(text: str) -> bool:
     """A question or small talk that no rule claimed ("how are you today", "why is the sky blue"): straight to conversation, without
     the second-opinion speech model and the slow local classifier (C's rule: chat must be recognised at once)."""
@@ -651,11 +655,35 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     if kind:
         return Command("farewell", {"kind": kind})
 
+    # Her calendar: "tell me about my day", "what's on my calendar this week", "festivals this month", "any deadlines soon"
+    from .router_calendar import parse as parse_calendar
+    if cal := parse_calendar(t):
+        return cal
+
     # Writing an email ("write an email to Sam about climate change"): before the topic words (weather, news...) can claim it
     if mail := parse_compose(t):
         if profile and not mail.args.get("profile"):
             mail.args["profile"] = profile
         return mail
+
+    # Starting with Windows: "start with windows", "turn on auto start", "don't start automatically", "is auto start on"
+    if re.search(r"\b(?:auto ?-?start|start (?:up |yourself |jarvis )?(?:automatically|on (?:its|your) own)|starting (?:up )?with windows|"
+                 r"(?:start|launch|open|run|load)(?: up| yourself| jarvis)? (?:with|when|on|at|after) (?:windows|the (?:laptop|computer|pc)|"
+                 r"(?:my )?(?:laptop|computer|pc)|startup|start ?up|sign ?in|log ?in|boot)(?: starts?| boots?| turns on| opens)?)\b", t):
+        if re.search(r"\b(?:is|are|do you|does|will you|check|status|whether)\b.*\?*$", t) and not re.search(r"\b(?:turn|switch|set|enable|disable|stop|don'?t|do not)\b", t):
+            return Command("autostart", {"action": "status"})
+        off = re.search(r"\b(?:off|disable|stop|don'?t|do not|no longer|never|remove|cancel|turn off|switch off)\b", t)
+        return Command("autostart", {"action": "off" if off else "on"}, tier=1)
+
+    # The screen's theme: "switch to the stark theme", "change the theme", "next theme", "use the classic look"
+    names = r"(?P<n>classic|original|arc|default|stark|iron man|mission(?: control)?|console|christmas|xmas|holiday|festive|santa|snow)"
+    if m := (re.fullmatch(rf"(?:(?:change|switch|set|make|turn|put)(?: the| your)?(?: screen(?:'?s)?)? (?:theme|look|style|skin|colou?rs?)(?: (?:to|into))?|"
+                          rf"(?:switch|change|go|turn) (?:to|into)|use|try|apply|show me)(?: the| a)? {names}(?: (?:theme|look|style|skin|mode))?(?: please)?", t)
+             or re.fullmatch(rf"{names} (?:theme|look|style|mode)(?: please)?", t)):
+        return Command("hud_theme", {"name": _THEME_NAMES.get(m.group("n"), m.group("n"))})
+    if re.fullmatch(r"(?:(?:change|switch)(?: the| your)?(?: screen(?:'?s)?)? (?:theme|look|style|skin|colou?rs?)|next theme|another theme|"
+                    r"(?:a |the )?(?:different|other|new) (?:theme|look)|show me (?:another|the next|a different) (?:theme|look))(?: please)?", t):
+        return Command("hud_theme", {"name": "next"})
 
     # Guest mode (no nicknames)
     if "guest mode" in t:
@@ -739,8 +767,13 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         target, new_chat = re.subn(r"\s+(?:(?:and|then)\s+)?(?:(?:start|begin|create|make|open|do|have)\s+(?:up\s+)?(?:a\s+)?new|for\s+(?:a\s+)?new)\s+(?:chat|conversation)$",
                                    "", m.group(1))
         names, then = split_open_target(target)
-        names = [re.sub(r"(?<=\S)\s+(?:on|in|with|using|through|via) (?:google )?chrome$", "", n) for n in names]   # "open chat gpt on chrome"
+        in_browser = any(re.search(r"(?<=\S)\s+(?:on|in|with|using|through|via) (?:(?:google )?chrome|the browser|browser|the web)$", n)
+                         for n in names)
+        names = [re.sub(r"(?<=\S)\s+(?:on|in|with|using|through|via) (?:(?:google )?chrome|the browser|browser|the web)$", "", n)
+                 for n in names]                      # "open chat gpt on chrome"
         args = {"names": names}
+        if in_browser:
+            args["browser"] = True                    # "open claude in chrome": the website, not the desktop app
         if then:
             args["then"] = then                       # a second command to run afterwards
         if new_chat:

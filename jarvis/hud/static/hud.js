@@ -62,12 +62,30 @@ function tickClock() {
 }
 setInterval(tickClock, 1000); tickClock();
 
+// The themes, in the order the button goes through them (themes.css). "arc" is the classic look.
+const THEMES = { arc: "Classic", stark: "Stark", mission: "Mission", xmas: "Christmas" };
+const SWATCH = { arc: ["#050914", "#22d3ee", "#3b82f6"], stark: ["#1a0505", "#e0322b", "#ffb43a"], mission: ["#0e1726", "#5cb4ff", "#ffb547"],
+                 xmas: ["#c8102e", "#2fbf71", "#ffcf5c"] };
 function setTheme(name) {
+  if (name === "next") {
+    const keys = Object.keys(THEMES), at = keys.indexOf(document.documentElement.dataset.theme);
+    name = keys[(at + 1) % keys.length];
+  }
+  if (!THEMES[name]) name = "arc";                       // (an old saved "violet", or a name that is not a theme)
   document.documentElement.dataset.theme = name;
   store.set("jarvis-theme", name);
+  const label = $("#theme-name"); if (label) label.textContent = THEMES[name];
+  $("#theme-sw").innerHTML = SWATCH[name].map(c => `<i style="background:${c}"></i>`).join("");
+  // A picture she put in data/backgrounds/<theme>.jpg (private) becomes the theme's backdrop; without one, the drawn scene is used.
+  const probe = new Image(), root = document.documentElement;
+  probe.onload = () => { if (root.dataset.theme === name) { root.classList.add("has-bg"); root.style.setProperty("--bg-image", `url(/bg/${name}?v=${Date.now()})`); } };
+  probe.onerror = () => { if (root.dataset.theme === name) { root.classList.remove("has-bg"); root.style.removeProperty("--bg-image"); } };
+  root.classList.remove("has-bg"); probe.src = `/bg/${name}?probe=${Date.now()}`;
   if (typeof fx !== "undefined") fx.pickColour();        // the particles follow the theme
+  if (window.applyDecor) window.applyDecor(name);        // each theme's own drawings and moving parts (themes.js)
 }
-$("#theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "arc" ? "violet" : "arc"));
+// The theme button: shows the current look; each click moves on to the next one (C: no menu).
+$("#theme").addEventListener("click", () => setTheme("next"));
 
 /* ------------------------------------------------------------------ the orb */
 const NS = "http://www.w3.org/2000/svg";
@@ -298,7 +316,7 @@ $("#news-box").addEventListener("click", (e) => {
 
 /* ------------------------------------------------------------------ the sheet in front */
 const WIDE = new Set(["digest", "deep", "news", "markets"]);       // sheets that are a whole window, not a card
-const SYS = new Set(["windows", "confirm", "status", "action", "explain", "wa_overview", "wa_messages", "wa_draft", "mail_draft"]);   // system-control sheets (system.js)
+const SYS = new Set(["windows", "confirm", "status", "action", "explain", "wa_overview", "wa_messages", "wa_draft", "mail_draft", "calendar"]);   // system-control sheets (system.js)
 function closeSheet() {
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
   S.sheet = null; S.hover = false;
@@ -409,7 +427,22 @@ async function loadNews(topic) {
   try { renderNewsSmall(await getJson("/api/news" + (topic ? `?topic=${encodeURIComponent(topic)}` : ""))); }
   catch { $("#news-box").innerHTML = `<h2><i></i>Headlines</h2>${tabsHtml(S.topics, topic, "topic")}<div class="skeleton">The news feed isn't answering.</div>`; }
 }
-function refreshAll() { loadWeather(); loadMarkets(); loadNews(S.newsTopic || S.topics[0]); }
+// The calendar panel: her calendars merged, the next seven days (each day: up to three items, coloured by kind).
+async function loadCalendar() {
+  const box = $("#cal-week"); if (!box) return;
+  let d; try { d = await getJson("/api/calendar"); } catch { return; }
+  if (!d.configured) { box.innerHTML = `<div class="cal-empty">Connect your calendars: paste their private iCal addresses in config/local_calendar.yaml</div>`; return; }
+  $("#cal-src").textContent = (d.sources || []).join(" + ") || "next 7 days";
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  box.innerHTML = d.days.map(day => `<div class="cal-day${day.today ? " today" : ""}${day.items.length ? "" : " free"}">
+      <b>${day.dow}<span>${day.day}</span></b>
+      ${day.items.slice(0, 3).map(it => `<i class="k-${it.kind}" title="${esc(it.title)} · ${esc(it.cal)}">${it.time ? `<small>${it.time}</small>` : ""}${esc(it.title)}</i>`).join("")}
+      ${day.items.length > 3 ? `<em>+${day.items.length - 3} more</em>` : ""}${day.items.length ? "" : "<em>free</em>"}
+    </div>`).join("")
+    + (d.due && d.due.length ? `<div class="cal-due">DUE SOON · ${d.due.map(x => `${esc(x.title)} <span>${esc(x.day)}</span>`).join(" · ")}</div>` : "");
+}
+function refreshAll() { loadWeather(); loadMarkets(); loadNews(S.newsTopic || S.topics[0]); loadCalendar(); }
+setInterval(() => { if (!document.hidden) loadCalendar(); }, 10 * 60 * 1000);
 setInterval(() => { if (!document.hidden) { loadMarkets(); } }, 2 * 60 * 1000);
 setInterval(() => { if (!document.hidden) { loadWeather(); loadNews(S.newsTopic || S.topics[0]); } }, 10 * 60 * 1000);
 
@@ -454,6 +487,7 @@ function onEvent(ev) {
       else if (data.type === "wa_overview") openSheet("wa_overview", SystemSheets.wa_overview(data), 300000);
       else if (data.type === "wa_messages") openSheet("wa_messages", SystemSheets.wa_messages(data), 300000);
       else if (data.type === "wa_draft") openSheet("wa_draft", SystemSheets.wa_draft(data), 0);
+      else if (data.type === "calendar") { openSheet("calendar", SystemSheets.calendar(data), 300000); loadCalendar(); }
       else if (data.type === "mail_draft") openSheet("mail_draft", SystemSheets.mail_draft(data), 0);
       else if (data.type === "dismiss") closeSheet();
       break;
@@ -466,6 +500,7 @@ function onEvent(ev) {
       else if (S.sheet === "choices") closeSheet();                 // the question was answered: the list goes away
       break;
     case "system": onSystem(data); break;
+    case "theme": setTheme(data.name || "next"); break;
   }
 }
 
@@ -482,7 +517,7 @@ function connect() {
   try {
     const cfg = await getJson("/api/config");
     S.home = cfg.home || ""; S.topics = cfg.topics || S.topics;
-    setTheme(store.get("jarvis-theme") || cfg.theme || "arc");
+    setTheme(new URLSearchParams(location.search).get("theme") || store.get("jarvis-theme") || cfg.theme || "arc");
     if (S.home) $("#foot-home").textContent = `Base · ${S.home}`;
     if (cfg.voice) $("#co-voice").textContent = String(cfg.voice).replace(/^[a-z]{2}_/, "");
     if (cfg.brain) $("#co-brain").textContent = String(cfg.brain).split(":")[0];

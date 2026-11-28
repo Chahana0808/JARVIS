@@ -1,0 +1,544 @@
+/* The screen's themes (Phase 7, C 2026-11-28). "arc" (CLASSIC) is hud.css itself and stays exactly as it is.
+   Every other theme has its own colours, its own LAYOUT (the panels move to different places), its own decorations (themes.js
+   draws them) and its own moving parts. The look before Phase 7 is kept in design/classic-2026-11-28/ and the git tag
+   screen-classic-2026-11-28. All drawings are original. Fonts: Windows' own (Bahnschrift, Cascadia Mono) or the bundled ones. */
+
+/* ------------------------------------------------------------------ shared: the technical J, decoration layers, layouts */
+.orb .mark { display: none; }                                    /* (the old round J; kept in the saved classic design) */
+.orb .mark-tech { stroke: var(--hot); stroke-width: 6.2; stroke-linecap: square; stroke-linejoin: miter; fill: none; filter: drop-shadow(0 0 6px var(--a)); }
+.orb .mark-fine { stroke: var(--a); stroke-width: 1.2; fill: none; opacity: .85; }
+.orb .mark-dot { fill: var(--a); filter: drop-shadow(0 0 4px var(--a)); }
+[data-state="thinking"] .orb .mark-fine { animation: blink .9s steps(2) infinite; }
+
+.decor { position: fixed; inset: 0; pointer-events: none; }
+.decor-bg { z-index: 0; }
+.decor-front { z-index: 4; }
+.decor-centre { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.decor svg, .decor-centre svg { overflow: visible; }
+
+/* In the themes with their own layout, the two side columns dissolve and every panel is placed on its own. */
+:root:not([data-theme="arc"]) .stage-grid > .col.left, :root:not([data-theme="arc"]) .stage-grid > .col.right { display: contents; }
+:root:not([data-theme="arc"]) .p-system { grid-area: sys; }  :root:not([data-theme="arc"]) .p-weather { grid-area: wea; }
+:root:not([data-theme="arc"]) .p-log { grid-area: log; min-height: 0; } :root:not([data-theme="arc"]) .p-markets { grid-area: mkt; min-height: 0; }
+:root:not([data-theme="arc"]) .p-news { grid-area: news; min-height: 0; overflow: hidden; }
+:root:not([data-theme="arc"]) .p-news > .in, :root:not([data-theme="arc"]) .p-markets > .in { overflow-y: auto; scrollbar-width: thin; }
+:root:not([data-theme="arc"]) .stage-grid > .col.centre { grid-area: orb; min-height: 0; }
+
+/* the activity log in the narrower theme fonts: smaller time, no overlap (the columns size to their content, see hud.css) */
+:root:not([data-theme="arc"]) .log { font-size: 11.5px; }
+.log time, .log b { white-space: nowrap; }
+
+/* ------------------------------------------------------------------ the theme picker (replaces the round button) */
+.theme-picker { position: relative; }
+.theme-btn { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 12px 0 8px; background: color-mix(in srgb, var(--panel) 80%, transparent);
+  border: 1px solid var(--line); border-radius: 3px; font: 600 10.5px var(--font-display); letter-spacing: .22em; text-transform: uppercase; color: var(--text);
+  transition: border-color .25s, box-shadow .25s, background .25s; }
+.theme-btn:hover, .theme-picker.open .theme-btn { border-color: var(--a); box-shadow: 0 0 14px color-mix(in srgb, var(--a) 35%, transparent); }
+.theme-btn .sw, .theme-menu .sw { display: inline-flex; width: 26px; height: 14px; border-radius: 2px; overflow: hidden; border: 1px solid rgba(255, 255, 255, .25); }
+.sw i { flex: 1; }
+.theme-btn small { font: 500 9px var(--font-body); letter-spacing: .25em; color: var(--dim); }
+.theme-btn .chev { width: 10px; height: 10px; stroke: var(--dim); fill: none; stroke-width: 2; transition: transform .25s; }
+.theme-picker.open .chev { transform: rotate(180deg); }
+.theme-menu { position: absolute; right: 0; top: 42px; z-index: 20; min-width: 230px; list-style: none; padding: 6px; margin: 0;
+  background: color-mix(in srgb, var(--bg) 92%, transparent); border: 1px solid var(--edge2); border-radius: 4px; backdrop-filter: blur(10px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .55); transform-origin: top right; animation: menu-in .18s ease-out; }
+.theme-menu[hidden] { display: none; }
+@keyframes menu-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
+.theme-menu li { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 3px; cursor: pointer; color: var(--text);
+  font: 600 11px var(--font-display); letter-spacing: .2em; text-transform: uppercase; transition: background .2s; }
+.theme-menu li em { margin-left: auto; font: 500 10px var(--font-body); font-style: normal; letter-spacing: .08em; text-transform: none; color: var(--dim); }
+.theme-menu li:hover, .theme-menu li:focus-visible { background: color-mix(in srgb, var(--a) 14%, transparent); outline: none; }
+.theme-menu li.on { box-shadow: inset 2px 0 0 var(--a); background: color-mix(in srgb, var(--a) 8%, transparent); }
+
+/* ================================================================== STARK: an armour helmet display. Charcoal, Stark red and gold */
+:root[data-theme="stark"] {
+  --a: #ffb43a; --b: #e0322b; --hot: #fff3dc; --red: #e0322b; --gold: #ffb43a; --reactor: #bff4ff;
+  --bg: #070304; --panel: rgba(22, 7, 7, .78); --edge: rgba(255, 180, 58, .8); --edge2: rgba(224, 50, 43, .45);
+  --text: #fbe9d9; --dim: #a07c6c; --line: rgba(255, 180, 58, .14);
+  --good: #7be0a6; --up: #7be0a6; --down: #ff5c4d; --avoid: #ff5c4d;
+  --font-display: "Bahnschrift", "Orbitron", sans-serif;
+  --font-body: "Bahnschrift", "Rajdhani", "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", monospace;
+}
+[data-theme="stark"] body { font-stretch: semi-condensed; letter-spacing: .05em;
+  background: radial-gradient(ellipse 70% 60% at 50% 45%, #2a0907 0%, #0d0404 55%, #050202 100%); }
+[data-theme="stark"] .stage-grid { grid-template-columns: 280px 1fr 1fr 320px; grid-template-rows: auto minmax(0, 1fr) 170px;
+  grid-template-areas: "sys orb orb mkt" "wea orb orb news" "log log log news"; }
+[data-theme="stark"] .bg-grid, [data-theme="stark"] .bg-radar, [data-theme="stark"] .stream, [data-theme="stark"] .scan { display: none; }
+[data-theme="stark"] .bg-glow { background: radial-gradient(ellipse 45% 45% at 50% 42%, rgba(224, 50, 43, .18), transparent 70%); }
+[data-theme="stark"] #fx { opacity: .35; }
+[data-theme="stark"] .brand b { font-weight: 300; letter-spacing: .5em; font-stretch: condensed; color: var(--hot); text-shadow: 0 0 16px var(--red); }
+[data-theme="stark"] .top { border-bottom: 1px solid rgba(224, 50, 43, .45); background: linear-gradient(rgba(224, 50, 43, .12), transparent); }
+[data-theme="stark"] .panel { --cut: 18px; padding: 1px; background: linear-gradient(135deg, var(--gold), rgba(255, 180, 58, .08) 30%, rgba(224, 50, 43, .1) 70%, var(--red)); }
+[data-theme="stark"] .panel > .in { background: linear-gradient(160deg, rgba(40, 10, 9, .9), rgba(12, 4, 4, .82)); }
+[data-theme="stark"] .panel h2 { font: 400 13px var(--font-display); font-stretch: condensed; letter-spacing: .4em; color: var(--gold);
+  padding-bottom: 7px; border-bottom: 1px solid rgba(224, 50, 43, .35); }
+[data-theme="stark"] .panel h2 i { width: 14px; height: 3px; background: var(--red); box-shadow: 0 0 10px var(--red); }
+[data-theme="stark"] .clock b { font-weight: 300; font-stretch: condensed; letter-spacing: .2em; text-shadow: 0 0 12px var(--red); }
+[data-theme="stark"] .orb-wrap { width: min(100%, 60vh, 470px); }
+[data-theme="stark"] .orb .thin, [data-theme="stark"] #ticks line { stroke: var(--gold); stroke-width: .9; }
+[data-theme="stark"] .orb .dash { stroke: var(--red); }
+[data-theme="stark"] .orb .arcs { stroke: var(--red); stroke-width: 4; stroke-dasharray: 46 10 6 10; filter: drop-shadow(0 0 8px var(--red)); }
+[data-theme="stark"] .orb .core { fill: #0c1a20; stroke: var(--reactor); stroke-width: 2.2; filter: drop-shadow(0 0 18px var(--reactor)); }
+[data-theme="stark"] .orb .core-halo { opacity: .55; }
+[data-theme="stark"] #bars line { stroke: var(--reactor); }
+[data-theme="stark"] .orb .hex { stroke: var(--reactor); filter: drop-shadow(0 0 6px var(--reactor)); }
+[data-theme="stark"] .orb .mark-tech { stroke: #ffffff; stroke-width: 5; filter: drop-shadow(0 0 8px var(--reactor)); }
+[data-theme="stark"] .orb .mark-fine, [data-theme="stark"] .orb .mark-dot { stroke: var(--reactor); fill: var(--reactor); }
+[data-theme="stark"] .orb-label b { font-weight: 300; font-stretch: condensed; letter-spacing: .8em; text-shadow: 0 0 14px var(--red); }
+[data-theme="stark"] .chip { border-radius: 0; font-stretch: condensed; }
+[data-theme="stark"] .corner { border-color: var(--red); filter: drop-shadow(0 0 6px var(--red)); }
+[data-theme="stark"] .log { flex-direction: column; }
+/* the helmet, the vision curve at the screen edges, the scan line, the target reticles */
+.stark-helmet { position: absolute; left: 50%; top: 47%; width: min(78vh, 760px); transform: translate(-50%, -50%); opacity: .2; }
+.stark-helmet path, .stark-helmet line, .stark-helmet polyline { fill: none; stroke: var(--gold); stroke-width: 1.4; }
+.stark-helmet .eye { fill: rgba(191, 244, 255, .5); stroke: var(--reactor); filter: drop-shadow(0 0 10px var(--reactor)); animation: eye 6s ease-in-out infinite; }
+@keyframes eye { 0%, 100% { opacity: .35; } 48%, 52% { opacity: 1; } }
+.stark-helmet .plate { stroke: var(--red); stroke-width: 2; }
+.stark-curve { position: absolute; top: 8%; bottom: 8%; width: 120px; border: 2px solid rgba(255, 180, 58, .22); border-radius: 50%; }
+.stark-curve.l { left: -70px; border-right-color: rgba(224, 50, 43, .6); } .stark-curve.r { right: -70px; border-left-color: rgba(224, 50, 43, .6); }
+.stark-scan { position: absolute; left: 0; right: 0; height: 2px; top: 0; background: linear-gradient(90deg, transparent, var(--red), var(--gold), var(--red), transparent);
+  opacity: .5; animation: stark-scan 7s cubic-bezier(.5, 0, .5, 1) infinite; }
+@keyframes stark-scan { 0% { transform: translateY(80px); } 50% { transform: translateY(calc(100vh - 80px)); } 100% { transform: translateY(80px); } }
+.stark-reticle { position: absolute; width: 46px; height: 46px; border: 1.5px solid var(--gold); transition: left 1.6s cubic-bezier(.6, 0, .2, 1), top 1.6s cubic-bezier(.6, 0, .2, 1), width .6s, height .6s;
+  clip-path: polygon(0 0, 30% 0, 30% 2px, 2px 2px, 2px 30%, 0 30%, 0 70%, 2px 70%, 2px calc(100% - 2px), 30% calc(100% - 2px), 30% 100%, 70% 100%, 70% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 70%, 100% 70%, 100% 30%, calc(100% - 2px) 30%, calc(100% - 2px) 2px, 70% 2px, 70% 0, 100% 0, 100% 100%, 0 100%); }
+.stark-reticle.lock { border-color: var(--red); width: 30px; height: 30px; }
+.stark-reticle b { position: absolute; left: 110%; top: -4px; font: 600 9px var(--font-mono); color: var(--gold); letter-spacing: .14em; white-space: nowrap; }
+.stark-suit { position: absolute; right: 26px; top: 84px; width: 190px; font: 600 9.5px var(--font-mono); letter-spacing: .14em; color: var(--dim); }
+.stark-suit div { display: grid; grid-template-columns: 74px 1fr 34px; gap: 6px; align-items: center; margin-bottom: 4px; }
+.stark-suit span { height: 4px; background: rgba(255, 180, 58, .15); position: relative; overflow: hidden; }
+.stark-suit span i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--red), var(--gold)); animation: suitbar 5s ease-in-out infinite alternate; }
+.stark-suit b { color: var(--hot); font-weight: 600; text-align: right; }
+@keyframes suitbar { from { width: var(--lo); } to { width: var(--hi); } }
+
+/* ================================================================== MISSION: a flight-control console. Steel blue, amber, green GO lights */
+:root[data-theme="mission"] {
+  --a: #5cb4ff; --b: #2b5d9c; --hot: #ffffff; --amber: #ffb547; --go: #46e08a;
+  --bg: #0a1019; --panel: #0e1726; --edge: #263a55; --edge2: #263a55;
+  --text: #d9e4f2; --dim: #7a8ba3; --line: rgba(92, 180, 255, .13);
+  --font-display: "Bahnschrift", "Segoe UI", sans-serif;
+  --font-body: "Bahnschrift", "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", monospace;
+}
+[data-theme="mission"] .stage-grid { grid-template-columns: 1fr 1fr 1fr 1.1fr; grid-template-rows: 205px minmax(0, 1fr) 150px; gap: 14px;
+  grid-template-areas: "sys wea mkt mkt" "orb orb orb news" "log log log news"; }
+[data-theme="mission"] .scan, [data-theme="mission"] .bg-radar, [data-theme="mission"] .ruler, [data-theme="mission"] .stream, [data-theme="mission"] .bg-glow,
+[data-theme="mission"] .corner, [data-theme="mission"] .callout { display: none; }
+[data-theme="mission"] .bg-grid { opacity: .35; background-size: 24px 24px; animation: none; mask-image: none; -webkit-mask-image: none; }
+[data-theme="mission"] #fx { opacity: .15; }
+[data-theme="mission"] * { text-shadow: none !important; }
+[data-theme="mission"] .panel { --cut: 0px; clip-path: none; padding: 1px; background: var(--edge); }
+[data-theme="mission"] .panel > .in { clip-path: none; backdrop-filter: none; border-top: 3px solid var(--b); position: relative; }
+[data-theme="mission"] .panel h2 { color: var(--amber); font: 700 12px var(--font-mono); letter-spacing: .18em; }
+[data-theme="mission"] .panel h2 i { background: var(--amber); box-shadow: none; border-radius: 50%; }
+[data-theme="mission"] .p-system h2::before { content: "CON 1 "; color: var(--dim); } [data-theme="mission"] .p-weather h2::before { content: "CON 2 "; color: var(--dim); }
+[data-theme="mission"] .p-markets h2::before { content: "CON 3 "; color: var(--dim); } [data-theme="mission"] .p-news h2::before { content: "CON 4 "; color: var(--dim); }
+[data-theme="mission"] .p-log h2::before { content: "FLIGHT LOG "; color: var(--dim); }
+[data-theme="mission"] .top { background: #0c1420; border-bottom: 1px solid var(--edge); }
+[data-theme="mission"] .brand b { font: 700 18px var(--font-mono); letter-spacing: .3em; }
+[data-theme="mission"] .clock b { font: 600 22px var(--font-mono); color: var(--amber); }
+[data-theme="mission"] .chip { border-radius: 0; font-family: var(--font-mono); }
+[data-theme="mission"] .col.centre { border: 1px solid var(--edge); background: rgba(14, 23, 38, .7); overflow: hidden; }
+[data-theme="mission"] .orb-wrap { width: min(60%, 40vh, 330px); }
+[data-theme="mission"] .orb * { filter: none !important; }
+[data-theme="mission"] .orb .arcs { stroke: var(--a); stroke-width: 4; stroke-dasharray: 2 6; }
+[data-theme="mission"] .orb .core { fill: #0e1a2b; stroke: var(--a); }
+[data-theme="mission"] .orb .core-halo { opacity: .35; }
+[data-theme="mission"] .orb .mark-tech { stroke: var(--amber); stroke-width: 5.5; }
+[data-theme="mission"] .orb .mark-fine { stroke: var(--a); }
+[data-theme="mission"] .orb .mark-dot { fill: var(--amber); }
+[data-theme="mission"] .orb-label b { font-family: var(--font-mono); color: var(--amber); }
+[data-theme="mission"] .log b.t-jarvis { color: var(--amber); }
+[data-theme="mission"] .transcript { height: 90px; margin-top: 6px; }
+/* the ground track map, the orbit, the elapsed-time clock, the GO / NO-GO board */
+.mission-map { position: absolute; inset: 0; opacity: .55; }
+.mission-map .dots { fill: rgba(92, 180, 255, .28); }
+.mission-map .track { fill: none; stroke: var(--amber); stroke-width: 1.6; stroke-dasharray: 5 6; opacity: .8; }
+.mission-map .track2 { fill: none; stroke: rgba(92, 180, 255, .55); stroke-width: 1.2; stroke-dasharray: 2 6; }
+.mission-map .craft { fill: #fff; filter: drop-shadow(0 0 6px var(--amber)); }
+.mission-orbit { position: absolute; left: 50%; top: 44%; width: 74%; transform: translate(-50%, -50%); }
+.mission-orbit ellipse { fill: none; stroke: rgba(255, 181, 71, .55); stroke-width: 1.4; stroke-dasharray: 3 7; }
+.mission-orbit .sat { fill: var(--amber); filter: drop-shadow(0 0 6px var(--amber)); }
+.mission-met { position: absolute; left: 18px; top: 14px; font: 600 11px var(--font-mono); letter-spacing: .2em; color: var(--dim); }
+.mission-met b { display: block; font: 600 26px var(--font-mono); color: var(--amber); letter-spacing: .08em; }
+.mission-board { position: absolute; right: 16px; top: 14px; display: grid; grid-template-columns: repeat(3, auto); gap: 6px 10px; font: 700 10px var(--font-mono); letter-spacing: .14em; }
+.mission-board span { display: flex; align-items: center; gap: 6px; color: var(--dim); }
+.mission-board span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--go); box-shadow: 0 0 8px var(--go); animation: go 3s ease-in-out infinite; }
+.mission-board span:nth-child(2n)::before { animation-delay: -1s; } .mission-board span:nth-child(3n)::before { animation-delay: -2s; }
+.mission-board span.hold::before { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+@keyframes go { 50% { opacity: .45; } }
+.mission-ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; overflow: hidden; border-top: 1px solid var(--edge); background: rgba(10, 16, 25, .9);
+  font: 500 11px/22px var(--font-mono); color: var(--a); white-space: nowrap; }
+.mission-ticker div { display: inline-block; padding-left: 100%; animation: ticker 40s linear infinite; }
+@keyframes ticker { to { transform: translateX(-100%); } }
+
+/* ================================================================== CHRISTMAS: a holiday command centre. Snow, lights, a tree, Santa */
+:root[data-theme="xmas"] {
+  --a: #4fe3a1; --b: #e8344a; --hot: #fff8ec; --gold: #ffcf5c; --red: #e8344a; --green: #2fbf71;
+  --bg: #061019; --panel: rgba(8, 22, 30, .78); --edge: rgba(255, 207, 92, .85); --edge2: rgba(232, 52, 74, .5);
+  --text: #f4f1ea; --dim: #8fa8b0; --line: rgba(255, 255, 255, .12);
+  --font-display: "Orbitron", "Bahnschrift", sans-serif;
+  --font-body: "Rajdhani", "Bahnschrift", sans-serif;
+}
+[data-theme="xmas"] body { background: radial-gradient(ellipse 90% 70% at 50% 110%, #12324a 0%, #08182a 45%, #040a12 100%); }
+[data-theme="xmas"] .stage-grid { grid-template-columns: 290px 1fr 340px; grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: "sys orb news" "wea orb news" "log orb mkt"; padding-top: 44px; }
+[data-theme="xmas"] .bg-radar, [data-theme="xmas"] .stream, [data-theme="xmas"] .scan, [data-theme="xmas"] .ruler { display: none; }
+[data-theme="xmas"] .bg-grid { opacity: .12; }
+[data-theme="xmas"] #fx { display: none; }
+[data-theme="xmas"] .panel { padding: 1px; background: linear-gradient(135deg, var(--gold), rgba(255, 255, 255, .1) 35%, rgba(255, 255, 255, .06) 65%, var(--red)); }
+[data-theme="xmas"] .panel > .in { background: linear-gradient(170deg, rgba(14, 36, 46, .88), rgba(6, 16, 24, .86)); backdrop-filter: blur(8px); }
+[data-theme="xmas"] .panel::before { content: ""; position: absolute; left: 10px; right: 10px; top: -1px; height: 7px; z-index: 2; pointer-events: none;
+  background: radial-gradient(ellipse 9px 6px at 50% 0, #fff 60%, transparent 62%) 0 0/22px 7px repeat-x; opacity: .92; }  /* snow on the panel tops */
+[data-theme="xmas"] .panel h2 { color: var(--gold); }
+[data-theme="xmas"] .panel h2 i { background: var(--red); box-shadow: 0 0 9px var(--red); border-radius: 50%; }
+[data-theme="xmas"] .brand b { color: #fff; text-shadow: 0 0 12px var(--red), 0 0 24px var(--green); }
+[data-theme="xmas"] .orb .arcs { stroke: var(--red); filter: drop-shadow(0 0 8px var(--red)); }
+[data-theme="xmas"] .orb .dash { stroke: var(--green); }
+[data-theme="xmas"] .orb .thin, [data-theme="xmas"] #ticks line { stroke: var(--gold); }
+[data-theme="xmas"] .orb .core { stroke: var(--gold); filter: drop-shadow(0 0 16px var(--gold)); }
+[data-theme="xmas"] .orb .mark-tech { stroke: #fff; filter: drop-shadow(0 0 8px var(--gold)); }
+[data-theme="xmas"] .orb .mark-fine, [data-theme="xmas"] .orb .mark-dot { stroke: var(--red); fill: var(--red); }
+[data-theme="xmas"] .orb-wrap { width: min(100%, 46vh, 360px); margin-top: -40px; }
+[data-theme="xmas"] .corner { border-color: var(--gold); }
+#snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+.xmas-lights { position: absolute; left: 0; right: 0; top: 64px; height: 60px; }
+.xmas-lights path { fill: none; stroke: #1d3a2c; stroke-width: 2; }
+.xmas-lights .bulb { animation: bulb 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.xmas-lights .bulb:nth-child(3n) { animation-delay: -.5s; } .xmas-lights .bulb:nth-child(3n+1) { animation-delay: -1.1s; }
+@keyframes bulb { 0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px currentColor); } 50% { opacity: .35; filter: none; } }
+.xmas-tree { position: absolute; left: 2%; bottom: 0; height: 64%; pointer-events: auto; cursor: pointer; }
+.xmas-tree .layer { fill: rgba(47, 191, 113, .16); stroke: var(--green); stroke-width: 1.6; }
+.xmas-tree .wire { fill: none; stroke: rgba(79, 227, 161, .45); stroke-width: 1; stroke-dasharray: 3 4; }
+.xmas-tree .orn { animation: twinkle 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.xmas-tree .orn:nth-of-type(2n) { animation-delay: -.7s; } .xmas-tree .orn:nth-of-type(3n) { animation-delay: -1.4s; }
+.xmas-tree.fast .orn { animation-duration: .5s; }
+@keyframes twinkle { 50% { opacity: .3; transform: scale(.7); } }
+.xmas-tree .star { fill: var(--gold); filter: drop-shadow(0 0 10px var(--gold)); animation: star 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes star { 50% { transform: scale(1.15) rotate(10deg); } }
+.xmas-tree .trunk { fill: #5b3a24; }
+.xmas-gifts { position: absolute; right: 2%; bottom: 0; display: flex; align-items: flex-end; gap: 10px; pointer-events: auto; }
+.xmas-gift { position: relative; cursor: pointer; transition: transform .25s; }
+.xmas-gift:hover { transform: translateY(-4px) rotate(-3deg); }
+.xmas-gift .lid { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); transform-box: fill-box; transform-origin: 50% 100%; }
+.xmas-gift.open .lid { transform: translateY(-16px) rotate(-14deg); }
+.xmas-cookies { cursor: pointer; }
+.xmas-cookies.eaten .bite { opacity: 1; }
+.xmas-cookies .bite { opacity: 0; transition: opacity .3s; }
+.xmas-note { position: absolute; bottom: 105%; left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 5px 10px; border-radius: 4px;
+  background: rgba(6, 16, 24, .92); border: 1px solid var(--gold); color: var(--hot); font: 600 12px var(--font-body); letter-spacing: .06em;
+  animation: note 3.2s ease-out forwards; pointer-events: none; }
+@keyframes note { 0% { opacity: 0; transform: translate(-50%, 6px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, -10px); } }
+.xmas-spark { position: fixed; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; z-index: 9; animation: spark .9s ease-out forwards; }
+@keyframes spark { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+.xmas-santa { position: absolute; top: 14%; left: -360px; width: 340px; animation: santa 16s linear forwards; }
+.xmas-santa path, .xmas-santa rect, .xmas-santa circle { vector-effect: non-scaling-stroke; }
+@keyframes santa { 0% { transform: translate(0, 0); } 25% { transform: translate(35vw, -30px); } 50% { transform: translate(70vw, 10px); } 75% { transform: translate(105vw, -25px); } 100% { transform: translate(calc(100vw + 400px), 0); } }
+.xmas-santa .trail { fill: var(--gold); animation: blink .6s steps(2) infinite; }
+.xmas-greeting { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); font: 700 11px var(--font-display); letter-spacing: .5em; color: var(--gold);
+  text-shadow: 0 0 10px var(--red); opacity: .8; }
+
+/* ------------------------------------------------------------------ fit fixes after the first visual check (2026-11-28) */
+[data-theme="stark"] .stage-grid { grid-template-rows: min-content minmax(0, 1fr) 160px; }
+[data-theme="stark"] .p-system, [data-theme="stark"] .p-weather { align-self: start; }
+.stark-suit { right: auto; left: 330px; top: 92px; }
+[data-theme="mission"] .stage-grid { grid-template-rows: 262px minmax(0, 1fr) 136px; }
+[data-theme="mission"] .col.centre { padding-bottom: 26px; }
+[data-theme="mission"] .transcript { height: 70px; }
+[data-theme="xmas"] .transcript { align-self: flex-end; width: min(58%, 520px); }
+[data-theme="xmas"] .xmas-tree { height: 54%; left: 0; }
+.stark-suit { width: 158px; left: 322px; }
+.stark-suit div { grid-template-columns: 62px 1fr 30px; }
+.log { -webkit-mask-image: linear-gradient(transparent, #000 16px); mask-image: linear-gradient(transparent, #000 16px); }
+
+/* ================================================================== the calendar panel: the next seven days, in every theme */
+.p-calendar > .in { display: flex; flex-direction: column; min-height: 0; }
+.p-calendar h2 { margin-bottom: 8px; }
+.cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; flex: 1; min-height: 0; }
+.cal-day { min-width: 0; padding: 5px 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.cal-day.today { border-color: var(--a); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 60%, transparent), 0 0 12px color-mix(in srgb, var(--a) 25%, transparent); }
+.cal-day b { display: flex; justify-content: space-between; align-items: baseline; font: 600 9.5px var(--font-display); letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+.cal-day b span { font-size: 14px; color: var(--hot); letter-spacing: .02em; }
+.cal-day.today b { color: var(--a); }
+.cal-day i { display: block; font-style: normal; font-size: 11px; line-height: 1.3; padding: 1px 5px; border-left: 2px solid var(--c, var(--a));
+  background: color-mix(in srgb, var(--c, var(--a)) 12%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.cal-day i small { font: 500 9.5px var(--font-mono); color: var(--dim); margin-right: 4px; }
+.cal-day em { font-style: normal; font-size: 9.5px; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; }
+.cal-day.free em { margin-top: auto; opacity: .7; }
+.cal-due { grid-column: 1 / -1; font: 600 9.5px var(--font-display); letter-spacing: .14em; color: var(--avoid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-due span { color: var(--dim); }
+.cal-empty { grid-column: 1 / -1; font-size: 12px; color: var(--dim); letter-spacing: .06em; }
+.k-deadline, .k-exam { --c: var(--avoid); } .k-festival, .k-holiday { --c: var(--good); } .k-birthday { --c: var(--okay); }
+.k-meeting, .k-class { --c: var(--a); } .k-appointment { --c: var(--b); } .k-task { --c: var(--dim); } .k-other { --c: var(--text); }
+/* the full calendar sheet */
+.calx { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; max-height: 60vh; overflow-y: auto; margin-top: 10px; }
+.calx-day h3 { font: 600 12px var(--font-display); letter-spacing: .18em; color: var(--a); text-transform: uppercase; margin-bottom: 6px; }
+.calx-day h3 small { color: var(--dim); letter-spacing: .1em; margin-left: 6px; }
+.calx-item { display: grid; grid-template-columns: 82px 1fr auto; gap: 8px; padding: 5px 8px; margin-bottom: 4px; border-left: 3px solid var(--c, var(--a));
+  background: color-mix(in srgb, var(--c, var(--a)) 9%, transparent); font-size: 14px; align-items: baseline; }
+.calx-item .t { font: 500 11px var(--font-mono); color: var(--dim); } .calx-item .c { font-size: 10px; letter-spacing: .1em; color: var(--dim); text-transform: uppercase; }
+
+/* where it sits in each layout */
+:root[data-theme="arc"] .stage-grid { grid-template-rows: minmax(0, 1fr) auto; }
+:root[data-theme="arc"] .stage-grid > .col.left, :root[data-theme="arc"] .stage-grid > .col.right { grid-row: 1 / span 2; }
+:root[data-theme="arc"] .stage-grid > .col.centre { grid-row: 1; grid-column: 2; min-height: 0; }
+:root[data-theme="arc"] .p-calendar { grid-row: 2; grid-column: 2; }
+:root[data-theme="arc"] .orb-wrap { width: min(100%, 44vh, 380px); }
+:root[data-theme="arc"] .transcript { height: 92px; margin-top: 10px; }
+:root:not([data-theme="arc"]) .p-calendar { grid-area: cal; min-height: 0; }
+[data-theme="stark"] .stage-grid { grid-template-areas: "sys orb orb mkt" "wea orb orb news" "log cal cal news"; }
+[data-theme="mission"] .stage-grid { grid-template-areas: "sys wea mkt mkt" "orb orb orb news" "log cal cal news"; }
+[data-theme="xmas"] .stage-grid { grid-template-areas: "sys orb news" "wea orb news" "log cal mkt"; }
+[data-theme="xmas"] .cal-day.today { border-color: var(--gold); }
+/* calendar fit fixes after the visual check */
+[data-theme="stark"] .stage-grid { grid-template-rows: min-content minmax(0, 1fr) 196px; }
+[data-theme="mission"] .stage-grid { grid-template-rows: 250px minmax(0, 1fr) 176px; }
+[data-theme="xmas"] .xmas-gifts { right: auto; left: 180px; transform: scale(.8); transform-origin: left bottom; }
+[data-theme="xmas"] .transcript { width: min(52%, 500px); }
+[data-theme="stark"] .stage-grid { grid-template-rows: 156px minmax(0, 1fr) 196px; }
+[data-theme="stark"] .p-weather { align-self: stretch; }
+[data-theme="mission"] .orb-wrap { width: min(60%, 34vh, 300px); }
+[data-theme="stark"] .stage-grid { grid-template-areas: "sys orb orb news" "wea orb orb news" "log cal cal mkt"; }
+
+/* ================================================================== backdrop pictures she chooses (data/backgrounds/THEME.jpg) */
+:root.has-bg body { background-image: var(--bg-image) !important; background-size: cover !important; background-position: center !important; background-attachment: fixed !important; }
+:root.has-bg .bg-glow { background: radial-gradient(ellipse 80% 70% at 50% 50%, transparent 40%, rgba(0, 0, 0, .45) 100%); }
+
+/* ================================================================== STARK, second pass: the helmet round the orb, more reticles */
+[data-theme="stark"] .orb-wrap { z-index: 0; isolation: isolate; }
+.stark-helmet-wrap { position: absolute; inset: -36% -30% -44% -30%; z-index: -1; pointer-events: none; }
+.stark-helmet-wrap .stark-helmet { position: static; width: 100%; height: 100%; transform: none; opacity: .5; filter: drop-shadow(0 0 30px rgba(224, 50, 43, .35)); }
+.stark-helmet-wrap .stark-helmet path { stroke: rgba(255, 210, 122, .55); stroke-width: 2; }
+.stark-helmet-wrap .shell { opacity: .55; } .stark-helmet-wrap .crest, .stark-helmet-wrap .cheek { opacity: .7; }
+.stark-helmet-wrap .visor { fill: rgba(191, 244, 255, .28); stroke: #bff4ff; filter: drop-shadow(0 0 12px #bff4ff); animation: eye 5s ease-in-out infinite; }
+.stark-helmet-wrap .seam, .stark-helmet-wrap .vent { fill: none; stroke: rgba(255, 210, 122, .7); }
+.stark-helmet-wrap .ring { fill: none; stroke: rgba(255, 180, 58, .25); stroke-width: 2; stroke-dasharray: 4 10; }
+:root.has-bg[data-theme="stark"] .stark-helmet-wrap { display: none; }
+.stark-grid { position: absolute; inset: 0; opacity: .14; background-image: linear-gradient(rgba(255, 180, 58, .5) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 180, 58, .5) 1px, transparent 1px);
+  background-size: 90px 90px; -webkit-mask-image: radial-gradient(ellipse at 50% 50%, #000 10%, transparent 70%); mask-image: radial-gradient(ellipse at 50% 50%, #000 10%, transparent 70%); }
+.stark-scan.v { left: 0; right: auto; top: 0; bottom: 0; width: 2px; height: auto; background: linear-gradient(transparent, var(--red), var(--gold), var(--red), transparent);
+  animation: stark-scan-v 9s cubic-bezier(.5, 0, .5, 1) infinite; }
+@keyframes stark-scan-v { 0% { transform: translateX(40px); } 50% { transform: translateX(calc(100vw - 40px)); } 100% { transform: translateX(40px); } }
+.stark-reticle { transition: left 1.2s cubic-bezier(.6, 0, .2, 1), top 1.2s cubic-bezier(.6, 0, .2, 1), width .5s, height .5s; }
+.stark-reticle::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; background: var(--red); border-radius: 50%; box-shadow: 0 0 8px var(--red); }
+[data-theme="stark"] .stage-grid { grid-template-rows: auto minmax(0, 1fr) 200px; }
+[data-theme="stark"] .p-system { align-self: start; }
+[data-theme="stark"] .p-weather { align-self: start; min-height: 0; }
+
+/* ================================================================== CHRISTMAS, second pass: a bright snowy night, decorated everything */
+:root[data-theme="xmas"] {
+  --a: #ffd24a; --b: #e8344a; --hot: #ffffff; --gold: #ffd24a; --red: #e8202c; --green: #2fbf71;
+  --bg: #1d3e6e; --panel: rgba(18, 40, 70, .58); --edge: rgba(255, 210, 74, .9); --edge2: rgba(232, 32, 44, .7);
+  --text: #ffffff; --dim: #cfe0f2; --line: rgba(255, 255, 255, .22); --good: #3dff8b; --up: #3dff8b; --down: #ff6b6b; --avoid: #ff6b6b; --okay: #ffd24a;
+  --font-display: "Bahnschrift", "Segoe UI", sans-serif;
+  --font-body: "Bahnschrift", "Segoe UI", sans-serif;
+}
+[data-theme="xmas"] body { background: linear-gradient(180deg, #0f2a55 0%, #2a5590 38%, #6d93c4 64%, #dce9f7 100%); font-stretch: normal; }
+[data-theme="xmas"] .bg-grid, [data-theme="xmas"] .corner { display: none; }
+[data-theme="xmas"] .bg-glow { background: radial-gradient(ellipse 60% 40% at 50% 100%, rgba(255, 200, 120, .35), transparent 70%); }
+[data-theme="xmas"] .stage-grid { grid-template-columns: 300px 1fr 360px; grid-template-rows: 250px minmax(0, 1fr) 230px;
+  grid-template-areas: "sys orb mkt" "wea orb news" "log cal news"; padding-top: 56px; gap: 16px; }
+[data-theme="xmas"] .top { background: linear-gradient(rgba(10, 30, 60, .55), transparent); border-bottom: none; }
+[data-theme="xmas"] .brand b { color: #fff; font-weight: 700; text-shadow: 0 0 12px #e8202c, 0 0 2px #000; }
+[data-theme="xmas"] .panel { padding: 3px; overflow: visible; clip-path: none; --cut: 0px;
+  background: repeating-linear-gradient(135deg, #e8202c 0 10px, #ffffff 10px 20px); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(0, 20, 50, .35), 0 0 0 1px rgba(255, 255, 255, .3); }
+[data-theme="xmas"] .panel > .in { clip-path: none; border-radius: 8px; background: linear-gradient(170deg, rgba(20, 48, 84, .78), rgba(10, 26, 50, .82)); backdrop-filter: blur(10px); }
+[data-theme="xmas"] .panel::before { content: ""; position: absolute; left: -3px; right: -3px; top: -9px; height: 16px; z-index: 2; pointer-events: none; border-radius: 10px 10px 8px 8px;
+  background: linear-gradient(#ffffff, #e6f1fb); box-shadow: 0 3px 4px rgba(0, 30, 60, .25); }
+[data-theme="xmas"] .panel::after { content: ""; display: block; position: absolute; left: 8px; right: 8px; top: 5px; height: 9px; z-index: 2; pointer-events: none;
+  background: radial-gradient(circle at 50% 0, #ffffff 4px, transparent 4.5px) 0 0 / 22px 9px repeat-x; animation: none; transform: none; width: auto; filter: none; }
+.xmas-holly { position: absolute; right: -10px; top: -20px; width: 46px; z-index: 3; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
+[data-theme="xmas"] .panel h2 { color: var(--gold); font: 700 13px var(--font-display); letter-spacing: .24em; }
+[data-theme="xmas"] .panel h2 i { width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #e8202c 40%, #6a0a0a); box-shadow: 0 0 8px #e8202c; animation: none; }
+[data-theme="xmas"] .p-markets h2 i, [data-theme="xmas"] .p-calendar h2 i { background: radial-gradient(circle at 35% 30%, #fff, #2fbf71 40%, #0a3a1e); box-shadow: 0 0 8px #2fbf71; }
+[data-theme="xmas"] .p-weather h2 i, [data-theme="xmas"] .p-log h2 i { background: radial-gradient(circle at 35% 30%, #fff, #ffd24a 40%, #6a4a0a); box-shadow: 0 0 8px #ffd24a; }
+[data-theme="xmas"] .orb-wrap { width: min(100%, 46vh, 380px); margin-top: 0; z-index: 0; isolation: isolate; }
+[data-theme="xmas"] .orb .core { fill: #12305a; stroke: var(--gold); filter: drop-shadow(0 0 18px var(--gold)); }
+[data-theme="xmas"] .orb .arcs { stroke: #e8202c; filter: drop-shadow(0 0 10px #e8202c); }
+[data-theme="xmas"] .orb .dash { stroke: #3dff8b; }
+[data-theme="xmas"] .orb-label b { color: #fff; text-shadow: 0 0 10px #e8202c, 0 2px 4px rgba(0, 0, 0, .5); }
+[data-theme="xmas"] .orb-label i { color: #fff; }
+[data-theme="xmas"] .callout { color: #fff; } [data-theme="xmas"] .callout b { color: var(--gold); } [data-theme="xmas"] .callout i { color: #fff; }
+[data-theme="xmas"] .transcript { width: min(56%, 520px); align-self: flex-end; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+[data-theme="xmas"] .xmas-greeting { color: #fff; text-shadow: 0 0 10px #e8202c, 0 1px 2px #000; font-size: 12px; }
+/* the scene */
+.xmas-scene { position: absolute; inset: 0; overflow: hidden; }
+:root.has-bg .xmas-scene { display: none; }
+.xmas-moon { position: absolute; right: 22%; top: 10%; width: 130px; height: 130px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 38%, #fffdf2, #f3ecd0 55%, #d9cfa8 100%); box-shadow: 0 0 60px 20px rgba(255, 248, 220, .45), 0 0 160px 60px rgba(255, 248, 220, .2); }
+.xmas-hills { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 44%; }
+.xmas-hills .far { fill: #c9dcf0; } .xmas-hills .near { fill: #f4f9ff; }
+.xmas-pines { position: absolute; left: 0; right: 0; bottom: 18%; width: 100%; height: 26%; opacity: .9; }
+.xmas-house { position: absolute; right: 6%; bottom: 9%; width: 250px; filter: drop-shadow(0 8px 14px rgba(0, 20, 50, .35)); }
+.xmas-house .win { fill: #ffcf6a; filter: drop-shadow(0 0 10px #ffb84a); animation: window 6s ease-in-out infinite; }
+@keyframes window { 50% { fill: #ffe39a; } }
+.xmas-house .hbulb { animation: bulb 1.4s ease-in-out infinite; } .xmas-house .hbulb:nth-child(2n) { animation-delay: -.7s; }
+.xmas-fog { position: absolute; left: -20%; right: -20%; bottom: 4%; height: 30%; background: radial-gradient(ellipse 50% 60% at 30% 70%, rgba(255, 255, 255, .55), transparent 70%),
+  radial-gradient(ellipse 40% 50% at 75% 80%, rgba(255, 255, 255, .45), transparent 70%); filter: blur(18px); animation: fog 38s ease-in-out infinite alternate; }
+.xmas-fog.two { bottom: 18%; opacity: .55; animation-duration: 52s; animation-direction: alternate-reverse; }
+@keyframes fog { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+/* lights along the top: real glow */
+.xmas-lights { position: absolute; left: 0; right: 0; top: 56px; height: 70px; }
+.xmas-lights path { fill: none; stroke: #20372a; stroke-width: 2.4; }
+.xmas-lights .bulb { animation: bulb 1.8s ease-in-out infinite; }
+.xmas-lights .bulb ellipse { filter: drop-shadow(0 0 6px currentColor) drop-shadow(0 0 14px currentColor); }
+/* the tree, the snowman, the presents */
+.xmas-tree { position: absolute; left: 0; bottom: 0; height: 62%; pointer-events: auto; cursor: pointer; filter: drop-shadow(0 10px 18px rgba(0, 20, 50, .35)); }
+.xmas-tree .bough { fill: url(#bough); stroke: #0b3a20; stroke-width: 1; }
+.xmas-tree .snowline { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; opacity: .95; }
+.xmas-tree .tbulb { animation: twinkle 1.8s ease-in-out infinite; filter: drop-shadow(0 0 4px currentColor); transform-box: fill-box; transform-origin: center; }
+.xmas-tree.fast .tbulb { animation-duration: .4s; }
+.xmas-tree .bauble { filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4)); }
+.xmas-tree .star { fill: #ffd24a; filter: drop-shadow(0 0 12px #ffd24a) drop-shadow(0 0 30px #ffb84a); animation: star 4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.xmas-snowman { position: absolute; right: 2%; bottom: 0; height: 30%; filter: drop-shadow(0 6px 10px rgba(0, 20, 50, .35)); }
+[data-theme="xmas"] .xmas-gifts { left: 22%; right: auto; bottom: 0; transform: none; }
+.xmas-cookies .bite { fill: #2a5590; }
+:root.has-bg .xmas-tree, :root.has-bg .xmas-snowman { display: none; }
+/* the orb in snow and lights */
+.xmas-wreath { position: absolute; inset: -9%; z-index: 2; pointer-events: none; }
+.xmas-wreath svg { width: 100%; height: 100%; overflow: visible; }
+.xmas-wreath .garland { fill: none; stroke: #1f6b3c; stroke-width: 14; stroke-dasharray: 3 3; filter: drop-shadow(0 0 2px #0b3a20); }
+.xmas-wreath .wbulb { animation: bulb 1.6s ease-in-out infinite; filter: drop-shadow(0 0 6px currentColor); }
+.xmas-wreath .snowcap { fill: #fff; filter: drop-shadow(0 3px 3px rgba(0, 30, 60, .35)); }
+.xmas-santa { top: 9%; }
+.xmas-house { right: auto; left: 33%; bottom: 28%; width: 230px; }
+
+/* ================================================================== CHRISTMAS, third pass (her picture, translucent glass, glow) */
+/* the sleigh: reindeer in front, the sleigh behind, gently bobbing, legs galloping */
+.xmas-santa { left: -560px; width: 520px; top: 7%; animation: santa 17s linear forwards; }
+.xmas-santa svg { animation: bob 1.4s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(-6px); } }
+.xmas-santa .legs path { stroke: #20160f; stroke-width: 3; stroke-linecap: round; transform-box: fill-box; transform-origin: 50% 0; animation: gallop .5s ease-in-out infinite alternate; }
+.xmas-santa .legs .l2, .xmas-santa .legs .l4 { animation-direction: alternate-reverse; }
+@keyframes gallop { from { transform: rotate(-18deg); } to { transform: rotate(18deg); } }
+.xmas-santa .trail { fill: #ffe9a0; filter: drop-shadow(0 0 4px #ffd24a); animation: blink .5s steps(2) infinite; }
+:root.has-bg .xmas-santa .deer, :root.has-bg .xmas-santa .sleigh, :root.has-bg .xmas-santa .reins { filter: drop-shadow(0 0 6px rgba(255, 250, 220, .7)); }
+/* the frame of bulbs round the screen */
+.xmas-frame { position: absolute; inset: 6px; pointer-events: none; }
+.xmas-frame i { position: absolute; width: 8px; height: 11px; margin: -5px -4px; border-radius: 50%; animation: bulb 1.8s ease-in-out infinite;
+  box-shadow: 0 0 8px currentColor, 0 0 18px currentColor; }
+/* bulbs along the top of each panel */
+.xmas-panel-lights { position: absolute; left: 16px; right: 44px; top: -3px; z-index: 3; display: flex; justify-content: space-between; pointer-events: none; }
+.xmas-panel-lights b { width: 6px; height: 8px; border-radius: 50%; animation: bulb 1.6s ease-in-out infinite; box-shadow: 0 0 6px currentColor, 0 0 12px currentColor; }
+/* shooting stars, sparkles, snowballs */
+.xmas-shoot { position: absolute; width: 160px; height: 2px; background: linear-gradient(90deg, transparent, #fff); border-radius: 2px; filter: drop-shadow(0 0 6px #fff);
+  transform: rotate(18deg); animation: shoot 1.5s ease-out forwards; }
+@keyframes shoot { from { opacity: 0; translate: 0 0; } 15% { opacity: 1; } to { opacity: 0; translate: 380px 130px; } }
+.xmas-twinkle { position: absolute; width: 18px; height: 18px; margin: -9px; scale: var(--s); animation: twinkle4 2.3s ease-in-out forwards;
+  background: radial-gradient(circle, #fff 0 2px, transparent 3px), linear-gradient(transparent 46%, rgba(255, 255, 255, .95) 46% 54%, transparent 54%),
+              linear-gradient(90deg, transparent 46%, rgba(255, 255, 255, .95) 46% 54%, transparent 54%);
+  -webkit-mask-image: radial-gradient(circle, #000 20%, transparent 70%); mask-image: radial-gradient(circle, #000 20%, transparent 70%); filter: drop-shadow(0 0 4px #fff); }
+@keyframes twinkle4 { 0% { opacity: 0; transform: rotate(0) scale(.2); } 40% { opacity: 1; transform: rotate(45deg) scale(1); } 100% { opacity: 0; transform: rotate(90deg) scale(.3); } }
+.xmas-snowball { position: absolute; left: var(--x0); top: 92vh; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #d9e8f5);
+  box-shadow: 0 2px 4px rgba(0, 30, 60, .35); animation: throw 1.1s cubic-bezier(.3, 0, .6, 1) forwards; }
+@keyframes throw { 0% { left: var(--x0); top: 92vh; } 50% { top: calc(var(--y1) - 25vh); } 100% { left: var(--x1); top: var(--y1); } }
+.xmas-powder { position: fixed; border-radius: 50%; background: #fff; pointer-events: none; z-index: 9; animation: spark 1s ease-out forwards; box-shadow: 0 0 4px #fff; }
+
+/* with her picture: the left (Santa and the tree) stays clear, the orb in the open sky, warm see-through glass panels */
+:root.has-bg[data-theme="xmas"] .stage-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 300px 330px;
+  grid-template-rows: 150px 170px minmax(0, 1fr) 220px; padding-top: 58px;
+  grid-template-areas: ". orb . mkt" ". orb sys mkt" ". orb wea news" "log cal cal news"; }
+:root.has-bg[data-theme="xmas"] .p-log { justify-self: start; width: min(100%, 360px); }
+:root.has-bg[data-theme="xmas"] .xmas-gifts, :root.has-bg[data-theme="xmas"] .xmas-house { display: none; }
+:root.has-bg[data-theme="xmas"] .orb-wrap { width: min(100%, 44vh, 360px); }
+:root.has-bg[data-theme="xmas"] .transcript { width: 100%; align-self: center; }
+:root.has-bg[data-theme="xmas"] .bg-glow { background: radial-gradient(ellipse 90% 80% at 50% 50%, transparent 55%, rgba(10, 20, 50, .35) 100%); }
+:root.has-bg[data-theme="xmas"] .top { background: linear-gradient(rgba(10, 20, 50, .45), transparent); }
+[data-theme="xmas"] .panel { padding: 1.5px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .95), rgba(255, 230, 170, .55) 40%, rgba(255, 255, 255, .25) 60%, rgba(255, 220, 150, .9));
+  box-shadow: 0 0 18px rgba(255, 250, 230, .55), 0 0 40px rgba(255, 240, 200, .25), 0 10px 30px rgba(10, 20, 50, .3); }
+[data-theme="xmas"] .panel > .in { border-radius: 12px; background: linear-gradient(165deg, rgba(255, 252, 240, .26), rgba(255, 238, 205, .14));
+  backdrop-filter: blur(5px) brightness(.78) saturate(1.2); -webkit-backdrop-filter: blur(5px) brightness(.78) saturate(1.2); }
+[data-theme="xmas"] .panel, [data-theme="xmas"] .panel * { text-shadow: 0 1px 2px rgba(0, 10, 30, .75), 0 0 10px rgba(0, 10, 30, .35); }
+[data-theme="xmas"] .panel h2 { color: #fff6d0; text-shadow: 0 0 8px rgba(255, 245, 210, .9), 0 0 18px rgba(255, 210, 120, .6), 0 1px 2px rgba(0, 0, 0, .6); }
+[data-theme="xmas"] .panel h2 em { color: #fff; }
+[data-theme="xmas"] .orb-label b, [data-theme="xmas"] .brand b, [data-theme="xmas"] .clock b { text-shadow: 0 0 10px rgba(255, 255, 255, .9), 0 0 22px rgba(255, 220, 150, .7), 0 1px 2px rgba(0, 0, 0, .6); }
+[data-theme="xmas"] .cal-day, [data-theme="xmas"] .w-day, [data-theme="xmas"] .m-card { background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .35); }
+[data-theme="xmas"] .cal-day.today { border-color: #ffd24a; box-shadow: 0 0 14px rgba(255, 210, 74, .6); }
+[data-theme="xmas"] .tab { border-color: rgba(255, 255, 255, .4); color: #fff; }
+[data-theme="xmas"] .panel > .in { background: linear-gradient(165deg, rgba(255, 250, 232, .17), rgba(255, 236, 200, .08)); backdrop-filter: blur(6px) brightness(.6) saturate(1.25); -webkit-backdrop-filter: blur(6px) brightness(.6) saturate(1.25); }
+[data-theme="xmas"] .cal-due { color: #ffb3b3; }
+
+/* ================================================================== CHRISTMAS, fourth pass: clear icy glass with a white glow; the tree and Santa uncovered */
+:root.has-bg[data-theme="xmas"] .stage-grid { grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr) 300px 330px;
+  grid-template-rows: 150px minmax(0, 1fr) minmax(0, 1fr) 220px; padding-top: 60px; gap: 16px;
+  grid-template-areas: "sys . orb . mkt" ". . orb wea mkt" ". . orb wea news" "log cal cal cal news"; }
+:root.has-bg[data-theme="xmas"] .p-log { justify-self: stretch; width: auto; }
+:root.has-bg[data-theme="xmas"] .p-system .gauges { justify-content: space-around; }
+:root.has-bg[data-theme="xmas"] .p-system .gauge { width: 66px; height: 66px; }
+:root.has-bg[data-theme="xmas"] .p-system .gauge b { font-size: 15px; }
+:root.has-bg[data-theme="xmas"] .p-system > .in { padding: 10px 12px; }
+:root.has-bg[data-theme="xmas"] .p-system h2 { margin-bottom: 6px; }
+:root.has-bg[data-theme="xmas"] .orb-wrap { width: min(100%, 42vh, 360px); }
+:root.has-bg[data-theme="xmas"] .transcript { width: 100%; }
+
+[data-theme="xmas"] .panel { padding: 1.5px; border-radius: 16px; background: rgba(255, 255, 255, .85);
+  box-shadow: 0 0 6px 1px rgba(255, 255, 255, .95), 0 0 18px 4px rgba(210, 235, 255, .55), 0 0 42px 8px rgba(255, 255, 255, .22);
+  animation: frost-glow 4s ease-in-out infinite; }
+@keyframes frost-glow { 50% { box-shadow: 0 0 8px 2px #fff, 0 0 26px 6px rgba(210, 235, 255, .75), 0 0 60px 14px rgba(255, 255, 255, .3); } }
+[data-theme="xmas"] .panel > .in { border-radius: 14.5px; background: linear-gradient(165deg, rgba(230, 244, 255, .10), rgba(200, 225, 255, .04));
+  backdrop-filter: blur(3px) brightness(.72) saturate(1.3); -webkit-backdrop-filter: blur(3px) brightness(.72) saturate(1.3); }
+[data-theme="xmas"] .panel h2 { color: #ffffff; text-shadow: 0 0 6px #fff, 0 0 14px rgba(200, 230, 255, .9), 0 0 26px rgba(255, 255, 255, .5), 0 1px 2px rgba(0, 0, 0, .5); }
+[data-theme="xmas"] .panel h2 em { color: #e8f4ff; }
+[data-theme="xmas"] .panel::before { background: linear-gradient(#ffffff, #eef6ff); }
+[data-theme="xmas"] .cal-day, [data-theme="xmas"] .w-day, [data-theme="xmas"] .m-card { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .45);
+  box-shadow: inset 0 0 8px rgba(255, 255, 255, .12); }
+[data-theme="xmas"] .cal-day.today { border-color: #fff; box-shadow: 0 0 10px #fff, inset 0 0 10px rgba(255, 255, 255, .25); }
+[data-theme="xmas"] .tab { border-color: rgba(255, 255, 255, .55); }
+[data-theme="xmas"] .tab.on, [data-theme="xmas"] .tab[aria-selected="true"] { background: rgba(255, 255, 255, .85); color: #12305a; text-shadow: none; }
+[data-theme="xmas"] .panel .up, [data-theme="xmas"] .panel .k-festival { color: #7dffb4; } [data-theme="xmas"] .panel .down { color: #ffb0b0; }
+
+/* ================================================================== STARK: no gap between the weather and the activity panels */
+[data-theme="stark"] .p-weather { align-self: stretch; }
+[data-theme="stark"] .p-weather > .in { display: flex; flex-direction: column; }
+[data-theme="stark"] .p-weather .w-strip { margin-top: auto; }
+:root.has-bg[data-theme="xmas"] .stage-grid { grid-template-areas: "sys . orb . mkt" ". . orb wea mkt" ". . orb . news" "log cal cal cal news"; }
+:root.has-bg[data-theme="xmas"] .p-weather { align-self: start; }
+[data-theme="stark"] .p-weather > .in { justify-content: space-evenly; }
+[data-theme="stark"] .p-weather .w-strip { margin-top: 0; }
+[data-theme="stark"] .p-weather .w-day { padding: 14px 2px 14px; }
+[data-theme="stark"] .p-weather .w-now b, [data-theme="stark"] .p-weather .w-temp { font-size: 1.15em; }
+[data-theme="stark"] .p-weather > .in { justify-content: flex-start; }
+[data-theme="stark"] .p-weather .w-now { margin-top: 8%; }
+[data-theme="stark"] .p-weather .w-strip { margin-top: auto; }
+[data-theme="stark"] .p-weather .w-day { padding: 22px 2px 20px; }
+[data-theme="stark"] .p-weather .w-day svg { width: 26px; height: 26px; }
+
+/* ================================================================== CHRISTMAS, fifth pass (C: the orb exactly as before; System top-left; very light coloured glass) */
+/* the layout of the version she liked, with System moved up into the top-left corner (the orb's column keeps its full width) */
+:root.has-bg[data-theme="xmas"] .stage-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 300px 330px;
+  grid-template-rows: 150px 170px minmax(0, 1fr) 220px; padding-top: 58px; gap: 16px;
+  grid-template-areas: "sys orb . mkt" ". orb wea mkt" ". orb wea news" "log cal cal news"; }
+:root.has-bg[data-theme="xmas"] .p-system { justify-self: start; align-self: start; width: 320px; margin-top: -14px; }
+:root.has-bg[data-theme="xmas"] .p-weather { align-self: start; }
+:root.has-bg[data-theme="xmas"] .p-log { justify-self: start; width: min(100%, 360px); }
+:root.has-bg[data-theme="xmas"] .orb-wrap { width: min(100%, 44vh, 360px); }        /* (exactly as in the version she liked) */
+:root.has-bg[data-theme="xmas"] .transcript { width: 100%; align-self: center; }
+
+/* very light glass, a different festive colour on each panel, just enough to read */
+[data-theme="xmas"] .panel { --tint: 255, 250, 235; padding: 1.5px; border-radius: 16px; background: rgba(var(--tint), .65);
+  box-shadow: 0 0 8px 1px rgba(var(--tint), .7), 0 0 22px 4px rgba(var(--tint), .28), 0 8px 24px rgba(10, 20, 50, .25); animation: tint-glow 4s ease-in-out infinite; }
+@keyframes tint-glow { 50% { box-shadow: 0 0 12px 2px rgba(var(--tint), .9), 0 0 32px 8px rgba(var(--tint), .38), 0 8px 24px rgba(10, 20, 50, .25); } }
+[data-theme="xmas"] .panel > .in { border-radius: 14.5px; background: linear-gradient(165deg, rgba(var(--tint), .16), rgba(var(--tint), .07));
+  backdrop-filter: blur(3px) brightness(.74) saturate(1.3); -webkit-backdrop-filter: blur(3px) brightness(.74) saturate(1.3); }
+[data-theme="xmas"] .p-system   { --tint: 120, 230, 160; }   /* mint green */
+[data-theme="xmas"] .p-weather  { --tint: 255, 214, 110; }   /* warm gold */
+[data-theme="xmas"] .p-markets  { --tint: 255, 120, 120; }   /* soft red */
+[data-theme="xmas"] .p-news     { --tint: 240, 246, 255; }   /* snow white */
+[data-theme="xmas"] .p-calendar { --tint: 70, 190, 120; }    /* pine green */
+[data-theme="xmas"] .p-log      { --tint: 255, 190, 120; }   /* gingerbread */
+[data-theme="xmas"] .panel h2 { color: rgb(var(--tint)); text-shadow: 0 0 8px rgba(var(--tint), .9), 0 0 18px rgba(var(--tint), .5), 0 1px 2px rgba(0, 0, 0, .7); }
+[data-theme="xmas"] .p-news h2 { color: #fff; }
+[data-theme="xmas"] .panel h2 em { color: #fff; }
+[data-theme="xmas"] .cal-day, [data-theme="xmas"] .w-day, [data-theme="xmas"] .m-card { background: rgba(var(--tint), .08); border-color: rgba(var(--tint), .5); box-shadow: none; }
+[data-theme="xmas"] .cal-day.today { border-color: rgb(var(--tint)); box-shadow: 0 0 10px rgba(var(--tint), .8); }
+[data-theme="xmas"] .tab { border-color: rgba(255, 255, 255, .5); }
+[data-theme="xmas"] .panel { background: rgba(var(--tint), .5); }
+[data-theme="xmas"] .panel > .in { background: linear-gradient(165deg, rgba(var(--tint), .085), rgba(var(--tint), .035)); backdrop-filter: blur(3px) brightness(.72) saturate(1.2); -webkit-backdrop-filter: blur(3px) brightness(.72) saturate(1.2); }
+
+/* Christmas, her last two asks: no labels round the orb (the orb itself untouched); a small weather card (today only) just above the calendar */
+[data-theme="xmas"] .callout { display: none; }
+[data-theme="xmas"] .p-weather .w-strip { display: none; }
+[data-theme="xmas"] .p-weather .w-meta { margin-bottom: 0; }
+:root.has-bg[data-theme="xmas"] .p-weather { align-self: end; }

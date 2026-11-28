@@ -816,3 +816,107 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   uses the page already open. "Gmail didn't come up in time": Chrome opens the link as a new TAB in an open window (same window
   handle), which was not looked for. The title change of that window now counts.
 * **Dictation pauses.** While she dictates an email or message, a pause of up to 2.5 s (`listen.dictation_wait_s`) no longer ends it.
+
+## 2026-11-28: Phase 7 begins (branch phase-7). Phase 6 merged into main and pushed.
+
+* **ChatGPT and Claude.** "Open Claude" opens the Claude app (installed); "open Claude on my work profile" / "open Claude in Chrome"
+  opens claude.ai in that profile (asking which when none is named). "Open ChatGPT" asks the profile; "on my personal profile" uses it.
+  Other apps that are also websites (WhatsApp, Spotify, Teams, Outlook, Notion, Slack, Discord, Perplexity...) behave the same.
+* **Auto-start (ON).** `jarvis/autostart.py` puts one file, JARVIS.cmd, in her Startup folder; it starts a minimised terminal running
+  `--hud --startup` (waits 20 s, the screen ready but not opened). "Start with Windows" / "don't start with Windows" / "is auto start
+  on" by voice; `python -m jarvis.autostart on|off|status`. A second copy refuses to start (a Windows named mutex), so starting him by
+  hand while auto-start has him running just says so.
+* **The screen.** The look before Phase 7 is kept in `design/classic-2026-11-28/` and the git tag `screen-classic-2026-11-28`. The
+  violet / pink theme is gone. The J is now drawn as a technical J (square ends, a cut in the stem, a chamfered hook, hairline guides).
+  Themes: CLASSIC (the old look with the new J), STARK (helmet-HUD hairlines and corner brackets, Bahnschrift), TRON (neon borders and
+  grid), MISSION (a flat control-room console, amber headings, Cascadia Mono). Switch with the round button (its name is shown
+  beside it) or "switch to the stark theme" / "next theme". Previews (made-up data): `design/theme-previews/`.
+* Tests never read her private name file (`config/local_email.yaml`) either.
+* **Speaker verification (code ready, model not yet downloaded).** `jarvis/speaker.py`: Kaldi-style filterbanks in numpy, the WeSpeaker
+  ResNet34 voice model (26 MB, onnxruntime, local) turns speech into a voiceprint; `python -m jarvis.speaker enroll` records six
+  sentences once and saves her voiceprint and a fitted threshold in `data/` (private). Then a command in another voice is ignored
+  (`[speaker] not your voice (match 0.21, needs 0.40): ignored`); in the follow-up window he keeps listening for her, and stops the
+  window after three other voices in a row. Sounds under a second ("yes", "no") always pass. Until the model and her voiceprint
+  exist, everyone passes, as before. The model download was refused by this session's permission check, so it waits for her.
+
+### 2026-11-28 (evening): five themes, each with its own layout and moving parts; a new theme picker
+* C loved the themes and wants all of them, more creative. CLASSIC stays exactly as it is. Every other theme now places the panels
+  differently (the side columns dissolve and each panel gets its own grid area) and has its own drawings and animations
+  (`jarvis/hud/static/themes.js`, all original drawings):
+  * **STARK**: an armour helmet display in Stark red and gold, an arc-reactor core (cool white-blue), an original helmet drawing with a
+    glowing visor behind the orb, the vision curve at the screen edges, a sweeping scan line, target reticles that move and lock, a
+    suit-status readout with live bars; the activity log is a wide comms strip along the bottom.
+    (Iron Man's actual helmet and face are a protected character design, so the helmet is an original drawing.)
+  * **TRON**: the orb up top, the panels as a row of light-walled cards; a perspective floor running to a glowing horizon, circuit
+    traces with travelling data pulses (cyan and orange), light cycles crossing, light running along the panel edges.
+  * **MISSION**: a flight-control room: three consoles across the top (CON 1-3), a big centre screen with a dotted world map, a ground
+    track with a moving craft, an orbit with a satellite, a mission-elapsed clock (T+), a GO / NO-GO board, a scrolling status ticker.
+  * **CHRISTMAS** (new): snow falling, a string of blinking lights, a wireframe tree with twinkling ornaments and a star (click it:
+    the lights speed up, sparkles), three presents that open when clicked with a little message, a plate of cookies (click: bitten),
+    Santa's sleigh and reindeer flying across every 45 seconds, snow on the panel tops.
+* The round theme button (she found it unfinished) is replaced by a picker: the current theme's colours and name; it opens a list
+  of all five with their colours and a few words each. Voice: "switch to the christmas theme".
+* Fixed (all themes): in the activity log the time and the tag overlapped in the narrower theme fonts. The columns now size to their
+  content; the top line fades instead of being cut.
+
+## 2026-11-28 (night): speaking rhythm, and her calendars merged into one
+
+* **Speaker verification: future scope** (C: "go to sleep" and the space bar cover background talk). The code stays, switched off
+  (`speaker.enabled: false`); the 26 MB model was never downloaded. **Voice change: not wanted** (she is happy with this voice).
+* **Speaking rhythm.** Sentences used to be joined with no breath and with whatever silence the voice engine left at their edges. Now
+  each sentence's own silence is trimmed and a short pause is added that suits its end (about 0.26 s after a full stop, 0.34 s after a
+  question, 0.48 s between passages), varied a little each time. `voice.rhythm` and `voice.pause_scale` in settings.yaml.
+* **Calendar** (`jarvis/skills/calendar.py`, `router_calendar.py`, `engine_calendar.py`). Her calendars (university, personal, and a
+  public festivals/holidays calendar) are read from each one's private iCal address in `config/local_calendar.yaml` (never committed;
+  copies cached in cache/calendar/), merged into one, read-only. Our own iCal reader: repeating events (weekly classes with skipped
+  dates, monthly by weekday, yearly birthdays including 29 February), time zones from the file, moved and cancelled events, events
+  sorted into kinds (deadline, exam, class, meeting, appointment, birthday, festival, holiday, task). Nothing goes to the online brain.
+  * "Tell me about my day": the all-day items (due today, birthdays, festivals), the timed ones with their times, the free stretches.
+  * "What's on my calendar this week / in December", "describe / analyse my calendar", "how busy am I this week": per-day lists, or
+    counts by kind, the busiest and the clear days, the holidays and festivals.
+  * "When do I have a holiday next week", "festivals this month" (the whole month is scanned, and how many days are occupied),
+    "any deadlines in the next 5 days", "any exams coming up", "whose birthday is this month"; none: the next one is named.
+  * "Am I free tomorrow afternoon": the free stretches in that part of the day.
+  * Every answer ends with a reminder of deadlines and exams in the next 5 days not already said.
+  * The screen: a CALENDAR panel (the next seven days, today highlighted, items coloured by kind, "due soon" below) in all five
+    themes, each in its own place; a calendar sheet with every day of the asked period.
+
+### 2026-11-28 (late): her review of the themes: Tron removed, Stark and Christmas reworked, a click-through theme button
+* **Tron removed** (she did not take to it). Four themes now: Classic, Stark, Mission, Christmas.
+* **Theme button**: kept the look she liked (the colours and the name) but one click moves to the next theme; no menu.
+* **Her own backdrop pictures**: `data/backgrounds/<theme>.jpg` (or .png / .webp; data/ is never committed) becomes that theme's backdrop,
+  served only from that folder (`/bg/<theme>`, letters only). With a picture, the drawn scene steps aside; the animations, the decorated
+  orb and the panels stay on top. This is how a realistic scene, or a picture of a character she likes, can be used: she supplies it, for
+  her own screen. (JARVIS's drawings stay original; a known character's helmet or face is not drawn in code.)
+* **Stark**: the weather panel no longer slides under the activity panel (at her 1915 x 1046 screen); the helmet drawing (original, red and
+  gold, a glowing visor) now sits exactly round the orb; seven target reticles instead of three, moving every 2.6 s and locking; a
+  second, vertical scan line; a faint gold grid.
+* **Christmas**: bright instead of dark blue: a twilight sky, a big glowing moon with Santa's sleigh and reindeer crossing it, snowy hills
+  and pines, drifting fog, a gingerbread house with glowing windows and fairy lights, a full decorated tree (layered boughs with snow,
+  shiny baubles, twinkling lights, a star), a snowman, presents and cookies; a string of glowing bulbs along the top; the orb wrapped in
+  a garland of twinkling lights with snow on top and a red bow; every panel with candy-cane edges, snow on top, holly and a bauble.
+  The markets now have their own space (top right) above the headlines. Snow falls at two depths (big soft flakes up close).
+
+### 2026-11-28 (evening): Christmas with her own picture
+* Her picture is in `data/backgrounds/xmas.jpg` (private). The layout follows it: the left stays clear (Santa and the tree), the orb in
+  the open sky, the panels on the right and along the snow at the bottom, in warm see-through glass with a soft white glow.
+* The sleigh was being pushed by its reindeer: now the reindeer are in front, pulling, with reins, galloping legs, a gentle bob and a
+  trail of stardust behind the sleigh.
+* Real six-armed snowflakes (turning slowly, catching the light) among the soft specks; a frame of bulbs all round the screen and a
+  row of bulbs on every panel; four-pointed sparkles appearing everywhere; a shooting star every few seconds; a snowball now and then
+  that bursts into powder.
+* University calendar: its secret address now reads, but held no events yet (the Classroom copy had not filled it at that time).
+
+### 2026-11-28 (evening, later): Christmas glass and layout, Stark weather
+* Christmas: the yellow glass is gone; clear icy glass (lightly frosted, darkened just enough to read) with a white glow that gently
+  pulses round every panel and on the headings. System is small, in the top-left corner above Santa; the tree, Santa, the cottages
+  and the lake are uncovered; weather sits beside the orb under the moon; markets and headlines on the right; the calendar along the snow.
+* Stark: the weather panel now runs down to the activity panel (no gap); its forecast fills the lower part.
+
+### 2026-11-28 (evening, later still): Christmas orb restored, System top-left, light coloured glass
+* The orb had shrunk (its column was made narrower) and its labels crowded it: the layout of the version she liked is back, so the orb
+  is its full size again. Lesson: never change the orb size or its column in this theme.
+* System sits small in the top-left corner; every panel is very light glass in its own festive colour (mint, gold, soft red, snow
+  white, pine green, gingerbread) with a matching soft glow and heading colour.
+* Christmas: no WAKE / BRAIN / VOICE / LINK labels round the orb (the orb itself untouched); the weather panel is a small card (today
+  only) just above the calendar; "the weather for the next 5 days" still opens the full forecast sheet.

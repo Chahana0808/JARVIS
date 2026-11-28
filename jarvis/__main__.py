@@ -11,6 +11,7 @@ Useful extras:
     --text "..."    run one typed command and exit
     --hud           open the animated JARVIS screen along with the session
     --hud-demo      preview the screen with made-up data (no microphone needed)
+    --startup       how Windows starts him at sign-in (auto-start): waits a little, the screen is ready but not opened
     --wav a.wav ... play recorded clips through the whole pipeline (testing)
 """
 import argparse
@@ -34,6 +35,7 @@ def main():
     parser.add_argument("--hud", action="store_true", help="open the JARVIS screen with the session")
     parser.add_argument("--hud-demo", action="store_true", help="preview the JARVIS screen with made-up data")
     parser.add_argument("--no-window", action="store_true", help="with --hud/--hud-demo: just print the address, don't open a window")
+    parser.add_argument("--startup", action="store_true", help="started by Windows at sign-in: wait a little, don't open the screen")
     args = parser.parse_args()
 
     if args.hud_demo:
@@ -68,7 +70,8 @@ def main():
 def _start(args, Jarvis):
     def screen(jarvis):
         if args.hud:
-            address = jarvis.start_hud(open_window=not args.no_window)
+            # (at sign-in the screen is started but not opened: it comes forward only when she asks, "show me your screen")
+            address = jarvis.start_hud(open_window=not (args.no_window or args.startup), front=not args.startup)
             print(f"[screen] {address}" if address else "[screen] switched off in config/settings.yaml")
 
     if args.text or args.type:
@@ -87,6 +90,19 @@ def _start(args, Jarvis):
                 jarvis.handle(line)
         return
 
+    if not args.wav and not _only_copy():           # (auto-start already started him, and she started him again by hand)
+        print("[starting] JARVIS is already running (look for the minimised JARVIS window in the taskbar). This one stops here.")
+        return
+
+    if args.startup:                                # Windows has just started: let the microphone and the network settle
+        import time
+
+        from .settings import load_settings
+
+        delay = float(getattr(getattr(load_settings(), "startup", None), "delay_s", 20))
+        print(f"[starting] started with Windows; waiting {delay:.0f} s for the laptop to settle...", flush=True)
+        time.sleep(delay)
+
     if args.wav:
         from .audio_in import FileSource
 
@@ -104,6 +120,21 @@ def _start(args, Jarvis):
         jarvis.run()
     except KeyboardInterrupt:
         print("\n[stopped] Ctrl+C")
+
+
+_MUTEX = None
+
+
+def _only_copy() -> bool:
+    """True if no other JARVIS is listening on this laptop (a Windows named mutex, released by Windows when the process ends)."""
+    global _MUTEX
+    if sys.platform != "win32":
+        return True
+    import ctypes
+
+    kernel = ctypes.windll.kernel32
+    _MUTEX = kernel.CreateMutexW(None, False, "Local\\JARVIS-voice-assistant")
+    return kernel.GetLastError() != 183                 # 183 = ERROR_ALREADY_EXISTS
 
 
 if __name__ == "__main__":

@@ -13,9 +13,14 @@ Written 2026-11-25. If you are a new chat, read this page first, then the files 
   WhatsApp (2026-11-24); nine rough edges from her log were fixed afterwards and are not yet re-tried live.
 * **Email (Phase 6 part 2): C said go on 2026-11-25.** Branch `phase-6-email`: design first, show her the plan in a few lines, build only after her go-ahead. No phase after email until she says so.
 
-## 2. Where we stopped, and what she is doing now
-C is testing Phase 6 live in this new chat. **Your first job: ask her how the test went and read the terminal log she pastes.** Do not build
-anything before she has reported. The test sheet is `docs/PHASE6_CHECKLIST.md`.
+## 2. Where we stopped, and what she is doing now (updated 2026-11-28)
+**Everything through Phase 7 so far is merged into `main` and pushed (2026-11-28).** C is tired and will test later: email (Gmail sending,
+never confirmed live), calendar, speaking rhythm, auto-start. **What is left in Phase 7: `docs/PHASE7_REMAINING.md`. Your first job in a new
+chat: ask her how her tests went and read the logs she pastes; build nothing before she reports.** Test sheets: `docs/EMAIL_TEST_CHECKLIST.md`,
+`docs/PHASE6_RETEST_CHECKLIST.md`. Her private files (never commit, never print): `config/local_*.yaml` (contacts, calendar addresses,
+DeepSeek key, her name under emails), `data/` (her backdrop pictures).
+* The online brain (DeepSeek) is IN USE since 2026-11-25: plain chat, and email writing with names / addresses / phone numbers hidden first.
+  Everything else stays local. The Christmas theme is "perfect" by her (2026-11-28): do not change its orb, size or layout.
 * Reading her pasted log: lines like `[heard] ...`, `[understood] intent {args} (via rules|careful|llm)`, `[jarvis] ...`. `(via llm)` on a
   command she meant as an action = a wording the rules missed (add it to the rules and tests). `[heard]` that is wrong = a microphone/Whisper
   mishearing (not a code bug; the "second opinion" often fixes it). `[overheard] ... STOP` = a stray "thank you" in the room stopped him.
@@ -24,10 +29,9 @@ anything before she has reported. The test sheet is `docs/PHASE6_CHECKLIST.md`.
 * When she accepts Phase 6: merge `phase-6-screen-reading` into `main` with `git merge --no-ff`, push, update `docs/ROADMAP.md`.
 
 ## 3. Decisions still open (hers)
-* **The brain.** Local qwen3 4B answers in 2 to 3 s warm (about 10 s for screen understanding). A local-first "hybrid" brain with a privacy
-  gate to a cloud model was evaluated; she said **not now**. Do not switch models or add cloud calls without her yes.
-* Whether to go on to **email** (next, after her test), then Phase 7 (denser screen, natural voice, auto-start, calendar, speaker
-  verification). Later: Calculator keypresses, shut down / restart, college portal.
+* What to build next from `docs/PHASE7_REMAINING.md` (Mission theme creativity, calendar adding events by voice, the university
+  calendar if still empty). Future scope she named: speaker verification, Telegram, Calculator keypresses, shut down / restart,
+  "open Claude / ChatGPT and ask this", the college portal. She is happy with the voice (no change).
 
 ## 4. The documents (what each file holds), in the order to read
 | Order | File | What it holds |
