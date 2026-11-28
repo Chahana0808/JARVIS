@@ -83,6 +83,7 @@ class Draft:
     cloud_safe: bool = False          # True while nothing personal is in it: only then may the online brain change it
     made: float = field(default_factory=time.monotonic)
     history: list[str] = field(default_factory=list)
+    changes: list[str] = field(default_factory=list)          # every change she asked for, in order (the writer sees them all)
 
     def set_body(self, body: str):
         if self.body and self.body != body:
@@ -119,7 +120,9 @@ def clean_body(text: str) -> tuple[str, str]:
         out.append(re.sub(r"^\s*(?:[*#>]+|\d+[.)]|[-•])\s+", "", re.sub(r"[*_`]+", "", ln)))
     while out and (not out[0].strip() or _GREETING.match(out[0])):
         out.pop(0)
-    while out and (not out[-1].strip() or _REGARDS.match(out[-1]) or re.match(r"^\W*\[?your name\]?\W*$", out[-1], re.I)):
+    # (a sign-off is short, "Kind regards," / "Thanks," / a name; "Thank you for your understanding." is a real closing sentence: kept)
+    while out and (not out[-1].strip() or (_REGARDS.match(out[-1]) and len(out[-1].split()) <= 3)
+                   or re.match(r"^\W*\[?your name\]?\W*$", out[-1], re.I) or re.match(r"^\W*\[?sender'?s? name\]?\W*$", out[-1], re.I)):
         out.pop()
     body = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
     return subject[:120], body
@@ -207,3 +210,35 @@ def instruction_for(kind: str, text: str) -> str:
         "remove": f"Remove everything about this, and do not mention it: {text}" if text else "Remove the part she does not want.",
         "rewrite": f"Rewrite it, taking this into account: {text}" if text else "Rewrite it more clearly and better.",
     }.get(kind, text)
+
+
+# ------------------------------------------------------------------ hiding names and addresses from the online writer
+_EMAIL_RX = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_PHONE_RX = re.compile(r"(?<!\w)\+?\d[\d\s-]{8,}\d(?!\w)")
+
+
+def redact(text: str, names=()) -> tuple[str, dict]:
+    """Replace email addresses, phone numbers and the given names (her contacts, the recipient) by placeholders such as [PERSON_1].
+    Returns (text, {placeholder: original}) so restore() can put them back in the reply."""
+    mapping: dict[str, str] = {}
+
+    def swap(kind, found):
+        for key, value in mapping.items():
+            if value.lower() == found.lower() and key.startswith(f"[{kind}_"):
+                return key
+        key = f"[{kind}_{sum(1 for k in mapping if k.startswith(f'[{kind}_')) + 1}]"
+        mapping[key] = found
+        return key
+
+    text = _EMAIL_RX.sub(lambda m: swap("EMAIL", m.group(0)), text)
+    text = _PHONE_RX.sub(lambda m: swap("PHONE", m.group(0)), text)
+    for name in sorted({str(n).strip() for n in names if str(n).strip() and len(str(n).strip()) > 1}, key=len, reverse=True):
+        text = re.sub(rf"(?<!\w){re.escape(name)}(?!\w)", lambda m: swap("PERSON", m.group(0)), text, flags=re.I)
+    return text, mapping
+
+
+def restore(text: str, mapping: dict) -> str:
+    for key, value in mapping.items():
+        shown = value.title() if key.startswith("[PERSON_") and value.islower() else value
+        text = text.replace(key, shown)
+    return text

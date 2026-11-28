@@ -778,3 +778,19 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   privacy check). With no facts it is told to stay general and not state recent dates. It is also forbidden to invent personal
   anecdotes ("a friend sent me an article") in a message sent in her name.
 * A long WhatsApp message is typed whole but read back briefly (its first sentence and its size) so he does not read 150 words aloud.
+
+## 2026-11-28: standby ("go to sleep" / space bar), and DeepSeek for her own email content
+
+* **Standby.** "Jarvis, go to sleep", "sleep", "let's sleep for now", "go back to sleep", "sleep mode" (and "stop listening") stop him
+  at once: speech, listening and the follow-up window end. The space bar does the same while he is listening, thinking or talking
+  (`jarvis/standby.py`: a fresh press, not Ctrl/Alt/Win+Space; ignored while he is asleep, so typing never matters; his own WhatsApp
+  typing sends characters, not the space key). In standby nothing is written down: only the "Hey Jarvis" wake-word model can wake
+  him (plain "Jarvis" / "J" and the "maybe" checks are off until then). `listen.space_to_sleep: true` in settings.yaml.
+* **Her own email content goes to DeepSeek** (her request): "send an email to X saying I'm on leave from ... because ...", and "about my
+  ..." topics, are written by the online brain as a complete formal email with every point, no word limit, no padding, nothing invented.
+  Names from her contacts file, the recipient, email addresses and phone numbers are replaced by placeholders before sending and put
+  back after (`compose.redact` / `restore`). Switch: `llm.cloud.email_text` (false = such emails stay local). WhatsApp: unchanged.
+* **Edits with memory.** Each change is applied with her original request, every earlier change in order, and the current subject and
+  body, so nothing she said is lost; the subject is updated when the change affects it. Live check: leave email, then "change the dates",
+  then "also mention phone for emergencies": both changes kept, subject updated, closing sentence kept.
+* Fixed: a real closing sentence ("Thank you for your understanding.") was being stripped as a sign-off.

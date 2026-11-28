@@ -86,7 +86,7 @@ _SETTING_ICONS = {"internet": "◎", "wifi": "◎", "energy_saver": "⚡", "hots
 _REPEATABLE = {"open_apps", "web_search", "travel", "time", "date", "battery", "maths",
                "briefing_weather", "briefing_news", "briefing_markets"}   # "do it again" can redo these
 # What the screen's glowing orb should be doing for each thing JARVIS reports.
-_ORB = {"starting": "thinking", "sleeping": "sleeping", "stopped": "sleeping", "wake": "listening",
+_ORB = {"starting": "thinking", "sleeping": "sleeping", "standby": "sleeping", "stopped": "sleeping", "wake": "listening",
         "listening": "listening", "understood": "thinking", "jarvis": "speaking"}
 
 # "send a message to <name> i will be late": words that show the end of the name and the start of the message itself.
@@ -127,6 +127,9 @@ class Jarvis(MailMixin):
         self.barge_vad = None                           # a second voice detector, for hearing "stop" while he talks
         self._barge = None
         self._barge_depth = 0
+        self.standby = False                            # "go to sleep" / space bar: only "Hey Jarvis" wakes him (see standby.py)
+        self._sleep_now = threading.Event()             # set the moment she asks: listening and the follow-up window stop
+        self._awake = False                             # listening, thinking or talking (the space bar only counts then)
         self.recent_said = collections.deque(maxlen=8)  # his last few passages (to tell his echo from your voice)
         self.context = None                            # what was just shown: weather / news / markets (for follow-ups)
         self.hud = None                                # the JARVIS screen (see start_hud); None = no screen
@@ -180,6 +183,10 @@ class Jarvis(MailMixin):
     def emit(self, state: str, detail: str = ""):
         """Report what JARVIS is doing: printed in the terminal, and sent to the screen if it is open."""
         self.events.append((state, detail))
+        if state in ("wake", "listening", "heard", "understood"):
+            self._awake = True
+        elif state in ("sleeping", "standby", "stopped"):
+            self._awake = False
         if not self.quiet:
             print(f"[{state}] {detail}".rstrip(), flush=True)
         self._to_hud("emit", {"state": state, "detail": detail})
@@ -223,6 +230,28 @@ class Jarvis(MailMixin):
             if self._barge_depth == 0 and self._barge is not None:
                 self._barge.stop()
                 self._barge = None
+
+    # ------------------------------------------------------------------ standby ("go to sleep", the space bar)
+    def _enter_standby(self):
+        """Stop listening now. Until "Hey Jarvis" is heard, nothing else is written down or understood."""
+        self.standby = True
+        self.pending = None
+        self._sleep_now.set()
+        if self.wake is not None:
+            self.wake.strict = True
+
+    def _leave_standby(self):
+        self.standby = False
+        self._sleep_now.clear()
+        if self.wake is not None:
+            self.wake.strict = False
+
+    def _space_pressed(self):
+        """The space bar while he is awake: stop talking, stop listening, standby."""
+        if self.voice.player.busy or self._barge_depth > 0:
+            self.voice.interrupt()
+        self._enter_standby()
+        self.emit("standby", 'space bar: not listening now. Say "Hey Jarvis" to wake me')
 
     def _on_stop(self, heard: str):
         self.voice.interrupt()
@@ -702,6 +731,7 @@ class Jarvis(MailMixin):
             reply, keep = p.line("cancel"), False
         elif cmd.intent == "sleep":
             reply, keep = p.line("sleep"), False
+            self._enter_standby()
         elif cmd.intent == "quit":
             reply, keep = p.line("goodbye"), False
             self.running = False
@@ -1943,6 +1973,8 @@ class Jarvis(MailMixin):
         cmd = router.route_rules(text, follow_up)
         if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
             self.pending = None
+            if cmd.intent == "sleep":
+                self._enter_standby()
             self.say(p.line("cancel", address=False))
             return cmd.intent == "cancel"
         if cmd is not None:                              # a whole new command: drop the question
@@ -1999,6 +2031,8 @@ class Jarvis(MailMixin):
         cmd = router.route_rules(text, follow_up)
         if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
             self.pending = None
+            if cmd.intent == "sleep":
+                self._enter_standby()
             self.say(p.line("cancel", address=False))
             return cmd.intent == "cancel"
         if cmd is not None:                              # a whole new command: drop the question
@@ -2031,6 +2065,8 @@ class Jarvis(MailMixin):
         cmd = router.route_rules(text, follow_up)
         if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
             self.pending = None
+            if cmd.intent == "sleep":
+                self._enter_standby()
             self.say(p.line("cancel", address=False))
             return cmd.intent not in ("quit", "farewell", "sleep")
         found = self._profile_choice(cleaned)
@@ -2121,6 +2157,13 @@ class Jarvis(MailMixin):
         if self.wake is None:
             self.start_audio()
         listen = self.cfg.listen
+        watcher = None
+        if bool(getattr(listen, "space_to_sleep", True)) and getattr(self.source, "live", False):
+            from .standby import SpaceWatcher
+
+            watcher = SpaceWatcher(self._space_pressed, lambda: self._awake and not self.standby)
+            watcher.start()
+        cancel = self._sleep_now.is_set
         with self.source:
             self.emit("sleeping", 'say "Hey Jarvis"')
             while self.running:
@@ -2132,6 +2175,9 @@ class Jarvis(MailMixin):
                 hit = self.wake.process(frame)
                 if not hit:
                     continue
+                if self.standby:
+                    self.emit("wake", "out of standby")
+                self._leave_standby()
                 text = ""
                 by_name = hit == "spoken"            # woken by plain "Jarvis" / "J" / "Hey J"
                 if by_name:
@@ -2149,7 +2195,7 @@ class Jarvis(MailMixin):
                     wake_audio = self.wake.recent(1.5)
                     self.vad_gain = gain_for(wake_audio)
                     rec = record_command(self.source, self.vad, listen, start_timeout_s=0,
-                                         pre_audio=wake_audio, gain=self.vad_gain)
+                                         pre_audio=wake_audio, gain=self.vad_gain, cancel=cancel)
                     if rec is not None and rec.speech_s >= 0.32:    # you kept talking after the wake word
                         text = router.strip_heard_wake(self._transcribe(rec.audio))
                         words = router.clean(text).split()
@@ -2162,12 +2208,12 @@ class Jarvis(MailMixin):
                     self._after_speaking()
                     self.emit("listening")
                     rec = record_command(self.source, self.vad, listen, gain=self.vad_gain,
-                                         start_timeout_s=listen.start_timeout_s)
+                                         start_timeout_s=listen.start_timeout_s, cancel=cancel)
                     text = self._transcribe(rec.audio) if rec else ""
                     rec, text = self._extend_if_unfinished(rec, text)
-                    if rec is None or router.is_noise(text):
+                    if rec is None or router.is_noise(text) or cancel():
                         self._after_speaking()
-                        self.emit("sleeping", "heard nothing")
+                        self.emit("standby" if self.standby else "sleeping", "not listening" if self.standby else "heard nothing")
                         continue
                     self.vad_gain = gain_for(rec.audio)
 
@@ -2175,12 +2221,12 @@ class Jarvis(MailMixin):
                 keep = self.handle(text, rec.audio, follow_up=by_name and bool(self.wake.spoken_rest))
 
                 # Follow-up window: keep talking without the wake word.
-                while keep and self.running and listen.follow_up_s > 0:
+                while keep and self.running and listen.follow_up_s > 0 and not cancel():
                     self._after_speaking()
                     self.emit("listening", f"follow-up window ({listen.follow_up_s}s)")
                     rec = record_command(self.source, self.vad, listen, gain=self.vad_gain,
-                                         start_timeout_s=listen.follow_up_s)
-                    if rec is None:
+                                         start_timeout_s=listen.follow_up_s, cancel=cancel)
+                    if rec is None or cancel():
                         break
                     text = self._transcribe(rec.audio)
                     rec, text = self._extend_if_unfinished(rec, text)
@@ -2196,5 +2242,10 @@ class Jarvis(MailMixin):
 
                 self._after_speaking()
                 if self.running:
-                    self.emit("sleeping", 'say "Hey Jarvis"')
+                    if self.standby:
+                        self.emit("standby", 'not listening. Say "Hey Jarvis" to wake me')
+                    else:
+                        self.emit("sleeping", 'say "Hey Jarvis"')
+        if watcher is not None:
+            watcher.stop()
         self.emit("stopped")

@@ -252,21 +252,31 @@ def _topic_system(chat: bool, depth: str, today: str) -> str:
                 "informative and specific: real substance, a concrete example, one thought-provoking point at the end. Plain text only: "
                 "no greeting line, no sign-off, no subject, no markdown, no bullet points, no emojis. Reply with the message only. ")
     else:
-        size = ("four to five paragraphs (280 to 380 words)" if depth == "long" else "three to four paragraphs (150 to 220 words)")
-        what = ("You write the body of a formal email for a busy professional. Write " + size + ", plain sentences, informative and "
-                "specific, with concrete points and one example. No markdown, no bullet points, no greeting and no sign-off (those are "
-                "added later). Begin with one line 'Subject: ' and a subject of at most eight words, then a blank line, then the body. ")
+        size = ("Be thorough and comprehensive: cover the subject in depth, as many paragraphs as it needs"
+                if depth == "long" else "Cover the subject properly and completely, as many paragraphs as it needs")
+        what = ("You write the body of a formal email for a busy professional. " + size + " (there is no word limit, but never pad "
+                "or repeat yourself). Plain, formal sentences, informative and specific, with concrete points and examples. No markdown, "
+                "no bullet points, no greeting and no sign-off (those are added later). Begin with one line 'Subject: ' and a subject "
+                "of at most ten words, then a blank line, then the body. ")
     return what + _FACTS_RULE.format(today=today)
 
 
 _MAIL_TEXT_SYSTEM = (
-    "Turn the person's own words into the body of a polite, formal email. Keep every fact, name and number exactly; invent nothing "
-    "and add no extra details. One to three short paragraphs, as short as the content allows. No markdown, no greeting and no "
-    "sign-off (those are added later). Begin with one line 'Subject: ' and a subject of at most eight words, then a blank line, "
-    "then the body.")
+    "You write a complete, properly formal email from the sender's own notes (they are dictated, so they may be informal or out of "
+    "order). Include EVERY point, reason, date, duration, number and request they gave, accurately, and nothing they did not give: "
+    "never invent dates, names, reasons, promises or details. Structure it the way a professional would: the purpose first, then the "
+    "details and reasons, then any practical arrangements the notes mention, then a courteous closing line (for example thanking the "
+    "reader for their consideration). Formal, polite, clear language. Length follows the content: as long as needed to cover every "
+    "point well, with no word limit and no padding. Words in square brackets such as [PERSON_1] or [EMAIL_1] stand for real names and "
+    "addresses: keep them exactly as written. No markdown, no greeting and no sign-off (those are added later). Today's date is "
+    "{today}. Begin with one line 'Subject: ' and a clear subject of at most ten words, then a blank line, then the body.")
 _MAIL_REVISE_SYSTEM = (
-    "You edit the body of an email. Apply exactly the change asked, keep the rest, and keep a formal, polite tone. Invent no facts. "
-    "Reply with the full new body only: plain paragraphs, no markdown, no subject, no greeting, no sign-off.")
+    "You are editing a formal email you drafted for the sender. You are given their original request, every change they already "
+    "asked for (in order), and the current email. Apply the NEW change exactly. Keep every earlier point and every earlier change "
+    "unless the new change says otherwise; do not drop facts, do not invent facts, dates or details. Words in square brackets such "
+    "as [PERSON_1] stand for real names: keep them exactly. Keep the formal tone; there is no word limit. If the change affects the "
+    "subject, write a better subject. Reply with one line 'Subject: ...', a blank line, then the full new body: plain paragraphs, "
+    "no markdown, no greeting, no sign-off.")
 
 
 _CHAT_REVISE_SYSTEM = (
@@ -449,7 +459,7 @@ class Brain:
             self._server_ok = False
             raise BrainOffline(str(exc)) from exc
 
-    def write_message(self, kind: str, instruction: str, channel: str = "email", depth: str = "normal") -> dict:
+    def write_message(self, kind: str, instruction: str, channel: str = "email", depth: str = "normal", names=()) -> dict:
         """{'subject', 'body', 'source', 'cloud_safe'}. kind 'topic': written from a general subject, by the online brain when the
         subject passes the privacy check (only the bare subject is sent: never a name, address or her own words). kind 'text': her own
         words made formal, always on this laptop."""
@@ -460,6 +470,8 @@ class Brain:
 
         chat = channel != "email"                          # a chat message (WhatsApp...): friendly, no subject, no greeting
         long = depth == "long"
+        if kind == "topic" and not chat and privacy_check(instruction) and self.email_online():
+            kind = "text"                                  # "about my leave from 2 to 4 December": her own notes, not a general subject
         if kind == "topic":
             online = not privacy_check(instruction)
             system = _topic_system(chat, depth, datetime.now().strftime("%A %d %B %Y"))
@@ -472,12 +484,20 @@ class Brain:
                 user += f"\n\nFacts (use only these for anything recent or specific):\n{facts}" if facts else \
                     "\n\nFacts: none available, so stay general and do not state any recent dates or events."
         else:
-            online = False
-            system = _MAIL_TEXT_SYSTEM
-            user = f"The person's words: {instruction}"
-        local_tokens = ((190 if long else 130) if chat else (420 if long else 300)) if kind == "topic" else 220
+            # Her own words for an EMAIL (a leave request, a reason, an update) go to the online brain when she has allowed it
+            # (llm.cloud.email_text), with every name, email address and phone number replaced by a placeholder first.
+            online = not chat and self.email_online()
+            system = _MAIL_TEXT_SYSTEM.replace("{today}", datetime.now().strftime("%A %d %B %Y"))
+            user = f"The sender's notes: {instruction}"
+        from .compose import redact, restore
+
+        mapping: dict = {}
+        if online and kind == "text":
+            user, mapping = redact(user, names)
+        local_tokens = ((190 if long else 130) if chat else (480 if long else 360)) if kind == "topic" else 360
         text, source = self._generate(system, user, online, local_tokens=local_tokens,
-                                      online_tokens=(420 if long else 260) if chat else (800 if long else 480))
+                                      online_tokens=(420 if long else 260) if chat else 2000)
+        text = restore(text, mapping)
         subject, body = clean_body(text)
         if not body:
             body = text.strip()
@@ -500,20 +520,37 @@ class Brain:
             subject = " ".join(words).strip(" .,").capitalize()
         return subject
 
-    def revise_message(self, body: str, instruction: str, cloud_safe: bool, channel: str = "email") -> dict:
-        """Change a remembered draft as asked. The online brain only sees it while it is still cloud-safe and the change itself passes
-        the privacy check."""
-        from .compose import clean_body
+    def email_online(self) -> bool:
+        """Has she allowed her own email content to be written by the online brain (with names and addresses hidden)?"""
+        return bool(getattr(self.cloud.cfg, "email_text", True)) if self.cloud.cfg is not None else False
 
-        online = bool(cloud_safe) and not privacy_check(instruction)
-        user = f"{'Message' if channel != 'email' else 'Email body'}:\n{body}\n\nChange to make: {instruction}"
+    def revise_message(self, body: str, instruction: str, cloud_safe: bool, channel: str = "email", context: dict | None = None,
+                       names=()) -> dict:
+        """Change a remembered draft as asked, with the whole history of the draft (her original request, every earlier change, the
+        current text), so nothing she already said is lost. WhatsApp: online only while the draft is cloud-safe and the change passes
+        the privacy check. Email: online when she has allowed it, with names and addresses replaced by placeholders first."""
+        from .compose import clean_body, redact, restore
+
         chat = channel != "email"
+        context = context or {}
+        if chat:
+            online = bool(cloud_safe) and not privacy_check(instruction)
+            user = f"Message:\n{body}\n\nChange to make: {instruction}"
+        else:
+            online = self.email_online() or (bool(cloud_safe) and not privacy_check(instruction))
+            earlier = "\n".join(f"{i}. {c}" for i, c in enumerate(context.get("changes") or [], 1)) or "none"
+            user = (f"Original request: {context.get('request') or '(not recorded)'}\n\nChanges already made, in order:\n{earlier}\n\n"
+                    f"Current email:\nSubject: {context.get('subject', '')}\n\n{body}\n\nNEW change to make now: {instruction}")
+        mapping: dict = {}
+        if online and not chat:
+            user, mapping = redact(user, names)
         text, source = self._generate(_CHAT_REVISE_SYSTEM if chat else _MAIL_REVISE_SYSTEM, user, online,
-                                      local_tokens=110 if chat else 300, online_tokens=200 if chat else 420)
-        _subject, new = clean_body(text)
+                                      local_tokens=110 if chat else 420, online_tokens=200 if chat else 2000)
+        text = restore(text, mapping)
+        subject, new = clean_body(text)
         if chat:
             new = " ".join(new.split())
-        return {"body": new or body, "source": source, "changed": bool(new) and new != body}
+        return {"body": new or body, "subject": subject, "source": source, "changed": bool(new) and new != body}
 
     def rewrite(self, text: str) -> str:
         """Say a sentence the rules did not understand as one of the commands they do know. "" if it is not one."""

@@ -38,3 +38,13 @@ not found in time; any wording that was not understood.
 
 A chat name that differs from how you say it can be put in `config/local_contacts.yaml`: `sam: {email: ..., whatsapp: "Sam Work"}`.
 Telegram is not built yet (it needs its own adapter; the writing, the draft memory and the changes are shared).
+
+## Your own content, edits, and standby (2026-11-28)
+
+| Say | Expect |
+|---|---|
+| "Send an email to <name> saying I am going on leave from 2nd to 5th December because ... and <colleague> will cover" | a full formal leave email with every point; terminal `[mail] body written by the ONLINE brain; names, addresses and numbers were hidden` |
+| "Change the dates to 3rd to 6th December", then "also mention I'm reachable by phone" | both changes kept, subject updated |
+| "Jarvis, go to sleep" / "sleep" / "let's sleep for now" | he stops; terminal `[standby]`; plain "Jarvis" does nothing; "Hey Jarvis" wakes him |
+| Press space while he talks or listens | he stops at once, `[standby] space bar ...` |
+| Type spaces in a document while he is asleep | nothing happens |

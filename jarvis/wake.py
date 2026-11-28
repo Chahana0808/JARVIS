@@ -30,6 +30,8 @@ WAKE_DIR = MODELS / "wakeword"
 
 
 class WakeDetector:
+    strict = False                                     # True in standby ("go to sleep" / the space bar)
+
     def __init__(self, cfg, verify=None):
         """cfg = the 'wake' section of settings.yaml. verify = function(audio) -> text, or None."""
         from openwakeword.model import Model
@@ -106,6 +108,8 @@ class WakeDetector:
         if score >= self.threshold:                    # way 1
             self._maybe_peak = 0.0
             return "wake"
+        if self.strict:                                # standby: only "Hey Jarvis" itself; nothing is written down
+            return None
 
         if self.verify is None:
             return None

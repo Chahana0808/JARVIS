@@ -599,7 +599,10 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     #   sleep    "go to sleep", "that's all"    -> stays running, waits for "Hey Jarvis"
     if re.fullmatch(r"(?:exit|quit)(?: jarvis)?|(?:shut ?down|power off|turn off|switch off|close|exit|quit|stop|kill|terminate) jarvis", t):
         return Command("quit")
-    if re.fullmatch(r"(?:go to sleep|sleep|stop listening|that'?s all|that is all|that will be all|i'?m done|that'?s it)(?: for now)?(?: jarvis)?", t):
+    if re.fullmatch(r"(?:go to sleep|sleep|stop listening|that'?s all|that is all|that will be all|i'?m done|that'?s it)(?: for now)?(?: jarvis)?", t) \
+            or re.fullmatch(r"(?:(?:ok|okay|now|please|you can|you may|jarvis)[\s,]+)*(?:(?:let'?s|lets|time to|go back to|go to|back to|now) )?"
+                            r"(?:go )?sleep(?: mode)?(?: now| please| for now| for a while| for a bit| jarvis)*|sleep mode(?: on)?|"
+                            r"(?:go|switch|put yourself) (?:in|into|to|on) sleep(?: mode)?", t):
         return Command("sleep")
     if re.fullmatch(r"(?:(?:no|nope|oh)[\s,]+)?(?:never ?mind|cancel|nothing|forget (?:it|about it)|leave it|drop it|"
                     r"skip(?: it)?|not now|stop|no thanks?|no thank you)(?: please)?|no|nope", t):

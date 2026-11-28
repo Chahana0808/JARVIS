@@ -153,10 +153,10 @@ class MailMixin:
 
     def _mail_write(self, name: str, addr: str, kind: str, content: str, profile: str | None, heard: str = "", depth: str = "normal"):
         p = self.persona
-        online = kind == "topic" and not privacy_check(content) and not self.brain.cloud.usable()
+        online = not self.brain.cloud.usable() and (self.brain.email_online() or (kind == "topic" and not privacy_check(content)))
         self.say(p.line("mail_working" if online else "mail_working_slow", address=False))
         try:
-            out = self.brain.write_message(kind, content, "email", depth)
+            out = self.brain.write_message(kind, content, "email", depth, names=self._private_names(name))
         except BrainOffline:
             self.say(p.line("mail_offline", address=False))
             return "(writer offline)", {"_spoken": True, "error": "offline"}
@@ -164,8 +164,17 @@ class MailMixin:
                       body=out["body"], profile=profile, source=out["source"], cloud_safe=out["cloud_safe"])
         self.draft = draft
         self._mail_note(f"body written by the {out['source'].upper()} brain" + ("" if out["source"] == "online" else
-                        f" ({self.brain.cloud.last_reason or 'kept local'})") + "; recipient and address stayed on this laptop")
+                        f" ({self.brain.cloud.last_reason or 'kept local'})") + "; names, addresses and numbers were hidden from it, "
+                        "and the recipient never left this laptop")
         return self._mail_read_back(draft, "mail_ready")
+
+    @staticmethod
+    def _private_names(*extra: str) -> list[str]:
+        """Names the online writer must never see: everyone in her contacts file, and the person the email is for."""
+        names = set(Contacts().names()) | {e for e in extra if e}
+        for name in list(names):
+            names.update(part for part in name.split() if len(part) > 2)
+        return sorted(names)
 
     def _mail_read_back(self, draft: Draft, key: str):
         p = self.persona
@@ -209,9 +218,12 @@ class MailMixin:
         instruction = instruction_for(kind, text)
         if kind in ("add", "rewrite") and text and privacy_check(text):
             d.cloud_safe = False                    # something personal went in: from now on only the local model touches it
-        self.say(p.line("mail_working" if d.cloud_safe and not privacy_check(instruction) else "mail_working_slow", address=False))
+        online = not self.brain.cloud.usable() and (self.brain.email_online() or (d.cloud_safe and not privacy_check(instruction)))
+        self.say(p.line("mail_working" if online else "mail_working_slow", address=False))
         try:
-            out = self.brain.revise_message(d.body, instruction, d.cloud_safe)
+            out = self.brain.revise_message(d.body, instruction, d.cloud_safe, "email",
+                                            context={"request": d.instruction, "changes": list(d.changes), "subject": d.subject},
+                                            names=self._private_names(d.to_name))
         except BrainOffline:
             self.say(p.line("mail_offline", address=False))
             return "(writer offline)", {"_spoken": True, "error": "offline"}
@@ -220,8 +232,11 @@ class MailMixin:
             self.pending = {"kind": "mail_draft", "tries": 0}
             return "(nothing changed)", {"_spoken": True}
         d.set_body(out["body"])
+        d.changes.append(instruction)
+        if out.get("subject"):
+            d.subject = out["subject"]
         d.source = out["source"]
-        self._mail_note(f"change '{kind}' done by the {out['source'].upper()} brain")
+        self._mail_note(f"change '{kind}' done by the {out['source'].upper()} brain (it saw the request and all {len(d.changes)} changes so far)")
         return self._mail_read_back(d, "mail_changed")
 
     # ------------------------------------------------------------------ sending

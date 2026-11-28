@@ -57,9 +57,9 @@ def jarvis():
     j.read_whatsapp = j.app.read
     j.hands = j.app.hands
     j.written, j.revised = [], []
-    j.brain.write_message = lambda kind, instruction, channel="email", depth="normal": (
+    j.brain.write_message = lambda kind, instruction, channel="email", depth="normal", names=(): (
         j.written.append((kind, instruction, channel)) or {"subject": "", "body": BODY, "source": "online", "cloud_safe": True})
-    j.brain.revise_message = lambda body, instruction, safe, channel="email": (
+    j.brain.revise_message = lambda body, instruction, safe, channel="email", context=None, names=(): (
         j.revised.append((instruction, safe, channel)) or {"body": "AI is changing work. Let's talk.", "source": "online", "changed": True})
     return j
 
@@ -221,7 +221,7 @@ def test_a_plain_with_phrase_is_still_her_own_words():
 
 def test_the_depth_reaches_the_writer(jarvis):
     seen = []
-    jarvis.brain.write_message = lambda kind, instruction, channel="email", depth="normal": (
+    jarvis.brain.write_message = lambda kind, instruction, channel="email", depth="normal", names=(): (
         seen.append((channel, depth)) or {"subject": "", "body": BODY, "source": "online", "cloud_safe": True})
     jarvis.handle("send a message to sam containing a good amount of information on how ai is changing today's world")
     assert seen == [("whatsapp", "long")]
@@ -270,7 +270,7 @@ def test_long_asks_for_more_words_than_normal():
     from jarvis.llm import _topic_system
 
     assert "150 to 220 words" in _topic_system(True, "long", "today") and "70 to 110 words" in _topic_system(True, "normal", "today")
-    assert "280 to 380 words" in _topic_system(False, "long", "today") and "150 to 220 words" in _topic_system(False, "normal", "today")
+    assert "no word limit" in _topic_system(False, "long", "today") and "in depth" in _topic_system(False, "long", "today")
 
 
 def test_the_search_phrase_is_a_short_subject():

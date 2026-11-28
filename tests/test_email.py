@@ -161,11 +161,11 @@ def jarvis(monkeypatch):
     j.gmail = FakeGmail()
     monkeypatch.setattr(engine_mail, "Contacts", lambda: Contacts(PEOPLE))
     j.written = []
-    j.brain.write_message = lambda kind, instruction, channel="email", depth="normal": (
+    j.brain.write_message = lambda kind, instruction, channel="email", depth="normal", names=(): (
         j.written.append((kind, instruction)) or {"subject": "How AI is changing work", "body": "AI is changing how people work.\n\nIt also changes how they study.",
                                                   "source": "online" if kind == "topic" else "local", "cloud_safe": kind == "topic"})
     j.revised = []
-    j.brain.revise_message = lambda body, instruction, safe: (
+    j.brain.revise_message = lambda body, instruction, safe, channel="email", context=None, names=(): (
         j.revised.append((instruction, safe)) or {"body": body + "\n\n[" + instruction + "]", "source": "local", "changed": True})
     return j
 
@@ -394,18 +394,44 @@ def test_a_general_topic_is_written_by_the_online_brain_and_only_the_topic_is_se
 
 
 @pytest.mark.parametrize("topic", ["my health and the doctor visit", "the email from my boss", "call me on 9876543210", "our home address"])
-def test_a_personal_topic_is_written_on_this_laptop_only(monkeypatch, topic):
+def test_with_email_text_off_a_personal_topic_is_written_on_this_laptop_only(monkeypatch, topic):
     cloud = FakeCloud()
+    cloud.cfg.email_text = False
     brain = make_brain(monkeypatch, cloud)
     out = brain.write_message("topic", topic)
     assert cloud.sent == [] and out["source"] == "local" and out["cloud_safe"] is False and brain.local_calls
 
 
-def test_her_own_words_never_go_online_even_when_innocent(monkeypatch):
+def test_her_own_email_words_go_online_with_names_and_addresses_hidden(monkeypatch):
+    cloud = FakeCloud(reply="Subject: Leave request\n\nI request leave. [PERSON_1] will cover; reach me at [PHONE_1].")
+    brain = make_brain(monkeypatch, cloud)
+    out = brain.write_message("text", "i am on leave from 2 to 4 december because of a family wedding, priya will cover, "
+                                      "call 98765 43210 or mail me at me@example.com", names=["priya"])
+    sent = " ".join(m["content"] for m in cloud.sent[0])
+    assert "priya" not in sent.lower() and "98765" not in sent and "me@example.com" not in sent
+    assert "[PERSON_1]" in sent and "2 to 4 december" in sent and "family wedding" in sent          # every point, nothing hidden but names
+    assert out["source"] == "online" and "Priya will cover" in out["body"] and "98765 43210" in out["body"]
+
+
+def test_with_email_text_switched_off_her_words_stay_local(monkeypatch):
     cloud = FakeCloud()
+    cloud.cfg.email_text = False
     brain = make_brain(monkeypatch, cloud)
     out = brain.write_message("text", "the report is ready")
     assert cloud.sent == [] and out["source"] == "local"
+
+
+def test_her_own_words_for_a_whatsapp_message_never_go_online(monkeypatch):
+    cloud = FakeCloud()
+    brain = make_brain(monkeypatch, cloud)
+    assert brain.write_message("text", "the report is ready", "whatsapp")["source"] == "local" and cloud.sent == []
+
+
+def test_the_email_writer_has_no_word_limit_and_keeps_every_point():
+    from jarvis.llm import _MAIL_TEXT_SYSTEM, _topic_system
+
+    assert "no word limit" in _MAIL_TEXT_SYSTEM and "EVERY point" in _MAIL_TEXT_SYSTEM and "never invent" in _MAIL_TEXT_SYSTEM
+    assert "no word limit" in _topic_system(False, "normal", "today") and "words)" not in _topic_system(False, "long", "today")
 
 
 def test_if_the_online_brain_is_off_or_fails_the_local_one_writes(monkeypatch):
@@ -415,8 +441,21 @@ def test_if_the_online_brain_is_off_or_fails_the_local_one_writes(monkeypatch):
         assert out["source"] == "local" and out["body"] == "Written locally."
 
 
-def test_changes_go_online_only_while_the_draft_is_clean_and_the_change_is_general(monkeypatch):
+def test_an_email_change_sees_the_request_every_earlier_change_and_the_current_text(monkeypatch):
+    cloud = FakeCloud(reply="Subject: Leave request, 2 to 5 December\n\nA new body.")
+    brain = make_brain(monkeypatch, cloud)
+    out = brain.revise_message("Body about leave.", "Change the dates to 2 to 5 December", cloud_safe=False, channel="email",
+                               context={"request": "leave for a wedding", "changes": ["Make it more formal", "Also mention Sam covers"],
+                                        "subject": "Leave request"}, names=["sam"])
+    sent = cloud.sent[0][1]["content"]
+    assert "leave for a wedding" in sent and "1. Make it more formal" in sent and "2. Also mention [PERSON_1] covers" in sent
+    assert "Body about leave." in sent and "Change the dates" in sent and "sam" not in sent.lower().replace("[person", "")
+    assert out["source"] == "online" and out["subject"] == "Leave request, 2 to 5 December" and out["body"] == "A new body."
+
+
+def test_with_email_text_off_email_changes_follow_the_privacy_check(monkeypatch):
     cloud = FakeCloud(reply="A new body.")
+    cloud.cfg.email_text = False
     brain = make_brain(monkeypatch, cloud)
     assert brain.revise_message("Body.", "Make it shorter", cloud_safe=True)["source"] == "online"
     assert brain.revise_message("Body.", "Make it shorter", cloud_safe=False)["source"] == "local"
@@ -472,3 +511,16 @@ def test_no_compose_window_means_nothing_is_sent():
 def test_the_email_sheet_script_is_well_formed():
     js = open("jarvis/hud/static/system.js", encoding="utf-8").read()
     assert r"split(/\n{2,}/)" in js and "mail_draft" in js and "mail_draft" in open("jarvis/hud/static/hud.js", encoding="utf-8").read()
+
+
+def test_a_personal_email_topic_is_treated_as_her_notes_and_written_online(monkeypatch):
+    cloud = FakeCloud(reply="Subject: Leave request\n\nI would like to request leave.")
+    brain = make_brain(monkeypatch, cloud)
+    out = brain.write_message("topic", "my leave from 2 to 4 december because of my sister's wedding", names=["priya"])
+    assert out["source"] == "online" and "sister's wedding" in cloud.sent[0][1]["content"]
+    assert "EVERY point" in cloud.sent[0][0]["content"]                      # the notes writer, not the general-subject writer
+
+
+def test_a_real_closing_sentence_is_kept_but_a_sign_off_is_not():
+    subject, body = clean_body("Subject: Leave\n\nI request leave.\n\nThank you for your understanding.\n\nKind regards,\n[Your Name]")
+    assert body.endswith("Thank you for your understanding.") and "Kind regards" not in body
