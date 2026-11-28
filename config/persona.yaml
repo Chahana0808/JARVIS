@@ -672,6 +672,23 @@ lines:
   mail_opened:
     - "It's open in Gmail for you to look over. I haven't sent it. Say send it when you're happy."
     - "Open in Gmail, not sent. Tell me to send it, or what to change."
+  theme_named:                 # {theme}
+    - "{theme} it is."
+    - "Switched to {theme}."
+  theme_next:
+    - "Here's the next look."
+    - "Another look, coming up."
+  autostart_on:
+    - "Done. I'll start by myself whenever you sign in to Windows, quietly, with the screen ready but closed."
+    - "Very well: from now on I start with Windows. Say don't start with Windows to undo it."
+  autostart_off:
+    - "Done. I won't start with Windows any more."
+  autostart_was_off:
+    - "I wasn't set to start with Windows."
+  autostart_is_on:
+    - "Yes, I start by myself when you sign in to Windows."
+  autostart_is_off:
+    - "No, I don't start with Windows at the moment. Say start with Windows to turn it on."
   mail_who:
     - "Who should it go to?"
     - "And who is it for?"

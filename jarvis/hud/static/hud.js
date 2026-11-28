@@ -62,12 +62,20 @@ function tickClock() {
 }
 setInterval(tickClock, 1000); tickClock();
 
+// The themes, in the order the button goes through them (themes.css). "arc" is the classic look.
+const THEMES = { arc: "Classic", stark: "Stark", tron: "Tron", mission: "Mission" };
 function setTheme(name) {
+  if (name === "next") {
+    const keys = Object.keys(THEMES), at = keys.indexOf(document.documentElement.dataset.theme);
+    name = keys[(at + 1) % keys.length];
+  }
+  if (!THEMES[name]) name = "arc";                       // (an old saved "violet", or a name that is not a theme)
   document.documentElement.dataset.theme = name;
   store.set("jarvis-theme", name);
+  const label = $("#theme-name"); if (label) label.textContent = THEMES[name];
   if (typeof fx !== "undefined") fx.pickColour();        // the particles follow the theme
 }
-$("#theme").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "arc" ? "violet" : "arc"));
+$("#theme").addEventListener("click", () => setTheme("next"));
 
 /* ------------------------------------------------------------------ the orb */
 const NS = "http://www.w3.org/2000/svg";
@@ -466,6 +474,7 @@ function onEvent(ev) {
       else if (S.sheet === "choices") closeSheet();                 // the question was answered: the list goes away
       break;
     case "system": onSystem(data); break;
+    case "theme": setTheme(data.name || "next"); break;
   }
 }
 
@@ -482,7 +491,7 @@ function connect() {
   try {
     const cfg = await getJson("/api/config");
     S.home = cfg.home || ""; S.topics = cfg.topics || S.topics;
-    setTheme(store.get("jarvis-theme") || cfg.theme || "arc");
+    setTheme(new URLSearchParams(location.search).get("theme") || store.get("jarvis-theme") || cfg.theme || "arc");
     if (S.home) $("#foot-home").textContent = `Base · ${S.home}`;
     if (cfg.voice) $("#co-voice").textContent = String(cfg.voice).replace(/^[a-z]{2}_/, "");
     if (cfg.brain) $("#co-brain").textContent = String(cfg.brain).split(":")[0];

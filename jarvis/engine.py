@@ -39,6 +39,12 @@ from .stt import Transcriber
 
 _DICTATING = re.compile(r"\b(?:e-?mails?|mail|message|whatsapp|text)\b.*\b(?:to|that|saying|about|because|regarding|telling|asking|"
                         r"mention|describing|explaining|containing)\b|^\W*(?:also |and )?(?:mention|add|say|write|tell (?:him|her|them))\b", re.I)
+# Desktop apps that are also websites: named with a Chrome profile (or "in Chrome"), the website opens in that profile.
+WEB_TWINS = {"claude": "https://claude.ai/new", "chatgpt": "https://chatgpt.com", "whatsapp": "https://web.whatsapp.com",
+             "spotify": "https://open.spotify.com", "telegram": "https://web.telegram.org", "microsoft teams": "https://teams.microsoft.com",
+             "outlook": "https://outlook.live.com", "notion": "https://www.notion.so", "slack": "https://app.slack.com",
+             "discord": "https://discord.com/app", "perplexity": "https://www.perplexity.ai", "zoom": "https://app.zoom.us",
+             "linkedin": "https://www.linkedin.com", "instagram": "https://www.instagram.com", "netflix": "https://www.netflix.com"}
 _COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
 # The clock is only handed to the language model when the question is about time or dates: given it every time, the
 # small model kept announcing "The time is now 8:58 AM" after unrelated answers (seen in C's live log).
@@ -608,7 +614,22 @@ class Jarvis(MailMixin):
                     wants_chrome = True
                 else:
                     rest.append(spoken_name)
+            if cmd.args.get("profile") or cmd.args.get("browser"):
+                # "Open Claude on my work profile" / "in Chrome": an app that is also a website (Claude, ChatGPT, WhatsApp...) opens as
+                # the WEBSITE in that Chrome profile, not as the desktop app (C, 2026-11-28).
+                kept, twins = [], []
+                for spoken_name in rest:
+                    found_apps = find_all(spoken_name, self.apps)
+                    url = next((WEB_TWINS[a.name.lower()] for a in found_apps if a.kind == "app" and a.name.lower() in WEB_TWINS), None)
+                    if url:
+                        twins.append(Match("web", found_apps[0].name, url))
+                    else:
+                        kept.append(spoken_name)
+                rest = kept
+            else:
+                twins = []
             opened, missing, sites = open_apps_split(rest, self.apps, self.dry_run)
+            sites = twins + sites
             if wants_chrome:
                 sites.insert(0, Match("web", "Google Chrome", "chrome://newtab"))
             result = {"opened": opened, "missing": missing}
@@ -750,6 +771,26 @@ class Jarvis(MailMixin):
             reply = p.line("guest_on" if p.guest_mode else "guest_off", address=False)
         elif cmd.intent == "cancel":
             reply, keep = p.line("cancel"), False
+        elif cmd.intent == "hud_theme":                    # the screen's look (Phase 7): CLASSIC, STARK, TRON, MISSION
+            name = cmd.args.get("name", "next")
+            self._to_hud("theme", {"name": name})
+            label = {"arc": "Classic", "stark": "Stark", "tron": "Tron", "mission": "Mission"}.get(name)
+            reply = p.line("theme_named" if label else "theme_next", theme=label or "", address=False)
+            result = {"theme": name}
+        elif cmd.intent == "autostart":                   # starting with Windows (Phase 7): one file in her Startup folder
+            from . import autostart
+
+            action = cmd.args.get("action", "status")
+            if action == "on":
+                if not self.dry_run:
+                    autostart.turn_on()
+                reply = p.line("autostart_on", address=False)
+            elif action == "off":
+                removed = autostart.turn_off() if not self.dry_run else True
+                reply = p.line("autostart_off" if removed else "autostart_was_off", address=False)
+            else:
+                reply = p.line("autostart_is_on" if autostart.is_on() else "autostart_is_off", address=False)
+            result = {"autostart": action}
         elif cmd.intent == "sleep":
             reply, keep = p.line("sleep"), False
             self._enter_standby()

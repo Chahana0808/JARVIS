@@ -816,3 +816,19 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   uses the page already open. "Gmail didn't come up in time": Chrome opens the link as a new TAB in an open window (same window
   handle), which was not looked for. The title change of that window now counts.
 * **Dictation pauses.** While she dictates an email or message, a pause of up to 2.5 s (`listen.dictation_wait_s`) no longer ends it.
+
+## 2026-11-28: Phase 7 begins (branch phase-7). Phase 6 merged into main and pushed.
+
+* **ChatGPT and Claude.** "Open Claude" opens the Claude app (installed); "open Claude on my work profile" / "open Claude in Chrome"
+  opens claude.ai in that profile (asking which when none is named). "Open ChatGPT" asks the profile; "on my personal profile" uses it.
+  Other apps that are also websites (WhatsApp, Spotify, Teams, Outlook, Notion, Slack, Discord, Perplexity...) behave the same.
+* **Auto-start (ON).** `jarvis/autostart.py` puts one file, JARVIS.cmd, in her Startup folder; it starts a minimised terminal running
+  `--hud --startup` (waits 20 s, the screen ready but not opened). "Start with Windows" / "don't start with Windows" / "is auto start
+  on" by voice; `python -m jarvis.autostart on|off|status`. A second copy refuses to start (a Windows named mutex), so starting him by
+  hand while auto-start has him running just says so.
+* **The screen.** The look before Phase 7 is kept in `design/classic-2026-11-28/` and the git tag `screen-classic-2026-11-28`. The
+  violet / pink theme is gone. The J is now drawn as a technical J (square ends, a cut in the stem, a chamfered hook, hairline guides).
+  Themes: CLASSIC (the old look with the new J), STARK (helmet-HUD hairlines and corner brackets, Bahnschrift), TRON (neon borders and
+  grid), MISSION (a flat control-room console, amber headings, Cascadia Mono). Switch with the round button (its name is shown
+  beside it) or "switch to the stark theme" / "next theme". Previews (made-up data): `design/theme-previews/`.
+* Tests never read her private name file (`config/local_email.yaml`) either.

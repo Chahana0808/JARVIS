@@ -1,4 +1,4 @@
-/* J.A.R.V.I.S screen. Colours come from two themes; everything animates with transform/opacity only. */
+/* J.A.R.V.I.S screen. The CLASSIC theme ("arc") is this file; the others are in themes.css. Everything animates with transform/opacity only. */
 /* Fonts: Orbitron and Rajdhani, SIL Open Font Licence (licences are in fonts/). */
 @font-face { font-family: "Orbitron"; src: url("fonts/Orbitron-Variable.ttf") format("truetype"); font-weight: 400 900; font-display: swap; }
 @font-face { font-family: "Rajdhani"; src: url("fonts/Rajdhani-Medium.ttf") format("truetype"); font-weight: 400 500; font-display: swap; }
@@ -14,11 +14,7 @@
   --font-body: "Rajdhani", "Bahnschrift", "Segoe UI", system-ui, sans-serif;
   --font-mono: "Consolas", "Cascadia Mono", ui-monospace, monospace;
 }
-:root[data-theme="violet"] {
-  --a: #e946ff; --b: #8b5cf6; --hot: #fdeaff;
-  --bg: #07040f; --panel: rgba(18, 8, 34, .86); --edge: rgba(233, 70, 255, .75); --edge2: rgba(139, 92, 246, .45);
-  --text: #f1dcfb; --dim: #9a7fb0; --line: rgba(233, 70, 255, .16);
-}
+/* (the violet / pink theme was removed at C's request, 2026-11-28) */
 
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; }

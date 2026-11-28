@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en" data-theme="arc">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S</title>
+<link rel="stylesheet" href="hud.css">
+</head>
+<body class="booting">
+
+<!-- Small icon set (drawn with strokes so they take the theme colour) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 48 48"><circle cx="24" cy="24" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M24 6v6M24 36v6M6 24h6M36 24h6M11.3 11.3l4.2 4.2M32.5 32.5l4.2 4.2M11.3 36.7l4.2-4.2M32.5 15.5l4.2-4.2"/></g></symbol>
+    <symbol id="i-partly" viewBox="0 0 48 48"><circle cx="18" cy="17" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 5v3M6 17h3M9.5 8.5l2 2M26.5 8.5l-2 2"/></g><path d="M16 38h19a6.5 6.5 0 0 0 .6-13A9 9 0 0 0 18.5 27 5.5 5.5 0 0 0 16 38z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 48 48"><path d="M13 36h22a8 8 0 0 0 .8-16A11 11 0 0 0 14.6 22 7 7 0 0 0 13 36z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-rain" viewBox="0 0 48 48"><path d="M13 29h22a8 8 0 0 0 .8-16A11 11 0 0 0 14.6 15 7 7 0 0 0 13 29z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M16 34l-2 6M24 34l-2 6M32 34l-2 6"/></g></symbol>
+    <symbol id="i-storm" viewBox="0 0 48 48"><path d="M13 27h22a8 8 0 0 0 .8-16A11 11 0 0 0 14.6 13 7 7 0 0 0 13 27z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M25 28l-5 8h6l-4 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-snow" viewBox="0 0 48 48"><path d="M13 29h22a8 8 0 0 0 .8-16A11 11 0 0 0 14.6 15 7 7 0 0 0 13 29z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M17 35v.1M24 38v.1M31 35v.1M20 41v.1M28 41v.1"/></g></symbol>
+    <symbol id="i-fog" viewBox="0 0 48 48"><g stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 18h28M6 25h30M12 32h28M8 39h22"/></g></symbol>
+    <symbol id="i-wind" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 9h11a3 3 0 1 0-3-3M3 15h15a3 3 0 1 1-3 3M3 12h7"/></g></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 6.4 6 11a6 6 0 0 1-12 0c0-4.600 6-11 6-11z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 8-12h-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<div class="bg-grid"></div>
+<div class="bg-glow"></div>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div class="bg-radar" aria-hidden="true">
+  <svg viewBox="-600 -600 1200 1200">
+    <defs>
+      <linearGradient id="sweep-grad" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="var(--a)" stop-opacity="0"/><stop offset="1" stop-color="var(--a)" stop-opacity=".30"/>
+      </linearGradient>
+    </defs>
+    <g class="radar-ring"><circle r="560"/><circle r="470" class="dash"/><circle r="380"/><g id="radar-ticks"></g></g>
+    <g class="radar-sweep"><path d="M0 0 L560 0 A560 560 0 0 0 480-288 Z" fill="url(#sweep-grad)"/></g>
+    <g id="radar-blips"></g>
+    <g class="radar-labels"><text x="0" y="-574">000</text><text x="574" y="5">090</text><text x="0" y="590">180</text><text x="-574" y="5">270</text></g>
+  </svg>
+</div>
+<div class="ruler ruler-l"></div><div class="ruler ruler-r"></div>
+<i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+<div class="scan"></div>
+
+<header class="top">
+  <div class="brand"><span class="logo"></span><b>J.A.R.V.I.S</b><i>Just A Rather Very Intelligent System</i></div>
+  <div class="chip" id="conn"><span class="dot"></span><span id="conn-text">CONNECTING</span></div>
+  <div class="grow"></div>
+  <div class="clock"><b id="clock">--:--:--</b><i id="date">&nbsp;</i></div>
+  <button class="theme" id="theme" title="Switch colour theme" aria-label="Switch colour theme"><span></span><span></span></button>
+</header>
+
+<main class="stage-grid">
+  <section class="col left">
+    <div class="panel p-system" data-boot="1"><div class="in">
+      <h2><i></i>System</h2>
+      <div class="gauges">
+        <div class="gauge" id="g-cpu"><svg viewBox="0 0 80 80"><circle class="trk" cx="40" cy="40" r="33"/><circle class="val" cx="40" cy="40" r="33" pathLength="100"/></svg><b>--</b><i>CPU</i></div>
+        <div class="gauge" id="g-ram"><svg viewBox="0 0 80 80"><circle class="trk" cx="40" cy="40" r="33"/><circle class="val" cx="40" cy="40" r="33" pathLength="100"/></svg><b>--</b><i>RAM</i></div>
+        <div class="gauge" id="g-bat"><svg viewBox="0 0 80 80"><circle class="trk" cx="40" cy="40" r="33"/><circle class="val" cx="40" cy="40" r="33" pathLength="100"/></svg><b>--</b><i>POWER</i></div>
+      </div>
+    </div></div>
+
+    <div class="panel p-weather" data-boot="2"><div class="in" id="weather-box">
+      <h2><i></i>Weather <em id="w-place"></em></h2>
+      <div class="skeleton">Reading the sky…</div>
+    </div></div>
+
+    <div class="panel p-log" data-boot="3"><div class="in">
+      <h2><i></i>Activity <em id="uptime">00:00:00</em></h2>
+      <ul class="log" id="log"></ul>
+      <div class="stats"><span>COMMANDS <b id="st-cmds">0</b></span><span>LAST HEARD <b id="st-stt">—</b></span><span>LATENCY <b id="st-lat">—</b></span></div>
+    </div></div>
+  </section>
+
+  <section class="col centre" data-boot="0">
+    <div class="stream stream-l" id="stream-l" aria-hidden="true"><div></div></div>
+    <div class="stream stream-r" id="stream-r" aria-hidden="true"><div></div></div>
+    <div class="orb-wrap" id="orb-wrap" data-state="sleeping">
+      <svg class="orb" viewBox="-200 -200 400 400" aria-label="JARVIS">
+        <defs>
+          <radialGradient id="core-grad" cx="50%" cy="50%" r="50%">
+            <stop offset="0" stop-color="var(--hot)" stop-opacity="1"/>
+            <stop offset="0.45" stop-color="var(--a)" stop-opacity=".85"/>
+            <stop offset="1" stop-color="var(--b)" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="arc-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="var(--a)"/><stop offset="1" stop-color="var(--b)"/>
+          </linearGradient>
+        </defs>
+        <g class="ring r1"><circle r="188" class="thin"/><g id="ticks"></g></g>
+        <g class="ring r2"><circle r="166" class="dash"/></g>
+        <g class="ring r3"><circle r="146" class="arcs" pathLength="360"/></g>
+        <g class="ring r4"><circle r="124" class="thin"/><path class="tri" d="M0-112 97 56-97 56z"/></g>
+        <g id="bars"></g>
+        <circle class="core-halo" r="92" fill="url(#core-grad)"/>
+        <circle class="core" r="56"/>
+        <g class="ring r5"><path class="hex2" d="M0-47 40.700-23.500 40.700 23.500 0 47-40.700 23.500-40.700-23.500z"/></g>
+        <path class="hex" d="M0-40 34.600-20 34.600 20 0 40-34.600 20-34.600-20z"/>
+        <!-- The J is drawn, not typed, so it sits exactly in the middle whatever the font -->
+        <path class="mark" transform="translate(1 -1.500)" d="M-9-22H16M6.500-22V6C6.500 19-.5 25-8.500 25-14 25-17 22-18 17"/>
+      </svg>
+      <div class="callout c-tl"><b>WAKE</b><i id="co-wake">hey_jarvis</i></div>
+      <div class="callout c-tr"><b>BRAIN</b><i id="co-brain">local model</i></div>
+      <div class="callout c-bl"><b>VOICE</b><i id="co-voice">lewis</i></div>
+      <div class="callout c-br"><b>LINK</b><i>local only</i></div>
+      <div class="orb-label"><b id="orb-state">STANDBY</b><i id="orb-detail">say “Hey Jarvis”</i></div>
+    </div>
+    <div class="transcript" id="transcript" aria-live="polite"></div>
+  </section>
+
+  <section class="col right">
+    <div class="panel p-markets" data-boot="3"><div class="in" id="markets-box">
+      <h2><i></i>Markets <em>NSE · BSE</em></h2>
+      <div class="skeleton">Opening the exchange…</div>
+    </div></div>
+
+    <div class="panel p-news" data-boot="4"><div class="in" id="news-box">
+      <h2><i></i>Headlines</h2>
+      <div class="skeleton">Scanning the wires…</div>
+    </div></div>
+  </section>
+</main>
+
+<footer class="bottom">
+  <span id="hint">Say “Hey Jarvis”, or just “Jarvis”</span>
+  <span class="grow"></span>
+  <span id="foot-home"></span>
+</footer>
+
+<!-- A briefing, a question or a route estimate, in front of everything -->
+<div class="overlay" id="overlay" hidden>
+  <div class="scrim"></div>
+  <div class="sheet panel"><div class="in">
+    <button class="close" id="close" aria-label="Close">×</button>
+    <div id="sheet-body"></div>
+    <div class="caption" id="caption" aria-live="polite"></div>
+    <div class="autoclose"><span id="autoclose-bar"></span></div>
+  </div></div>
+</div>
+
+<button id="stopbtn" class="stopbtn" type="button" hidden title="Stop talking (Esc)">&#9632; STOP</button>
+<script src="sheets.js"></script>
+  <script src="system.js"></script>
+<script src="hud.js"></script>
+</body>
+</html>

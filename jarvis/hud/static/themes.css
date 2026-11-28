@@ -1,0 +1,111 @@
+/* Phase 7 (C, 2026-11-28): the screen's themes. "arc" (CLASSIC) is hud.css itself; the look before this change is kept in
+   design/classic-2026-11-28/ and the git tag screen-classic-2026-11-28. Each theme below changes colours AND shapes, type and the J.
+   Fonts: only ones already on Windows 11 (Bahnschrift, Cascadia Mono, Consolas) or bundled (Orbitron, Rajdhani): nothing to download.
+   Inspiration: film and broadcast HUDs (the Iron Man helmet and workshop screens, Tron Legacy's neon grid, Oblivion's white tower
+   screens, NASA mission-control consoles): thin hairlines, corner brackets, dense telemetry, very little decoration that is not data. */
+
+/* ------------------------------------------------------------------ the technical J (all themes) */
+.orb .mark { display: none; }                                    /* (the old round J; kept in the saved classic design) */
+.orb .mark-tech { stroke: var(--hot); stroke-width: 6.2; stroke-linecap: square; stroke-linejoin: miter; fill: none; filter: drop-shadow(0 0 6px var(--a)); }
+.orb .mark-fine { stroke: var(--a); stroke-width: 1.2; fill: none; opacity: .85; }
+.orb .mark-dot { fill: var(--a); filter: drop-shadow(0 0 4px var(--a)); }
+[data-state="thinking"] .orb .mark-fine { animation: blink .9s steps(2) infinite; }
+
+/* the theme button shows the theme's name when pointed at */
+.theme-name { font: 600 10px var(--font-display); letter-spacing: .24em; color: var(--dim); text-transform: uppercase; min-width: 70px; text-align: right; }
+
+/* ================================================================== STARK: the helmet HUD. Ice white and cyan, hairlines, brackets */
+:root[data-theme="stark"] {
+  --a: #8ff0ff; --b: #3a8dff; --hot: #f4feff;
+  --bg: #01050a; --panel: rgba(3, 12, 22, .72); --edge: rgba(143, 240, 255, .9); --edge2: rgba(58, 141, 255, .3);
+  --text: #e3f8ff; --dim: #5d7f92; --line: rgba(143, 240, 255, .11);
+  --font-display: "Bahnschrift", "Orbitron", sans-serif;
+  --font-body: "Bahnschrift", "Rajdhani", "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", monospace;
+}
+[data-theme="stark"] body { font-stretch: semi-condensed; letter-spacing: .05em; }
+[data-theme="stark"] .brand b { font-weight: 300; letter-spacing: .5em; font-stretch: condensed; text-shadow: 0 0 18px var(--a); }
+[data-theme="stark"] .panel { --cut: 0px; padding: 1px; background: color-mix(in srgb, var(--a) 18%, transparent); }
+[data-theme="stark"] .panel::before, [data-theme="stark"] .panel::after {
+  content: ""; position: absolute; width: 26px; height: 26px; z-index: 2; pointer-events: none; border: 0 solid var(--hot);
+  filter: drop-shadow(0 0 5px var(--a));
+}
+[data-theme="stark"] .panel::before { left: 0; top: 0; border-width: 2px 0 0 2px; }
+[data-theme="stark"] .panel::after { right: 0; bottom: 0; border-width: 0 2px 2px 0; }
+[data-theme="stark"] .panel h2 { font: 400 13px var(--font-display); font-stretch: condensed; letter-spacing: .42em; color: var(--hot);
+  padding-bottom: 7px; border-bottom: 1px solid var(--line); }
+[data-theme="stark"] .panel h2 i { width: 10px; height: 2px; box-shadow: 0 0 8px var(--a); }
+[data-theme="stark"] .clock b { font-weight: 300; font-stretch: condensed; letter-spacing: .2em; }
+[data-theme="stark"] .scan { display: none; }
+[data-theme="stark"] .bg-grid { opacity: .25; background-size: 120px 120px; }
+[data-theme="stark"] .bg-radar { opacity: .4; }
+[data-theme="stark"] .orb .arcs { stroke-width: 3; stroke-dasharray: 40 14 4 14; }
+[data-theme="stark"] .orb .core { stroke-width: 1.4; }
+[data-theme="stark"] .orb .thin, [data-theme="stark"] #ticks line { stroke-width: .9; }
+[data-theme="stark"] .orb .mark-tech { stroke-width: 5; }
+[data-theme="stark"] .orb-label b { font-weight: 300; font-stretch: condensed; letter-spacing: .8em; }
+[data-theme="stark"] .callout::before { width: 46px; }
+[data-theme="stark"] .chip { border-radius: 0; font-stretch: condensed; }
+
+/* ================================================================== TRON: the neon grid. Electric blue on black, a floor to the horizon */
+:root[data-theme="tron"] {
+  --a: #00e7ff; --b: #0a5cff; --hot: #ffffff;
+  --bg: #000105; --panel: rgba(0, 5, 12, .92); --edge: #00e7ff; --edge2: rgba(10, 92, 255, .8);
+  --text: #e8fcff; --dim: #4c87a0; --line: rgba(0, 231, 255, .2);
+  --font-display: "Orbitron", "Bahnschrift", sans-serif;
+  --font-body: "Rajdhani", "Bahnschrift", sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", monospace;
+}
+[data-theme="tron"] .bg-grid {
+  opacity: .9; background-size: 64px 64px;
+  background-image: linear-gradient(rgba(0, 231, 255, .32) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 231, 255, .32) 1px, transparent 1px);
+}
+[data-theme="tron"] .bg-glow { background: radial-gradient(ellipse 70% 30% at 50% 78%, rgba(0, 231, 255, .14), transparent 70%); }
+[data-theme="tron"] .bg-radar { opacity: .28; }
+[data-theme="tron"] .panel { --cut: 0px; padding: 2px; background: var(--edge); clip-path: none;
+  box-shadow: 0 0 14px rgba(0, 231, 255, .55), inset 0 0 0 1px rgba(255, 255, 255, .5); }
+[data-theme="tron"] .panel > .in { clip-path: none; box-shadow: inset 0 0 24px rgba(0, 231, 255, .12); }
+[data-theme="tron"] .panel h2 { color: var(--hot); text-shadow: 0 0 10px var(--a); }
+[data-theme="tron"] .panel h2 i { width: 14px; height: 4px; }
+[data-theme="tron"] .top { border-bottom: 2px solid var(--a); box-shadow: 0 2px 16px rgba(0, 231, 255, .45); }
+[data-theme="tron"] .bottom { border-top: 2px solid var(--a); }
+[data-theme="tron"] .orb .arcs { stroke-width: 8; stroke-linecap: butt; stroke-dasharray: 90 30; filter: drop-shadow(0 0 10px var(--a)); }
+[data-theme="tron"] .orb .core { stroke-width: 4; filter: drop-shadow(0 0 22px var(--a)); }
+[data-theme="tron"] .orb .mark-tech { stroke-width: 7; filter: drop-shadow(0 0 10px var(--a)) drop-shadow(0 0 2px #fff); }
+[data-theme="tron"] .chip { border-radius: 0; border-width: 2px; }
+[data-theme="tron"] .corner { width: 40px; height: 40px; border-color: var(--hot); filter: drop-shadow(0 0 8px var(--a)); }
+
+/* ================================================================== MISSION: a control-room console. Flat steel blue, amber headings, data */
+:root[data-theme="mission"] {
+  --a: #5cb4ff; --b: #2b5d9c; --hot: #ffffff;
+  --bg: #0a1019; --panel: #0e1726; --edge: #263a55; --edge2: #263a55;
+  --text: #d9e4f2; --dim: #7a8ba3; --line: rgba(92, 180, 255, .13);
+  --amber: #ffb547;
+  --font-display: "Bahnschrift", "Segoe UI", sans-serif;
+  --font-body: "Bahnschrift", "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Mono", "Consolas", monospace;
+}
+[data-theme="mission"] .scan, [data-theme="mission"] .bg-radar, [data-theme="mission"] .ruler, [data-theme="mission"] .stream { display: none; }
+[data-theme="mission"] .bg-grid { opacity: .35; background-size: 24px 24px; animation: none; mask-image: none; -webkit-mask-image: none; }
+[data-theme="mission"] .bg-glow { display: none; }
+[data-theme="mission"] #fx { opacity: .25; }
+[data-theme="mission"] * { text-shadow: none !important; }
+[data-theme="mission"] .panel { --cut: 0px; clip-path: none; padding: 1px; background: var(--edge); }
+[data-theme="mission"] .panel > .in { clip-path: none; backdrop-filter: none; border-top: 3px solid var(--b); }
+[data-theme="mission"] .panel h2 { color: var(--amber); font: 700 12px var(--font-mono); letter-spacing: .18em; }
+[data-theme="mission"] .panel h2 i { background: var(--amber); box-shadow: none; border-radius: 50%; }
+[data-theme="mission"] .top { background: #0c1420; border-bottom: 1px solid var(--edge); }
+[data-theme="mission"] .brand b { font: 700 18px var(--font-mono); letter-spacing: .3em; }
+[data-theme="mission"] .clock b { font: 600 22px var(--font-mono); color: var(--amber); }
+[data-theme="mission"] .chip { border-radius: 0; font-family: var(--font-mono); }
+[data-theme="mission"] .corner { display: none; }
+[data-theme="mission"] .orb * { filter: none !important; }
+[data-theme="mission"] .orb .arcs { stroke: var(--a); stroke-width: 4; stroke-dasharray: 2 6; }
+[data-theme="mission"] .orb .core { fill: #0e1a2b; stroke: var(--a); }
+[data-theme="mission"] .orb .core-halo { opacity: .35; }
+[data-theme="mission"] .orb .mark-tech { stroke: var(--amber); stroke-width: 5.5; }
+[data-theme="mission"] .orb .mark-fine { stroke: var(--a); }
+[data-theme="mission"] .orb .mark-dot { fill: var(--amber); }
+[data-theme="mission"] .orb-label b { font-family: var(--font-mono); color: var(--amber); }
+[data-theme="mission"] .callout { font-family: var(--font-mono); }
+[data-theme="mission"] .log b.t-jarvis { color: var(--amber); }

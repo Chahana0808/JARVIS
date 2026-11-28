@@ -17,3 +17,12 @@ def never_use_the_real_online_brain(monkeypatch):
 def no_background_reading_on_the_web(monkeypatch):
     """The writer's background lookup (Wikipedia, news headlines) never runs in a test."""
     monkeypatch.setattr(research, "gather", lambda topic: "")
+
+
+@pytest.fixture(autouse=True)
+def never_read_her_private_email_settings(monkeypatch):
+    """Her real name may be in config/local_email.yaml (the name under her emails). Tests use the default instead."""
+    from jarvis import engine_mail
+
+    real = engine_mail.load_yaml
+    monkeypatch.setattr(engine_mail, "load_yaml", lambda name: {} if name == "local_email" else real(name))

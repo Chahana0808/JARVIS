@@ -1,0 +1,154 @@
+"""Phase 7: opening ChatGPT / Claude the way C wants, and starting with Windows."""
+import random
+
+import pytest
+
+from jarvis import autostart, router
+from jarvis.skills import chrome
+
+
+# ------------------------------------------------------------------ ChatGPT and Claude
+@pytest.fixture
+def jarvis(monkeypatch):
+    from jarvis.engine import Jarvis
+
+    j = Jarvis(dry_run=True, mute=True, log=False, quiet=True)
+    j.persona.rng = random.Random(1)
+    j.profiles = [chrome.Profile("Default", "Personal"), chrome.Profile("Profile 1", "Work")]
+    j.profile_order = chrome.ordered(j.profiles, None, {})
+    j.opened = []
+    monkeypatch.setattr(chrome, "open_url", lambda url, profile=None, dry_run=False: j.opened.append((url, profile)) or True)
+    return j
+
+
+def _claude_is_installed(j):
+    from jarvis.skills.apps import find_all
+
+    return any(m.kind == "app" and m.name == "Claude" for m in find_all("claude", j.apps))
+
+
+def test_claude_on_a_profile_opens_the_website_in_that_profile(jarvis):
+    jarvis.handle("open claude on my work profile")
+    assert jarvis.opened == [("https://claude.ai/new", "Profile 1")]
+
+
+def test_claude_in_chrome_asks_the_profile_then_opens_the_website(jarvis):
+    jarvis.handle("open claude in chrome")
+    assert jarvis.opened == [] and jarvis.pending["kind"] == "profile"
+    jarvis.handle("personal")
+    assert jarvis.opened == [("https://claude.ai/new", "Default")]
+
+
+def test_plain_open_claude_opens_the_app_when_it_is_installed(jarvis):
+    if not _claude_is_installed(jarvis):
+        pytest.skip("the Claude app is not installed on this machine")
+    jarvis.handle("open claude")
+    assert jarvis.opened == [] and jarvis.pending is None
+
+
+@pytest.mark.parametrize("said, profile", [("open chatgpt on my personal profile", "Default"), ("open chat gpt on work profile", "Profile 1")])
+def test_chatgpt_on_a_profile_opens_chatgpt_there(jarvis, said, profile):
+    jarvis.handle(said)
+    assert jarvis.opened == [("https://chatgpt.com", profile)]
+
+
+@pytest.mark.parametrize("said", ["open chatgpt", "open chat gpt", "open gpt"])
+def test_chatgpt_without_a_profile_asks_which(jarvis, said):
+    jarvis.handle(said)
+    assert jarvis.opened == [] and jarvis.pending["kind"] == "profile"
+    jarvis.handle("work")
+    assert jarvis.opened == [("https://chatgpt.com", "Profile 1")]
+
+
+def test_in_chrome_is_remembered_by_the_router():
+    assert router.route_rules("open claude in chrome").args.get("browser") is True
+    assert "browser" not in router.route_rules("open claude").args
+
+
+# ------------------------------------------------------------------ starting with Windows
+@pytest.mark.parametrize("said, action", [
+    ("start with windows", "on"), ("turn on auto start", "on"), ("start automatically when the laptop starts", "on"),
+    ("jarvis start yourself when windows starts", "on"), ("enable autostart", "on"),
+    ("don't start with windows", "off"), ("turn off auto start", "off"), ("disable autostart", "off"),
+    ("stop starting with windows", "off"), ("is auto start on", "status"), ("do you start with windows", "status"),
+])
+def test_ways_of_asking_about_starting_with_windows(said, action):
+    cmd = router.route_rules(said)
+    assert cmd is not None and cmd.intent == "autostart" and cmd.args["action"] == action, said
+
+
+@pytest.mark.parametrize("said", ["start chrome", "open windows settings", "start the timer", "start spotify"])
+def test_starting_apps_is_not_auto_start(said):
+    cmd = router.route_rules(said)
+    assert cmd is None or cmd.intent != "autostart"
+
+
+def test_the_startup_file_is_made_and_removed(tmp_path):
+    target = autostart.turn_on(tmp_path)
+    text = target.read_text(encoding="utf-8")
+    assert target.name == "JARVIS.cmd" and autostart.MARK in text and "--startup" in text and "/min" in text
+    assert autostart.is_on(tmp_path)
+    assert autostart.turn_off(tmp_path) and not autostart.is_on(tmp_path)
+    assert autostart.turn_off(tmp_path) is False
+
+
+def test_someone_elses_file_of_the_same_name_is_never_deleted(tmp_path):
+    (tmp_path / "JARVIS.cmd").write_text("@echo off\r\nrem not ours\r\n", encoding="utf-8")
+    assert autostart.turn_off(tmp_path) is False and (tmp_path / "JARVIS.cmd").exists()
+
+
+def test_a_second_copy_is_refused():
+    import subprocess
+    import sys
+
+    from jarvis.__main__ import _only_copy
+
+    if sys.platform != "win32":
+        pytest.skip("Windows only")
+    assert _only_copy() in (True, False)
+    other = subprocess.run([sys.executable, "-c", "import jarvis.__main__ as m; print(m._only_copy())"], capture_output=True, text=True)
+    assert other.stdout.strip() == "False"
+
+
+# ------------------------------------------------------------------ the screen's themes
+@pytest.mark.parametrize("said, name", [
+    ("switch to the stark theme", "stark"), ("change the theme to tron", "tron"), ("use the classic look", "arc"),
+    ("mission control theme", "mission"), ("try tron", "tron"), ("change the theme", "next"), ("next theme", "next"),
+    ("show me another look", "next"), ("switch to the iron man theme", "stark"),
+])
+def test_ways_of_changing_the_theme(said, name):
+    cmd = router.route_rules(said)
+    assert cmd is not None and cmd.intent == "hud_theme" and cmd.args["name"] == name, said
+
+
+@pytest.mark.parametrize("said", ["switch to chrome", "change the colour of the text", "use chrome", "next song"])
+def test_other_sentences_are_not_a_theme_change(said):
+    cmd = router.route_rules(said)
+    assert cmd is None or cmd.intent != "hud_theme", said
+
+
+def test_a_theme_change_reaches_the_screen(jarvis):
+    sent = []
+    jarvis._to_hud = lambda kind, data=None: sent.append((kind, data))
+    jarvis.handle("switch to the stark theme")
+    assert ("theme", {"name": "stark"}) in sent
+
+
+def test_the_violet_theme_is_gone_and_the_new_ones_exist():
+    from pathlib import Path
+
+    static = Path(__file__).resolve().parent.parent / "jarvis" / "hud" / "static"
+    css, themes, js = (static / "hud.css").read_text(encoding="utf-8"), (static / "themes.css").read_text(encoding="utf-8"), \
+        (static / "hud.js").read_text(encoding="utf-8")
+    assert 'data-theme="violet"' not in css and "violet" not in js.replace('an old saved "violet"', "")
+    for name in ("stark", "tron", "mission"):
+        assert f'[data-theme="{name}"]' in themes and f"{name}:" in js
+    html = (static / "index.html").read_text(encoding="utf-8")
+    assert 'href="themes.css"' in html and 'class="mark-tech"' in html
+
+
+def test_the_classic_screen_before_phase_7_is_kept():
+    from pathlib import Path
+
+    saved = Path(__file__).resolve().parent.parent / "design" / "classic-2026-11-28"
+    assert (saved / "hud.css").exists() and (saved / "index.html").exists() and (saved / "hud.js").exists()
