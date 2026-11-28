@@ -114,15 +114,30 @@
   function note(host, text) {
     const n = document.createElement("div"); n.className = "xmas-note"; n.textContent = text; host.appendChild(n); setTimeout(() => n.remove(), 3300);
   }
-  function snowfall() {                                           // two depths: small sharp flakes, and big soft ones close to the eye
+  function snowfall() {                                           // real six-armed snowflakes up close, soft specks far away
     const canvas = document.createElement("canvas"); canvas.id = "snow"; document.body.appendChild(canvas);
     const ctx = canvas.getContext("2d"); let w, h, flakes, run = true;
     function size() {
       w = canvas.width = innerWidth; h = canvas.height = innerHeight;
-      flakes = Array.from({ length: Math.round(w * h / 7000) }, () => {
-        const near = Math.random() < .12;
-        return { x: rnd(0, w), y: rnd(0, h), r: near ? rnd(3, 6) : rnd(.8, 2.6), v: near ? rnd(1.1, 2) : rnd(.3, 1.1), s: rnd(0, 6), near };
+      flakes = Array.from({ length: Math.round(w * h / 7500) }, () => {
+        const kind = Math.random();
+        const crystal = kind < .16, near = kind < .05;
+        return { x: rnd(0, w), y: rnd(0, h), r: crystal ? (near ? rnd(9, 15) : rnd(4.5, 8)) : rnd(.8, 2.6),
+                 v: crystal ? (near ? rnd(1, 1.6) : rnd(.6, 1.1)) : rnd(.3, 1.1), s: rnd(0, 6), a: rnd(0, 6.28), spin: rnd(-.012, .012), crystal, near };
       });
+    }
+    function crystal(f) {                                         // six arms, each with two little branches, catching the light
+      ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.a);
+      ctx.strokeStyle = `rgba(255,255,255,${f.near ? .8 : .92})`; ctx.lineWidth = f.near ? 1.6 : 1.1; ctx.lineCap = "round";
+      ctx.shadowColor = "rgba(220,240,255,.9)"; ctx.shadowBlur = f.near ? 8 : 4;
+      for (let i = 0; i < 6; i++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -f.r);
+        ctx.moveTo(0, -f.r * .55); ctx.lineTo(f.r * .28, -f.r * .78); ctx.moveTo(0, -f.r * .55); ctx.lineTo(-f.r * .28, -f.r * .78);
+        ctx.moveTo(0, -f.r * .3); ctx.lineTo(f.r * .18, -f.r * .45); ctx.moveTo(0, -f.r * .3); ctx.lineTo(-f.r * .18, -f.r * .45);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     size(); addEventListener("resize", size);
     (function frame(t) {
@@ -131,27 +146,68 @@
       if (document.hidden) return;
       ctx.clearRect(0, 0, w, h);
       for (const f of flakes) {
-        f.y += f.v; f.x += Math.sin(t / 1700 + f.s) * (f.near ? .8 : .4);
-        if (f.y > h + 8) { f.y = -8; f.x = rnd(0, w); }
+        f.y += f.v; f.x += Math.sin(t / 1700 + f.s) * (f.near ? .9 : .4); f.a += f.spin;
+        if (f.y > h + 16) { f.y = -16; f.x = rnd(0, w); }
+        if (f.crystal) { crystal(f); continue; }
         const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
-        g.addColorStop(0, `rgba(255,255,255,${f.near ? .75 : .95})`); g.addColorStop(1, "rgba(255,255,255,0)");
+        g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(1, "rgba(255,255,255,0)");
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.2832); ctx.fill();
       }
     })(0);
     return { stop() { run = false; removeEventListener("resize", size); canvas.remove(); } };
   }
-  function santa() {                                              // Santa's sleigh and reindeer crossing in front of the moon
+  function santa() {                                              // the reindeer in FRONT pulling, the sleigh behind, a trail of stardust
     const s = document.createElement("div"); s.className = "xmas-santa";
-    s.innerHTML = `<svg viewBox="0 0 360 100" aria-hidden="true"><g fill="#1b1410">
-      ${[0, 50, 100, 150].map((x, i) => `<g transform="translate(${x} ${34 + (i % 2) * 4})">
-          <path d="M4 18 C8 8 30 6 38 12 L44 6 L48 8 L44 16 C40 22 22 26 8 24 Z"/><path d="M12 22 l-6 14 M18 23 l2 15 M32 22 l-4 14 M38 20 l6 13" stroke="#1b1410" stroke-width="2.4"/>
-          <path d="M44 6 l-2-8 m2 8 l5-7 m-5 7 l9-3" stroke="#1b1410" stroke-width="1.8" fill="none"/></g>`).join("")}
-      <path d="M190 50 C200 54 205 50 208 46" stroke="#1b1410" stroke-width="1.5" fill="none"/>
-      <g transform="translate(208 30)"><path d="M0 34 H92 C104 34 108 24 104 12 L96 4 L76 20 H8 Z"/><path d="M-8 42 H100 C110 42 114 36 112 30" stroke="#1b1410" stroke-width="3" fill="none"/>
-        <circle cx="44" cy="6" r="12"/><path d="M34 0 L46-16 L58 0 Z"/><rect x="60" y="-6" width="24" height="20" rx="3"/></g></g>
-      ${Array.from({ length: 10 }, (_, i) => `<circle class="trail" cx="${326 + i * 8}" cy="${70 + (i % 3) * 3}" r="${2.2 - i * .17}"/>`).join("")}
-    </svg>`;
+    const deer = x => `<g class="deer" transform="translate(${x} 0)">
+        <path d="M0 40 C6 30 30 28 42 32 C48 28 52 22 54 16 L60 18 C60 26 56 34 50 38 C46 44 30 46 14 46 C8 46 2 44 0 40Z"/>
+        <path d="M56 16 l-3-12 m3 12 l6-10 m-6 10 l11-4 m-14-4 l-5-6" stroke="#20160f" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <g class="legs"><path class="l1" d="M10 44 l-8 16"/><path class="l2" d="M16 45 l4 17"/><path class="l3" d="M36 44 l-6 16"/><path class="l4" d="M42 42 l10 14"/></g>
+        <path d="M0 40 l-8-6" stroke="#20160f" stroke-width="2.5"/></g>`;
+    s.innerHTML = `<svg viewBox="0 0 520 110" aria-hidden="true">
+      ${Array.from({ length: 12 }, (_, i) => `<circle class="trail" cx="${70 - i * 9}" cy="${78 + (i % 3) * 3}" r="${2.6 - i * .18}"/>`).join("")}
+      <g fill="#20160f">
+        <g class="sleigh"><path d="M78 74 H150 C162 74 166 64 162 52 L154 44 L136 60 H86 Z"/><path d="M70 84 H160 C170 84 174 78 172 72" stroke="#20160f" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+          <circle cx="112" cy="44" r="11"/><path d="M102 38 L114 22 L126 38 Z"/><rect x="128" y="34" width="22" height="18" rx="3"/></g>
+        <path class="reins" d="M150 58 C200 46 240 52 300 50 C360 48 400 50 450 46" stroke="#20160f" stroke-width="1.6" fill="none"/>
+        ${deer(220)}${deer(300)}${deer(380)}${deer(460)}
+      </g></svg>`;
     front.appendChild(s); later(17000, () => s.remove());
+  }
+  function shootingStar() {
+    const st = document.createElement("i"); st.className = "xmas-shoot";
+    st.style.left = rnd(10, 70) + "vw"; st.style.top = rnd(6, 26) + "vh";
+    front.appendChild(st); later(1600, () => st.remove());
+  }
+  function snowball() {                                           // now and then a snowball flies across and bursts into powder
+    const b = document.createElement("i"); b.className = "xmas-snowball";
+    const fromLeft = Math.random() < .5, endX = rnd(30, 70), endY = rnd(40, 75);
+    b.style.cssText = `--x0:${fromLeft ? -4 : 104}vw;--x1:${endX}vw;--y1:${endY}vh`;
+    front.appendChild(b);
+    later(1100, () => {
+      const r = b.getBoundingClientRect(); b.remove();
+      for (let i = 0; i < 22; i++) {
+        const p = document.createElement("i"); p.className = "xmas-powder";
+        const a = Math.random() * Math.PI * 2, d = rnd(20, 70);
+        p.style.cssText = `left:${r.left + 10}px;top:${r.top + 10}px;--dx:${Math.cos(a) * d}px;--dy:${Math.sin(a) * d - 10}px;width:${rnd(3, 8)}px;height:${rnd(3, 8)}px`;
+        document.body.appendChild(p); setTimeout(() => p.remove(), 1000);
+      }
+    });
+  }
+  function twinkles() {                                           // little four-pointed sparkles appearing and fading all over
+    for (let i = 0; i < 3; i++) {
+      const t = document.createElement("i"); t.className = "xmas-twinkle";
+      t.style.cssText = `left:${rnd(2, 98)}vw;top:${rnd(4, 96)}vh;--s:${rnd(.5, 1.3)}`;
+      front.appendChild(t); setTimeout(() => t.remove(), 2400);
+    }
+  }
+  function frameLights() {                                        // a string of bulbs all round the edge of the screen
+    const n = 64, colours = LIGHTS;
+    return `<div class="xmas-frame">${Array.from({ length: n }, (_, i) => {
+      const f = i / n, side = Math.floor(f * 4), p = (f * 4) % 1;
+      const pos = [[p * 100, 0], [100, p * 100], [100 - p * 100, 100], [0, 100 - p * 100]][side];
+      const c = colours[i % colours.length];
+      return `<i style="left:${pos[0]}%;top:${pos[1]}%;color:${c};background:${c};animation-delay:${-rnd(0, 2)}s"></i>`;
+    }).join("")}</div>`;
   }
   function tree() {                                               // a full, decorated tree: layered boughs, snow, baubles, lights, a star
     let boughs = "", baubles = "", bulbs = "";
@@ -206,7 +262,7 @@
       const c = LIGHTS[i % LIGHTS.length];
       bulbs += `<g class="bulb" style="color:${c};animation-delay:${-rnd(0, 2)}s"><rect x="${x - 3}" y="${y}" width="6" height="5" fill="#2b3b30"/><ellipse cx="${x}" cy="${y + 13}" rx="6" ry="9" fill="${c}"/></g>`;
     }
-    front.innerHTML = `<svg class="xmas-lights" viewBox="0 0 1600 70" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/>${bulbs}</svg>
+    front.innerHTML = frameLights() + `<svg class="xmas-lights" viewBox="0 0 1600 70" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/>${bulbs}</svg>
       <div class="xmas-greeting">✦ SEASON'S GREETINGS · ALL SYSTEMS MERRY ✦</div>`;
     // centre: the tree, a snowman, presents and cookies (presents and cookies can be clicked)
     centre.innerHTML = `${tree()}
@@ -250,7 +306,10 @@
       const holly = document.createElement("i"); holly.className = "xmas-holly"; holly.setAttribute("aria-hidden", "true");
       holly.innerHTML = `<svg viewBox="0 0 40 30"><path d="M4 16 C8 4 18 6 20 14 C22 6 32 4 36 16 C28 14 24 20 20 18 C16 20 12 14 4 16Z" fill="#1f8f4e"/><circle cx="17" cy="18" r="3.4" fill="#e8202c"/><circle cx="23" cy="18" r="3.4" fill="#e8202c"/><circle cx="20" cy="22.5" r="3.4" fill="#ff3b3b"/></svg>`;
       panel.appendChild(holly);
-      timers.push({ undo: () => holly.remove() });
+      const lights = document.createElement("i"); lights.className = "xmas-panel-lights"; lights.setAttribute("aria-hidden", "true");
+      lights.innerHTML = Array.from({ length: 9 }, (_, k) => `<b style="color:${LIGHTS[k % 5]};background:${LIGHTS[k % 5]};animation-delay:${-rnd(0, 2)}s"></b>`).join("");
+      panel.appendChild(lights);
+      timers.push({ undo: () => { holly.remove(); lights.remove(); } });
     });
     const treeEl = centre.querySelector(".xmas-tree");
     treeEl.addEventListener("click", e => { treeEl.classList.toggle("fast"); sparkle(e.clientX, e.clientY, LIGHTS); });
@@ -260,7 +319,10 @@
       g.classList.add("open"); note(g, pick(GIFT_NOTES)); setTimeout(() => g.classList.remove("open"), 2600);
     }));
     snow = snowfall();
-    later(3500, santa); every(40000, santa);
+    later(3500, santa); every(40000, santa);                     // Santa
+    later(6000, shootingStar); every(9000, shootingStar);       // a shooting star now and then
+    later(12000, snowball); every(21000, snowball);             // and a snowball
+    every(700, twinkles);                                       // sparkles everywhere
   }
 
   const THEMES = { stark, mission, xmas };

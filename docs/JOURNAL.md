@@ -896,3 +896,13 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   shiny baubles, twinkling lights, a star), a snowman, presents and cookies; a string of glowing bulbs along the top; the orb wrapped in
   a garland of twinkling lights with snow on top and a red bow; every panel with candy-cane edges, snow on top, holly and a bauble.
   The markets now have their own space (top right) above the headlines. Snow falls at two depths (big soft flakes up close).
+
+### 2026-11-28 (evening): Christmas with her own picture
+* Her picture is in `data/backgrounds/xmas.jpg` (private). The layout follows it: the left stays clear (Santa and the tree), the orb in
+  the open sky, the panels on the right and along the snow at the bottom, in warm see-through glass with a soft white glow.
+* The sleigh was being pushed by its reindeer: now the reindeer are in front, pulling, with reins, galloping legs, a gentle bob and a
+  trail of stardust behind the sleigh.
+* Real six-armed snowflakes (turning slowly, catching the light) among the soft specks; a frame of bulbs all round the screen and a
+  row of bulbs on every panel; four-pointed sparkles appearing everywhere; a shooting star every few seconds; a snowball now and then
+  that bursts into powder.
+* University calendar: its secret address now reads, but held no events yet (the Classroom copy had not filled it at that time).
