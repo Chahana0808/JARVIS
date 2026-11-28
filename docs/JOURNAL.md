@@ -838,3 +838,23 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   (`[speaker] not your voice (match 0.21, needs 0.40): ignored`); in the follow-up window he keeps listening for her, and stops the
   window after three other voices in a row. Sounds under a second ("yes", "no") always pass. Until the model and her voiceprint
   exist, everyone passes, as before. The model download was refused by this session's permission check, so it waits for her.
+
+### 2026-11-28 (evening): five themes, each with its own layout and moving parts; a new theme picker
+* C loved the themes and wants all of them, more creative. CLASSIC stays exactly as it is. Every other theme now places the panels
+  differently (the side columns dissolve and each panel gets its own grid area) and has its own drawings and animations
+  (`jarvis/hud/static/themes.js`, all original drawings):
+  * **STARK**: an armour helmet display in Stark red and gold, an arc-reactor core (cool white-blue), an original helmet drawing with a
+    glowing visor behind the orb, the vision curve at the screen edges, a sweeping scan line, target reticles that move and lock, a
+    suit-status readout with live bars; the activity log is a wide comms strip along the bottom.
+    (Iron Man's actual helmet and face are a protected character design, so the helmet is an original drawing.)
+  * **TRON**: the orb up top, the panels as a row of light-walled cards; a perspective floor running to a glowing horizon, circuit
+    traces with travelling data pulses (cyan and orange), light cycles crossing, light running along the panel edges.
+  * **MISSION**: a flight-control room: three consoles across the top (CON 1-3), a big centre screen with a dotted world map, a ground
+    track with a moving craft, an orbit with a satellite, a mission-elapsed clock (T+), a GO / NO-GO board, a scrolling status ticker.
+  * **CHRISTMAS** (new): snow falling, a string of blinking lights, a wireframe tree with twinkling ornaments and a star (click it:
+    the lights speed up, sparkles), three presents that open when clicked with a little message, a plate of cookies (click: bitten),
+    Santa's sleigh and reindeer flying across every 45 seconds, snow on the panel tops.
+* The round theme button (she found it unfinished) is replaced by a picker: the current theme's colours and name; it opens a list
+  of all five with their colours and a few words each. Voice: "switch to the christmas theme".
+* Fixed (all themes): in the activity log the time and the tag overlapped in the narrower theme fonts. The columns now size to their
+  content; the top line fades instead of being cut.

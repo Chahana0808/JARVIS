@@ -114,7 +114,8 @@ def test_a_second_copy_is_refused():
 @pytest.mark.parametrize("said, name", [
     ("switch to the stark theme", "stark"), ("change the theme to tron", "tron"), ("use the classic look", "arc"),
     ("mission control theme", "mission"), ("try tron", "tron"), ("change the theme", "next"), ("next theme", "next"),
-    ("show me another look", "next"), ("switch to the iron man theme", "stark"),
+    ("show me another look", "next"), ("switch to the iron man theme", "stark"), ("switch to the christmas theme", "xmas"),
+    ("christmas theme", "xmas"), ("use the holiday look", "xmas"), ("try xmas", "xmas"),
 ])
 def test_ways_of_changing_the_theme(said, name):
     cmd = router.route_rules(said)
@@ -141,8 +142,11 @@ def test_the_violet_theme_is_gone_and_the_new_ones_exist():
     css, themes, js = (static / "hud.css").read_text(encoding="utf-8"), (static / "themes.css").read_text(encoding="utf-8"), \
         (static / "hud.js").read_text(encoding="utf-8")
     assert 'data-theme="violet"' not in css and "violet" not in js.replace('an old saved "violet"', "")
-    for name in ("stark", "tron", "mission"):
+    for name in ("stark", "tron", "mission", "xmas"):
         assert f'[data-theme="{name}"]' in themes and f"{name}:" in js
+        assert f'data-theme="{name}"' in (static / "index.html").read_text(encoding="utf-8")          # (in the theme picker)
+    decor = (static / "themes.js").read_text(encoding="utf-8")
+    assert all(f"{n}," in decor or f"{n} }}" in decor for n in ("stark", "tron", "mission", "xmas"))
     html = (static / "index.html").read_text(encoding="utf-8")
     assert 'href="themes.css"' in html and 'class="mark-tech"' in html
 
@@ -152,3 +156,10 @@ def test_the_classic_screen_before_phase_7_is_kept():
 
     saved = Path(__file__).resolve().parent.parent / "design" / "classic-2026-11-28"
     assert (saved / "hud.css").exists() and (saved / "index.html").exists() and (saved / "hud.js").exists()
+
+
+def test_the_activity_log_columns_size_to_their_content():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parent.parent / "jarvis" / "hud" / "static" / "hud.css").read_text(encoding="utf-8")
+    assert "grid-template-columns: max-content minmax(44px, max-content) minmax(0, 1fr)" in css and "56px 48px 1fr" not in css

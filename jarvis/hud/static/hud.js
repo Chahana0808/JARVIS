@@ -63,7 +63,7 @@ function tickClock() {
 setInterval(tickClock, 1000); tickClock();
 
 // The themes, in the order the button goes through them (themes.css). "arc" is the classic look.
-const THEMES = { arc: "Classic", stark: "Stark", tron: "Tron", mission: "Mission" };
+const THEMES = { arc: "Classic", stark: "Stark", tron: "Tron", mission: "Mission", xmas: "Christmas" };
 function setTheme(name) {
   if (name === "next") {
     const keys = Object.keys(THEMES), at = keys.indexOf(document.documentElement.dataset.theme);
@@ -73,9 +73,22 @@ function setTheme(name) {
   document.documentElement.dataset.theme = name;
   store.set("jarvis-theme", name);
   const label = $("#theme-name"); if (label) label.textContent = THEMES[name];
+  const item = document.querySelector(`#theme-menu li[data-theme="${name}"]`);
+  document.querySelectorAll("#theme-menu li").forEach(li => li.classList.toggle("on", li === item));
+  if (item) $("#theme-sw").innerHTML = item.querySelector(".sw").innerHTML;
   if (typeof fx !== "undefined") fx.pickColour();        // the particles follow the theme
+  if (window.applyDecor) window.applyDecor(name);        // each theme's own drawings and moving parts (themes.js)
 }
-$("#theme").addEventListener("click", () => setTheme("next"));
+// The theme picker: a button showing the current look; it opens a list of all five, each with its colours.
+(function picker() {
+  const box = $("#theme-picker"), btn = $("#theme"), menu = $("#theme-menu");
+  const open = on => { menu.hidden = !on; box.classList.toggle("open", on); btn.setAttribute("aria-expanded", String(on)); };
+  btn.addEventListener("click", e => { e.stopPropagation(); open(menu.hidden); });
+  menu.addEventListener("click", e => { const li = e.target.closest("li"); if (li) { setTheme(li.dataset.theme); open(false); } });
+  menu.addEventListener("keydown", e => { const li = e.target.closest("li"); if (li && (e.key === "Enter" || e.key === " ")) { setTheme(li.dataset.theme); open(false); } });
+  document.addEventListener("click", () => open(false));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") open(false); });
+})();
 
 /* ------------------------------------------------------------------ the orb */
 const NS = "http://www.w3.org/2000/svg";

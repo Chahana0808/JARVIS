@@ -794,7 +794,7 @@ class Jarvis(MailMixin):
         elif cmd.intent == "hud_theme":                    # the screen's look (Phase 7): CLASSIC, STARK, TRON, MISSION
             name = cmd.args.get("name", "next")
             self._to_hud("theme", {"name": name})
-            label = {"arc": "Classic", "stark": "Stark", "tron": "Tron", "mission": "Mission"}.get(name)
+            label = {"arc": "Classic", "stark": "Stark", "tron": "Tron", "mission": "Mission", "xmas": "Christmas"}.get(name)
             reply = p.line("theme_named" if label else "theme_next", theme=label or "", address=False)
             result = {"theme": name}
         elif cmd.intent == "autostart":                   # starting with Windows (Phase 7): one file in her Startup folder

@@ -261,7 +261,8 @@ _NOT_CHATTY = re.compile(
 
 
 _THEME_NAMES = {"classic": "arc", "original": "arc", "default": "arc", "arc": "arc", "stark": "stark", "iron man": "stark", "tron": "tron",
-                "neon": "tron", "mission": "mission", "mission control": "mission", "console": "mission"}
+                "neon": "tron", "mission": "mission", "mission control": "mission", "console": "mission", "christmas": "xmas", "xmas": "xmas",
+                "holiday": "xmas", "festive": "xmas", "santa": "xmas", "snow": "xmas"}
 
 
 def looks_like_chat(text: str) -> bool:
@@ -671,7 +672,7 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         return Command("autostart", {"action": "off" if off else "on"}, tier=1)
 
     # The screen's theme: "switch to the stark theme", "change the theme", "next theme", "use the classic look"
-    names = r"(?P<n>classic|original|arc|default|stark|iron man|tron|neon|mission(?: control)?|console)"
+    names = r"(?P<n>classic|original|arc|default|stark|iron man|tron|neon|mission(?: control)?|console|christmas|xmas|holiday|festive|santa|snow)"
     if m := (re.fullmatch(rf"(?:(?:change|switch|set|make|turn|put)(?: the| your)?(?: screen(?:'?s)?)? (?:theme|look|style|skin|colou?rs?)(?: (?:to|into))?|"
                           rf"(?:switch|change|go|turn) (?:to|into)|use|try|apply|show me)(?: the| a)? {names}(?: (?:theme|look|style|skin|mode))?(?: please)?", t)
              or re.fullmatch(rf"{names} (?:theme|look|style|mode)(?: please)?", t)):

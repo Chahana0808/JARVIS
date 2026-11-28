@@ -26,6 +26,7 @@
 </svg>
 
 <div class="bg-grid"></div>
+<div class="decor decor-bg" id="decor-bg" aria-hidden="true"></div>
 <div class="bg-glow"></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <div class="bg-radar" aria-hidden="true">
@@ -44,14 +45,26 @@
 <div class="ruler ruler-l"></div><div class="ruler ruler-r"></div>
 <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
 <div class="scan"></div>
+<div class="decor decor-front" id="decor-front"></div>
 
 <header class="top">
   <div class="brand"><span class="logo"></span><b>J.A.R.V.I.S</b><i>Just A Rather Very Intelligent System</i></div>
   <div class="chip" id="conn"><span class="dot"></span><span id="conn-text">CONNECTING</span></div>
   <div class="grow"></div>
   <div class="clock"><b id="clock">--:--:--</b><i id="date">&nbsp;</i></div>
-  <span class="theme-name" id="theme-name"></span>
-  <button class="theme" id="theme" title="Next theme" aria-label="Next theme"><span></span><span></span></button>
+  <div class="theme-picker" id="theme-picker">
+    <button class="theme-btn" id="theme" type="button" aria-haspopup="listbox" aria-expanded="false" title="Choose the look">
+      <span class="sw" id="theme-sw"><i></i><i></i><i></i></span><span id="theme-name">Classic</span><small>THEME</small>
+      <svg class="chev" viewBox="0 0 10 10"><path d="M1 3l4 4 4-4"/></svg>
+    </button>
+    <ul class="theme-menu" id="theme-menu" role="listbox" hidden>
+      <li role="option" tabindex="0" data-theme="arc"><span class="sw"><i style="background:#050914"></i><i style="background:#22d3ee"></i><i style="background:#3b82f6"></i></span>Classic<em>the original</em></li>
+      <li role="option" tabindex="0" data-theme="stark"><span class="sw"><i style="background:#1a0505"></i><i style="background:#e0322b"></i><i style="background:#ffb43a"></i></span>Stark<em>armour display</em></li>
+      <li role="option" tabindex="0" data-theme="tron"><span class="sw"><i style="background:#000105"></i><i style="background:#00e7ff"></i><i style="background:#ff7a1a"></i></span>Tron<em>neon grid</em></li>
+      <li role="option" tabindex="0" data-theme="mission"><span class="sw"><i style="background:#0e1726"></i><i style="background:#5cb4ff"></i><i style="background:#ffb547"></i></span>Mission<em>flight control</em></li>
+      <li role="option" tabindex="0" data-theme="xmas"><span class="sw"><i style="background:#c8102e"></i><i style="background:#2fbf71"></i><i style="background:#ffcf5c"></i></span>Christmas<em>snow and lights</em></li>
+    </ul>
+  </div>
 </header>
 
 <main class="stage-grid">
@@ -78,6 +91,7 @@
   </section>
 
   <section class="col centre" data-boot="0">
+    <div class="decor-centre" id="decor-centre"></div>
     <div class="stream stream-l" id="stream-l" aria-hidden="true"><div></div></div>
     <div class="stream stream-r" id="stream-r" aria-hidden="true"><div></div></div>
     <div class="orb-wrap" id="orb-wrap" data-state="sleeping">
@@ -153,5 +167,6 @@
 <script src="sheets.js"></script>
   <script src="system.js"></script>
 <script src="hud.js"></script>
+<script src="themes.js"></script>
 </body>
 </html>
