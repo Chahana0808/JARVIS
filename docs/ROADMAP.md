@@ -1,6 +1,6 @@
 ﻿# JARVIS roadmap
 
-Updated 2026-11-28. Phases 0 to 4 and Phase 6 are done and merged into `main` (Phase 6 email and the shared message writer merged 2026-11-28). Phase 5 (college portal) is set aside as future scope. **Phase 7 (polish) is in progress on branch `phase-7`.** The online brain (DeepSeek, behind a privacy gate) is in use for chat and email writing since 2026-11-25.
+Updated 2026-11-28. Phases 0 to 4 and 6 are done; **Phase 7 work so far is merged into `main` too (2026-11-28)** and awaits her live tests. What is left in Phase 7: `docs/PHASE7_REMAINING.md`. Phase 5 (college portal) is future scope.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
 downloads, or actions that change things).
 
@@ -13,7 +13,7 @@ downloads, or actions that change things).
 | 4 | System control: what is open, close apps (confirmation, a warning when a task is running, only the terminal and the JARVIS screen protected), laptop status, read-only settings (internet, Wi-Fi, energy saver, hotspot, night light), Bluetooth, volume, lock only, folders in File Explorer, "stop" by meaning and "continue" | Done and accepted 2026-11-13. Left over from Phase 4: Calculator keypresses; shut down / restart / brightness; her re-test of "stop" at a normal volume (`docs/PHASE4_CHECKLIST.md`) |
 | 5 | College portal: login, attendance, marks, timetable, holidays | **Set aside by C on 2026-11-14 (future scope).** Nothing is installed or stored for it. Notes for later: the login page is a plain form with no CAPTCHA (an OTP step can appear on re-login); the menu on the profile page lists every page address |
 | 6 | Eyes and hands: understanding the screen; WhatsApp; email | **Done, merged 2026-11-28.** Screen understanding, WhatsApp (overview, read, reply, written messages), email (Gmail in her chosen profile, contacts file, DeepSeek-written drafts with names hidden, edits with memory, send after her yes), standby ("go to sleep" / space bar). Telegram: future scope |
-| 7 | Polish: Claude/ChatGPT profiles, auto-start, themes, speaking rhythm, calendar | **In progress (branch `phase-7`).** Done: Claude/ChatGPT in the named profile, auto-start (on), five themes with their own layouts (Classic, Stark, Tron, Mission, Christmas) and a theme picker, speaking rhythm, calendar (university + personal + festivals merged; day, week, describe, kinds, free time; a 7-day panel in every theme). Future scope: speaker verification (code kept, off). Not wanted: voice change |
+| 7 | Polish: Claude/ChatGPT profiles, auto-start, themes, speaking rhythm, calendar | **Merged into main 2026-11-28; her live tests and the items in `docs/PHASE7_REMAINING.md` are left.** Done: Claude/ChatGPT in the named profile, auto-start (on), five themes with their own layouts (Classic, Stark, Tron, Mission, Christmas) and a theme picker, speaking rhythm, calendar (university + personal + festivals merged; day, week, describe, kinds, free time; a 7-day panel in every theme). Future scope: speaker verification (code kept, off). Not wanted: voice change |
 
 ## Phase 3 feedback (C, 2026-11-13 evening) and where each item went
 
