@@ -30,6 +30,32 @@ def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENTENCE_END.split(text) if s.strip()]
 
 
+# ---- rhythm (Phase 7): each sentence's own leading and trailing silence is trimmed, then a short pause is added that
+# suits how the sentence ends, a little different each time, the way a person breathes between sentences.
+PAUSES = {".": 0.26, "!": 0.28, "?": 0.34, ":": 0.20, ";": 0.22, ",": 0.14, "": 0.18, "passage": 0.48}
+
+
+def trim_silence(audio: np.ndarray, level: float = 0.008, keep_s: float = 0.05) -> np.ndarray:
+    """Cut the quiet at both ends of a piece of speech, keeping a few hundredths of a second so no sound is clipped."""
+    if len(audio) == 0:
+        return audio
+    loud = np.flatnonzero(np.abs(audio) > level)
+    if len(loud) == 0:
+        return audio[:0]
+    keep = int(keep_s * VOICE_RATE)
+    return audio[max(0, loud[0] - keep): min(len(audio), loud[-1] + keep + 1)]
+
+
+def pause_after(sentence: str, rng=None, scale: float = 1.0) -> np.ndarray:
+    """The silence after a sentence: longer after a question or at the end of a passage, with a little variation."""
+    import random
+
+    end = sentence.rstrip()[-1:] if sentence.strip() else ""
+    seconds = PAUSES.get(end if end in PAUSES else "", PAUSES[""]) * scale
+    seconds *= (rng or random).uniform(0.88, 1.12)
+    return np.zeros(int(seconds * VOICE_RATE), np.float32)
+
+
 class Player:
     """One always-open output stream. Chunks of audio are queued; the sound card pulls them as it needs them."""
 
@@ -212,6 +238,13 @@ class Voice:
         """Speak text and return when finished."""
         self.say_stream(split_sentences(text), use_cache)
 
+    def shaped(self, audio: np.ndarray, sentence: str, gap_scale: float = 1.0) -> np.ndarray:
+        """Trimmed speech plus a natural pause after it (when rhythm is on in settings.yaml: voice.rhythm)."""
+        if not getattr(self.cfg, "rhythm", True) or len(audio) == 0:
+            return audio
+        body = trim_silence(audio)
+        return np.concatenate([body, pause_after(sentence, scale=float(getattr(self.cfg, "pause_scale", 1.0)) * gap_scale)])
+
     def say_stream(self, sentences, use_cache: bool = False):
         """Speak sentences as they arrive (from the language model, or the sentences of a briefing).
         Each is prepared while the one before is playing; the sound is one unbroken stream."""
@@ -227,7 +260,7 @@ class Voice:
                 for sentence in sentences:
                     if stop.is_set():
                         break
-                    audio = self.synth(sentence, use_cache)
+                    audio = self.shaped(self.synth(sentence, use_cache), sentence)
                     if len(audio):
                         ready.put(audio)
             finally:
@@ -267,10 +300,13 @@ class Voice:
             try:
                 for text, tag in passages:
                     first = True
-                    for sentence in split_sentences(text):
+                    parts = split_sentences(text)
+                    for i, sentence in enumerate(parts):
                         if stop.is_set():
                             return
-                        audio = self.synth(sentence, use_cache)
+                        last = i == len(parts) - 1                 # (a longer breath between passages)
+                        audio = self.shaped(self.synth(sentence, use_cache), sentence,
+                                            PAUSES["passage"] / PAUSES["."] if last else 1.0)
                         if len(audio):
                             ready.put((tag if first else None, first, audio))
                             first = False

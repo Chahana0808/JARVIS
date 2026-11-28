@@ -39,6 +39,8 @@ voice:
   name: bm_lewis          # other British voices: bm_george, bm_daniel, bm_fable
   speed: 1.0
   threads: 8
+  rhythm: true            # natural pauses: a short breath after each sentence, a little longer after a question or a passage
+  pause_scale: 1.0        # 1.0 = normal. 0.7 = brisker, 1.3 = more relaxed
 
 llm:
   model: "qwen3:4b-instruct-2507-q4_K_M"
@@ -64,8 +66,8 @@ home:
                           # it gives travel-time estimates. Leave empty and Maps uses your current location.
   country: IN             # two-letter country code, tried first when looking up place names (IN = India)
 
-speaker:                  # speaker verification: act only on your voice (python -m jarvis.speaker enroll, once)
-  enabled: true           # true = once your voiceprint exists, other voices are ignored. false = anyone may talk to him
+speaker:                  # speaker verification: act only on your voice. FUTURE SCOPE (C, 2026-11-28): "go to sleep" / space bar
+  enabled: false          # true = once your voiceprint exists, other voices are ignored. false = anyone may talk to him
   threshold: auto         # auto = the level worked out when you enrolled; or a number 0.2-0.7 (higher = stricter)
   min_speech_s: 1.0       # shorter sounds ("yes", "no") are always let through: too short to tell voices apart
 
