@@ -319,7 +319,7 @@ $("#news-box").addEventListener("click", (e) => {
 
 /* ------------------------------------------------------------------ the sheet in front */
 const WIDE = new Set(["digest", "deep", "news", "markets"]);       // sheets that are a whole window, not a card
-const SYS = new Set(["windows", "confirm", "status", "action", "explain", "wa_overview", "wa_messages", "wa_draft", "mail_draft"]);   // system-control sheets (system.js)
+const SYS = new Set(["windows", "confirm", "status", "action", "explain", "wa_overview", "wa_messages", "wa_draft", "mail_draft", "calendar"]);   // system-control sheets (system.js)
 function closeSheet() {
   clearTimeout(S.sheetTimer); clearTimeout(S.idleTimer);
   S.sheet = null; S.hover = false;
@@ -430,7 +430,22 @@ async function loadNews(topic) {
   try { renderNewsSmall(await getJson("/api/news" + (topic ? `?topic=${encodeURIComponent(topic)}` : ""))); }
   catch { $("#news-box").innerHTML = `<h2><i></i>Headlines</h2>${tabsHtml(S.topics, topic, "topic")}<div class="skeleton">The news feed isn't answering.</div>`; }
 }
-function refreshAll() { loadWeather(); loadMarkets(); loadNews(S.newsTopic || S.topics[0]); }
+// The calendar panel: her calendars merged, the next seven days (each day: up to three items, coloured by kind).
+async function loadCalendar() {
+  const box = $("#cal-week"); if (!box) return;
+  let d; try { d = await getJson("/api/calendar"); } catch { return; }
+  if (!d.configured) { box.innerHTML = `<div class="cal-empty">Connect your calendars: paste their private iCal addresses in config/local_calendar.yaml</div>`; return; }
+  $("#cal-src").textContent = (d.sources || []).join(" + ") || "next 7 days";
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  box.innerHTML = d.days.map(day => `<div class="cal-day${day.today ? " today" : ""}${day.items.length ? "" : " free"}">
+      <b>${day.dow}<span>${day.day}</span></b>
+      ${day.items.slice(0, 3).map(it => `<i class="k-${it.kind}" title="${esc(it.title)} · ${esc(it.cal)}">${it.time ? `<small>${it.time}</small>` : ""}${esc(it.title)}</i>`).join("")}
+      ${day.items.length > 3 ? `<em>+${day.items.length - 3} more</em>` : ""}${day.items.length ? "" : "<em>free</em>"}
+    </div>`).join("")
+    + (d.due && d.due.length ? `<div class="cal-due">DUE SOON · ${d.due.map(x => `${esc(x.title)} <span>${esc(x.day)}</span>`).join(" · ")}</div>` : "");
+}
+function refreshAll() { loadWeather(); loadMarkets(); loadNews(S.newsTopic || S.topics[0]); loadCalendar(); }
+setInterval(() => { if (!document.hidden) loadCalendar(); }, 10 * 60 * 1000);
 setInterval(() => { if (!document.hidden) { loadMarkets(); } }, 2 * 60 * 1000);
 setInterval(() => { if (!document.hidden) { loadWeather(); loadNews(S.newsTopic || S.topics[0]); } }, 10 * 60 * 1000);
 
@@ -475,6 +490,7 @@ function onEvent(ev) {
       else if (data.type === "wa_overview") openSheet("wa_overview", SystemSheets.wa_overview(data), 300000);
       else if (data.type === "wa_messages") openSheet("wa_messages", SystemSheets.wa_messages(data), 300000);
       else if (data.type === "wa_draft") openSheet("wa_draft", SystemSheets.wa_draft(data), 0);
+      else if (data.type === "calendar") { openSheet("calendar", SystemSheets.calendar(data), 300000); loadCalendar(); }
       else if (data.type === "mail_draft") openSheet("mail_draft", SystemSheets.mail_draft(data), 0);
       else if (data.type === "dismiss") closeSheet();
       break;

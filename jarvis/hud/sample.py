@@ -99,11 +99,28 @@ def markets() -> dict:
     return {"type": "markets", "asked": False, "indices": indices, "stocks": stocks, "mood": level, "summary": line}
 
 
+def calendar_week():
+    """A made-up week for the calendar panel (no real person's calendar)."""
+    from datetime import date, timedelta
+
+    plan = [[("10:00", "Physics lab", "class"), ("", "DBMS assignment due", "deadline"), ("16:30", "Doctor visit", "appointment")],
+            [("09:00", "Team stand-up", "meeting"), ("14:00", "ML quiz", "exam")], [("", "Sam's birthday", "birthday")],
+            [("11:00", "Project review", "meeting"), ("15:00", "Library", "task"), ("18:00", "Gym", "other"), ("20:00", "Call home", "task")],
+            [], [("", "Festival holiday", "festival")], [("10:00", "Brunch with friends", "other")]]
+    today = date.today()
+    days = [{"date": (today + timedelta(days=i)).isoformat(), "dow": (today + timedelta(days=i)).strftime("%a"), "day": (today + timedelta(days=i)).day,
+             "today": i == 0, "items": [{"time": t, "title": n, "kind": k, "cal": "University" if k in ("class", "deadline", "exam") else "Personal"}
+                                         for t, n, k in plan[i]]} for i in range(7)]
+    return {"configured": True, "days": days, "sources": ["University", "Personal"], "problems": [],
+            "due": [{"title": "DBMS assignment", "day": "today"}, {"title": "ML quiz", "day": "tomorrow"}]}
+
+
 def providers() -> dict:
     return {"weather": lambda place=None, **_: weather(place or "Vadodara"),
             "news": lambda topic=None, **_: news(topic),
             "digest": lambda **_: digest(),
-            "markets": lambda **_: markets()}
+            "markets": lambda **_: markets(),
+            "calendar": lambda **_: calendar_week()}
 
 
 def script(hud: Hud, loop: bool = True):

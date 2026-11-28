@@ -29,6 +29,7 @@ from .hud import window as hud_window
 from .skills import basics, chrome, folders, hands as hands_skill, markets, news, screen, timezones, travel, web
 from .skills import whatsapp as wa_skill
 from .engine_mail import MailMixin
+from .engine_calendar import CalendarMixin
 from .compose import parse_edit
 from .cloud import privacy_check
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
@@ -111,7 +112,7 @@ _UNFINISHED = re.compile(r"(?:\b(?:to|from|and|the|a|an|in|on|for|of|at|with|abo
                          r"how|what|if|search|open)\b|\.\.\.|â€¦|,)[\s.]*$", re.IGNORECASE)
 
 
-class Jarvis(MailMixin):
+class Jarvis(MailMixin, CalendarMixin):
     def __init__(self, source=None, dry_run: bool = False, mute: bool = False, log: bool = True,
                  cfg=None, quiet: bool = False):
         """source   where audio comes from (None = typed text only)
@@ -310,7 +311,7 @@ class Jarvis(MailMixin):
             return None
         if self.hud is None:
             self.hud = Hud(port=int(getattr(cfg, "port", 8765)), theme=str(getattr(cfg, "theme", "arc")),
-                           providers={**self.briefings.providers(), "stop": self._stop_from_screen},
+                           providers={**self.briefings.providers(), "stop": self._stop_from_screen, "calendar": self._calendar_week},
                            config={"home": self.home_city, "topics": self.briefings.topics,
                                    "user": getattr(self.persona, "user_name", "C"),
                                    "voice": str(getattr(self.cfg.voice, "name", "")),
@@ -791,6 +792,10 @@ class Jarvis(MailMixin):
             reply = p.line("guest_on" if p.guest_mode else "guest_off", address=False)
         elif cmd.intent == "cancel":
             reply, keep = p.line("cancel"), False
+        elif cmd.intent == "calendar":                     # her calendars, merged (Phase 7)
+            reply, result = self._calendar(cmd, text)
+            if result.pop("_spoken", False):
+                return reply, keep, result, then
         elif cmd.intent == "hud_theme":                    # the screen's look (Phase 7): CLASSIC, STARK, TRON, MISSION
             name = cmd.args.get("name", "next")
             self._to_hud("theme", {"name": name})
@@ -1149,6 +1154,8 @@ class Jarvis(MailMixin):
             return {"text_chars": len(str(cmd.args.get("text") or cmd.args.get("rest") or ""))}
         if cmd.intent == "wa_read":
             return {"mode": cmd.args.get("mode"), "named": bool(cmd.args.get("who"))}
+        if cmd.intent == "calendar":
+            return {"mode": cmd.args.get("mode"), "when": cmd.args.get("when"), "kinds": cmd.args.get("kinds")}
         if cmd.intent in ("compose", "compose_edit"):                  # never a name, address or the words of an email in the log
             return {"channel": cmd.args.get("channel"), "kind": cmd.args.get("kind"), "content_chars": len(str(cmd.args.get("content") or cmd.args.get("text") or ""))}
         return cmd.args

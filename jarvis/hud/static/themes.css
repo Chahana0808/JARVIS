@@ -300,3 +300,54 @@
 .stark-suit { width: 158px; left: 322px; }
 .stark-suit div { grid-template-columns: 62px 1fr 30px; }
 .log { -webkit-mask-image: linear-gradient(transparent, #000 16px); mask-image: linear-gradient(transparent, #000 16px); }
+
+/* ================================================================== the calendar panel: the next seven days, in every theme */
+.p-calendar > .in { display: flex; flex-direction: column; min-height: 0; }
+.p-calendar h2 { margin-bottom: 8px; }
+.cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; flex: 1; min-height: 0; }
+.cal-day { min-width: 0; padding: 5px 6px; border: 1px solid var(--line); background: rgba(255, 255, 255, .02); display: flex; flex-direction: column; gap: 3px; overflow: hidden; }
+.cal-day.today { border-color: var(--a); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--a) 60%, transparent), 0 0 12px color-mix(in srgb, var(--a) 25%, transparent); }
+.cal-day b { display: flex; justify-content: space-between; align-items: baseline; font: 600 9.5px var(--font-display); letter-spacing: .16em; color: var(--dim); text-transform: uppercase; }
+.cal-day b span { font-size: 14px; color: var(--hot); letter-spacing: .02em; }
+.cal-day.today b { color: var(--a); }
+.cal-day i { display: block; font-style: normal; font-size: 11px; line-height: 1.3; padding: 1px 5px; border-left: 2px solid var(--c, var(--a));
+  background: color-mix(in srgb, var(--c, var(--a)) 12%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.cal-day i small { font: 500 9.5px var(--font-mono); color: var(--dim); margin-right: 4px; }
+.cal-day em { font-style: normal; font-size: 9.5px; letter-spacing: .12em; color: var(--dim); text-transform: uppercase; }
+.cal-day.free em { margin-top: auto; opacity: .7; }
+.cal-due { grid-column: 1 / -1; font: 600 9.5px var(--font-display); letter-spacing: .14em; color: var(--avoid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-due span { color: var(--dim); }
+.cal-empty { grid-column: 1 / -1; font-size: 12px; color: var(--dim); letter-spacing: .06em; }
+.k-deadline, .k-exam { --c: var(--avoid); } .k-festival, .k-holiday { --c: var(--good); } .k-birthday { --c: var(--okay); }
+.k-meeting, .k-class { --c: var(--a); } .k-appointment { --c: var(--b); } .k-task { --c: var(--dim); } .k-other { --c: var(--text); }
+/* the full calendar sheet */
+.calx { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; max-height: 60vh; overflow-y: auto; margin-top: 10px; }
+.calx-day h3 { font: 600 12px var(--font-display); letter-spacing: .18em; color: var(--a); text-transform: uppercase; margin-bottom: 6px; }
+.calx-day h3 small { color: var(--dim); letter-spacing: .1em; margin-left: 6px; }
+.calx-item { display: grid; grid-template-columns: 82px 1fr auto; gap: 8px; padding: 5px 8px; margin-bottom: 4px; border-left: 3px solid var(--c, var(--a));
+  background: color-mix(in srgb, var(--c, var(--a)) 9%, transparent); font-size: 14px; align-items: baseline; }
+.calx-item .t { font: 500 11px var(--font-mono); color: var(--dim); } .calx-item .c { font-size: 10px; letter-spacing: .1em; color: var(--dim); text-transform: uppercase; }
+
+/* where it sits in each layout */
+:root[data-theme="arc"] .stage-grid { grid-template-rows: minmax(0, 1fr) auto; }
+:root[data-theme="arc"] .stage-grid > .col.left, :root[data-theme="arc"] .stage-grid > .col.right { grid-row: 1 / span 2; }
+:root[data-theme="arc"] .stage-grid > .col.centre { grid-row: 1; grid-column: 2; min-height: 0; }
+:root[data-theme="arc"] .p-calendar { grid-row: 2; grid-column: 2; }
+:root[data-theme="arc"] .orb-wrap { width: min(100%, 44vh, 380px); }
+:root[data-theme="arc"] .transcript { height: 92px; margin-top: 10px; }
+:root:not([data-theme="arc"]) .p-calendar { grid-area: cal; min-height: 0; }
+[data-theme="stark"] .stage-grid { grid-template-areas: "sys orb orb mkt" "wea orb orb news" "log cal cal news"; }
+[data-theme="tron"] .stage-grid { grid-template-columns: 1fr 1fr 1.15fr 1.15fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) 250px;
+  grid-template-areas: "log orb orb news" "wea orb orb news" "sys cal cal mkt"; }
+[data-theme="mission"] .stage-grid { grid-template-areas: "sys wea mkt mkt" "orb orb orb news" "log cal cal news"; }
+[data-theme="xmas"] .stage-grid { grid-template-areas: "sys orb news" "wea orb news" "log cal mkt"; }
+[data-theme="xmas"] .cal-day.today { border-color: var(--gold); }
+/* calendar fit fixes after the visual check */
+[data-theme="stark"] .stage-grid { grid-template-rows: min-content minmax(0, 1fr) 196px; }
+[data-theme="mission"] .stage-grid { grid-template-rows: 250px minmax(0, 1fr) 176px; }
+[data-theme="xmas"] .xmas-gifts { right: auto; left: 180px; transform: scale(.8); transform-origin: left bottom; }
+[data-theme="xmas"] .transcript { width: min(52%, 500px); }
+[data-theme="stark"] .stage-grid { grid-template-rows: 156px minmax(0, 1fr) 196px; }
+[data-theme="stark"] .p-weather { align-self: stretch; }
+[data-theme="mission"] .orb-wrap { width: min(60%, 34vh, 300px); }
+[data-theme="stark"] .stage-grid { grid-template-areas: "sys orb orb news" "wea orb orb news" "log cal cal mkt"; }

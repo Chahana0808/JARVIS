@@ -858,3 +858,25 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   of all five with their colours and a few words each. Voice: "switch to the christmas theme".
 * Fixed (all themes): in the activity log the time and the tag overlapped in the narrower theme fonts. The columns now size to their
   content; the top line fades instead of being cut.
+
+## 2026-11-28 (night): speaking rhythm, and her calendars merged into one
+
+* **Speaker verification: future scope** (C: "go to sleep" and the space bar cover background talk). The code stays, switched off
+  (`speaker.enabled: false`); the 26 MB model was never downloaded. **Voice change: not wanted** (she is happy with this voice).
+* **Speaking rhythm.** Sentences used to be joined with no breath and with whatever silence the voice engine left at their edges. Now
+  each sentence's own silence is trimmed and a short pause is added that suits its end (about 0.26 s after a full stop, 0.34 s after a
+  question, 0.48 s between passages), varied a little each time. `voice.rhythm` and `voice.pause_scale` in settings.yaml.
+* **Calendar** (`jarvis/skills/calendar.py`, `router_calendar.py`, `engine_calendar.py`). Her calendars (university, personal, and a
+  public festivals/holidays calendar) are read from each one's private iCal address in `config/local_calendar.yaml` (never committed;
+  copies cached in cache/calendar/), merged into one, read-only. Our own iCal reader: repeating events (weekly classes with skipped
+  dates, monthly by weekday, yearly birthdays including 29 February), time zones from the file, moved and cancelled events, events
+  sorted into kinds (deadline, exam, class, meeting, appointment, birthday, festival, holiday, task). Nothing goes to the online brain.
+  * "Tell me about my day": the all-day items (due today, birthdays, festivals), the timed ones with their times, the free stretches.
+  * "What's on my calendar this week / in December", "describe / analyse my calendar", "how busy am I this week": per-day lists, or
+    counts by kind, the busiest and the clear days, the holidays and festivals.
+  * "When do I have a holiday next week", "festivals this month" (the whole month is scanned, and how many days are occupied),
+    "any deadlines in the next 5 days", "any exams coming up", "whose birthday is this month"; none: the next one is named.
+  * "Am I free tomorrow afternoon": the free stretches in that part of the day.
+  * Every answer ends with a reminder of deadlines and exams in the next 5 days not already said.
+  * The screen: a CALENDAR panel (the next seven days, today highlighted, items coloured by kind, "due soon" below) in all five
+    themes, each in its own place; a calendar sheet with every day of the asked period.

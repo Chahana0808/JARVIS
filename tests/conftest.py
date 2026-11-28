@@ -35,3 +35,12 @@ def never_use_her_real_voiceprint(monkeypatch, tmp_path):
 
     monkeypatch.setattr(speaker, "PRINT_FILE", tmp_path / "no-voiceprint.npy")
     monkeypatch.setattr(speaker, "INFO_FILE", tmp_path / "no-voiceprint.json")
+
+
+@pytest.fixture(autouse=True)
+def never_read_her_real_calendars(monkeypatch):
+    """Her calendar addresses (config/local_calendar.yaml) are private: tests use made-up calendars only."""
+    from jarvis.skills import calendar
+
+    real = calendar.load_yaml
+    monkeypatch.setattr(calendar, "load_yaml", lambda name: {} if name == "local_calendar" else real(name))

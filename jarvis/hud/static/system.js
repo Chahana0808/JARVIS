@@ -110,5 +110,13 @@ const SystemSheets = (() => {
       <div class="say-row"><span class="say yes">say “yes”</span><span class="say no">say “no”</span><span class="say">“make it shorter”</span><span class="say">“also mention …”</span><span class="say">“open it in Gmail”</span><span class="say">“drop it”</span></div>`;
   }
 
-  return { windows, confirm, status, action, explain, wa_overview, wa_messages, wa_draft, mail_draft };
+  function calendar(d) {
+    const days = (d.days || []).map(day => `<div class="calx-day"><h3>${esc(day.label)} <small>${esc(day.date)}</small></h3>
+        ${day.items.map(it => `<div class="calx-item k-${it.kind}"><span class="t">${esc(it.time)}</span><span class="n">${esc(it.title)}</span><span class="c">${esc(it.cal)}</span></div>`).join("")}</div>`).join("");
+    const due = (d.due || []).length ? `<div class="sys-note warn"><b>Due soon:</b> ${(d.due).map(x => `${esc(x.title)} (${esc(x.day)})`).join(" · ")}</div>` : "";
+    return `<h1>${esc(d.title || "Calendar")}</h1><div class="sub">${esc(d.sub || "")}</div>${due}
+      <div class="calx">${days || `<div class="skeleton">Nothing in this period.</div>`}</div>`;
+  }
+
+  return { windows, confirm, status, action, explain, wa_overview, wa_messages, wa_draft, mail_draft, calendar };
 })();

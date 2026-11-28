@@ -672,6 +672,40 @@ lines:
   mail_opened:
     - "It's open in Gmail for you to look over. I haven't sent it. Say send it when you're happy."
     - "Open in Gmail, not sent. Tell me to send it, or what to change."
+  calendar_not_set:
+    - "Your calendars aren't connected yet. I've made a file for them, config slash local calendar dot yaml: paste each calendar's secret iCal address there and ask again."
+  calendar_unreachable:
+    - "I couldn't reach your calendars just now. Check the internet and try again."
+  cal_nothing:                 # {when}
+    - "Nothing on your calendar {when}. A clear run."
+    - "Your calendar is empty {when}."
+    - "Nothing scheduled {when}."
+  cal_day_intro:               # {when}, {count}
+    - "{when}, you have {count}:"
+    - "{when}: {count}."
+  cal_free:                    # {slots}
+    - "You're free {slots}."
+    - "Free time: {slots}."
+  cal_no_free:
+    - "Not much free time in between."
+  cal_free_when:               # {when}, {slots}
+    - "{when} you're free {slots}."
+  cal_busy:                    # {when}
+    - "No free stretch {when}, I'm afraid."
+  cal_range_intro:             # {when}, {count}
+    - "{count} things {when}."
+    - "Here's {when}, {count} items."
+  cal_describe_intro:          # {when}, {summary}
+    - "{when}: {summary}."
+    - "Looking at {when}, you have {summary}."
+  cal_kind_list:               # {kinds}, {when}
+    - "{kinds} {when}:"
+  cal_kind_none:               # {kinds}, {when}
+    - "No {kinds} {when}."
+  cal_reminder:                # {items}
+    - "Heads up: {items}."
+    - "Coming up soon: {items}."
+    - "And don't forget: {items}."
   theme_named:                 # {theme}
     - "{theme} it is."
     - "Switched to {theme}."

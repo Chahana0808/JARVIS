@@ -656,6 +656,11 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     if kind:
         return Command("farewell", {"kind": kind})
 
+    # Her calendar: "tell me about my day", "what's on my calendar this week", "festivals this month", "any deadlines soon"
+    from .router_calendar import parse as parse_calendar
+    if cal := parse_calendar(t):
+        return cal
+
     # Writing an email ("write an email to Sam about climate change"): before the topic words (weather, news...) can claim it
     if mail := parse_compose(t):
         if profile and not mail.args.get("profile"):
