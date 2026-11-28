@@ -536,3 +536,9 @@
 [data-theme="xmas"] .tab { border-color: rgba(255, 255, 255, .5); }
 [data-theme="xmas"] .panel { background: rgba(var(--tint), .5); }
 [data-theme="xmas"] .panel > .in { background: linear-gradient(165deg, rgba(var(--tint), .085), rgba(var(--tint), .035)); backdrop-filter: blur(3px) brightness(.72) saturate(1.2); -webkit-backdrop-filter: blur(3px) brightness(.72) saturate(1.2); }
+
+/* Christmas, her last two asks: no labels round the orb (the orb itself untouched); a small weather card (today only) just above the calendar */
+[data-theme="xmas"] .callout { display: none; }
+[data-theme="xmas"] .p-weather .w-strip { display: none; }
+[data-theme="xmas"] .p-weather .w-meta { margin-bottom: 0; }
+:root.has-bg[data-theme="xmas"] .p-weather { align-self: end; }

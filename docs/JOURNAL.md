@@ -918,3 +918,5 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   is its full size again. Lesson: never change the orb size or its column in this theme.
 * System sits small in the top-left corner; every panel is very light glass in its own festive colour (mint, gold, soft red, snow
   white, pine green, gingerbread) with a matching soft glow and heading colour.
+* Christmas: no WAKE / BRAIN / VOICE / LINK labels round the orb (the orb itself untouched); the weather panel is a small card (today
+  only) just above the calendar; "the weather for the next 5 days" still opens the full forecast sheet.
