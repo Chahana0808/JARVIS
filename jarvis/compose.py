@@ -22,6 +22,21 @@ def _norm(name: str) -> str:
     return re.sub(r"[^a-z0-9 ]+", "", re.sub(r"[._-]+", " ", str(name).lower())).strip()
 
 
+# A single letter in a contact's name ("C personal") is written down by the speech model as a word: "see personal", "jay college".
+_LETTER_SOUNDS = {"c": {"see", "sea", "cee", "si", "she"}, "j": {"jay", "jai", "jae"}, "k": {"kay", "kei"}, "a": {"ay", "eh"},
+                  "b": {"be", "bee"}, "d": {"dee"}, "e": {"ee"}, "g": {"gee", "jee"}, "p": {"pee", "pea"}, "t": {"tee", "tea"},
+                  "v": {"vee"}, "r": {"are", "arr"}, "m": {"em"}, "n": {"en"}, "s": {"es", "ess"}}
+# Words in a contact's name that are labels, not names ("C personal", "Sam work"): never treated as private names.
+GENERIC_WORDS = {"personal", "college", "work", "office", "official", "home", "school", "university", "uni", "job", "main", "old", "new",
+                 "gmail", "mail", "email", "outlook", "yahoo", "account", "id", "my", "me", "self", "family", "business", "team", "the",
+                 "mom", "mum", "dad", "papa", "mama", "bro", "sis", "boss", "manager", "hr", "admin", "support", "info", "contact"}
+
+
+def name_parts(name: str) -> set[str]:
+    """The parts of a contact's name that are really names (not single letters, not labels such as 'personal' or 'college')."""
+    return {part for part in _norm(name).split() if len(part) > 2 and part not in GENERIC_WORDS}
+
+
 class Contacts:
     """Her private contacts file, config/local_contacts.yaml:
           sam: sam@example.com                       (just an email address), or
@@ -49,6 +64,9 @@ class Contacts:
         want = _norm(spoken)
         if not want or not self.people:
             return "", None, []
+        letters = {tok for name in self.people for tok in name.split() if len(tok) == 1}
+        if letters:                                                  # "see amit" -> "c amit" when a contact's name has the letter C
+            want = " ".join(next((l for l in letters if tok in _LETTER_SOUNDS.get(l, ())), tok) for tok in want.split())
         scored: list[tuple[float, str]] = []
         for name in self.people:
             tokens = name.split()

@@ -171,9 +171,15 @@ class MailMixin:
     @staticmethod
     def _private_names(*extra: str) -> list[str]:
         """Names the online writer must never see: everyone in her contacts file, and the person the email is for."""
-        names = set(Contacts().names()) | {e for e in extra if e}
-        for name in list(names):
-            names.update(part for part in name.split() if len(part) > 2)
+        from .compose import name_parts
+
+        full = set(Contacts().names()) | {e for e in extra if e}
+        names: set[str] = set()
+        for name in full:
+            parts = name_parts(name)
+            names.update(parts)
+            if parts:                                               # "c amit": hide "c amit" and "amit"; "c personal": nothing to hide
+                names.add(name)
         return sorted(names)
 
     def _mail_read_back(self, draft: Draft, key: str):

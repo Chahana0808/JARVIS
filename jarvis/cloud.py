@@ -38,8 +38,10 @@ def _private_names() -> set[str]:
     """Names and places she keeps in her own private files: any of them in a question keeps it local."""
     names: set[str] = set()
     try:
+        from .compose import name_parts
+
         for who in (load_yaml("local_contacts") or {}):
-            names.update(part for part in str(who).lower().split() if len(part) > 2)
+            names.update(name_parts(str(who)))
         home = str(load_yaml("local_home").get("city") or "").lower()
         names.update(part for part in home.split() if len(part) > 2)
     except Exception:

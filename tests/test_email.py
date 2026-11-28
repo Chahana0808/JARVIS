@@ -524,3 +524,28 @@ def test_a_personal_email_topic_is_treated_as_her_notes_and_written_online(monke
 def test_a_real_closing_sentence_is_kept_but_a_sign_off_is_not():
     subject, body = clean_body("Subject: Leave\n\nI request leave.\n\nThank you for your understanding.\n\nKind regards,\n[Your Name]")
     assert body.endswith("Thank you for your understanding.") and "Kind regards" not in body
+
+
+# ------------------------------------------------------------------ contacts whose name starts with a letter ("C personal")
+LETTERED = {"c personal": "a@example.com", "c college": "b@example.com", "c amit": "d@example.com", "sam": "s@example.com"}
+
+
+@pytest.mark.parametrize("heard, who", [
+    ("c personal", "c personal"), ("see personal", "c personal"), ("sea personal", "c personal"), ("c. personal", "c personal"),
+    ("personal", "c personal"), ("see college", "c college"), ("she college", "c college"), ("c amit", "c amit"),
+    ("see amit", "c amit"), ("amit", "c amit"), ("sam", "sam"),
+])
+def test_names_with_a_letter_are_found_however_the_letter_is_written_down(heard, who):
+    assert Contacts(LETTERED).find(heard)[0] == who
+
+
+def test_the_letter_alone_asks_which_one():
+    name, _addr, others = Contacts(LETTERED).find("see")
+    assert {name, *others} == {"c personal", "c college", "c amit"}
+
+
+def test_labels_in_a_contact_name_are_not_private_names():
+    from jarvis.compose import name_parts
+
+    assert name_parts("c personal") == set() and name_parts("c college") == set() and name_parts("c amit") == {"amit"}
+    assert name_parts("rahul verma") == {"rahul", "verma"} and name_parts("sam work") == {"sam"}
