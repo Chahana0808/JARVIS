@@ -912,3 +912,9 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   pulses round every panel and on the headings. System is small, in the top-left corner above Santa; the tree, Santa, the cottages
   and the lake are uncovered; weather sits beside the orb under the moon; markets and headlines on the right; the calendar along the snow.
 * Stark: the weather panel now runs down to the activity panel (no gap); its forecast fills the lower part.
+
+### 2026-11-28 (evening, later still): Christmas orb restored, System top-left, light coloured glass
+* The orb had shrunk (its column was made narrower) and its labels crowded it: the layout of the version she liked is back, so the orb
+  is its full size again. Lesson: never change the orb size or its column in this theme.
+* System sits small in the top-left corner; every panel is very light glass in its own festive colour (mint, gold, soft red, snow
+  white, pine green, gingerbread) with a matching soft glow and heading colour.

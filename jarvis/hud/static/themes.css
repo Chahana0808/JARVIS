@@ -504,3 +504,35 @@
 [data-theme="stark"] .p-weather .w-strip { margin-top: auto; }
 [data-theme="stark"] .p-weather .w-day { padding: 22px 2px 20px; }
 [data-theme="stark"] .p-weather .w-day svg { width: 26px; height: 26px; }
+
+/* ================================================================== CHRISTMAS, fifth pass (C: the orb exactly as before; System top-left; very light coloured glass) */
+/* the layout of the version she liked, with System moved up into the top-left corner (the orb's column keeps its full width) */
+:root.has-bg[data-theme="xmas"] .stage-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 300px 330px;
+  grid-template-rows: 150px 170px minmax(0, 1fr) 220px; padding-top: 58px; gap: 16px;
+  grid-template-areas: "sys orb . mkt" ". orb wea mkt" ". orb wea news" "log cal cal news"; }
+:root.has-bg[data-theme="xmas"] .p-system { justify-self: start; align-self: start; width: 320px; margin-top: -14px; }
+:root.has-bg[data-theme="xmas"] .p-weather { align-self: start; }
+:root.has-bg[data-theme="xmas"] .p-log { justify-self: start; width: min(100%, 360px); }
+:root.has-bg[data-theme="xmas"] .orb-wrap { width: min(100%, 44vh, 360px); }        /* (exactly as in the version she liked) */
+:root.has-bg[data-theme="xmas"] .transcript { width: 100%; align-self: center; }
+
+/* very light glass, a different festive colour on each panel, just enough to read */
+[data-theme="xmas"] .panel { --tint: 255, 250, 235; padding: 1.5px; border-radius: 16px; background: rgba(var(--tint), .65);
+  box-shadow: 0 0 8px 1px rgba(var(--tint), .7), 0 0 22px 4px rgba(var(--tint), .28), 0 8px 24px rgba(10, 20, 50, .25); animation: tint-glow 4s ease-in-out infinite; }
+@keyframes tint-glow { 50% { box-shadow: 0 0 12px 2px rgba(var(--tint), .9), 0 0 32px 8px rgba(var(--tint), .38), 0 8px 24px rgba(10, 20, 50, .25); } }
+[data-theme="xmas"] .panel > .in { border-radius: 14.5px; background: linear-gradient(165deg, rgba(var(--tint), .16), rgba(var(--tint), .07));
+  backdrop-filter: blur(3px) brightness(.74) saturate(1.3); -webkit-backdrop-filter: blur(3px) brightness(.74) saturate(1.3); }
+[data-theme="xmas"] .p-system   { --tint: 120, 230, 160; }   /* mint green */
+[data-theme="xmas"] .p-weather  { --tint: 255, 214, 110; }   /* warm gold */
+[data-theme="xmas"] .p-markets  { --tint: 255, 120, 120; }   /* soft red */
+[data-theme="xmas"] .p-news     { --tint: 240, 246, 255; }   /* snow white */
+[data-theme="xmas"] .p-calendar { --tint: 70, 190, 120; }    /* pine green */
+[data-theme="xmas"] .p-log      { --tint: 255, 190, 120; }   /* gingerbread */
+[data-theme="xmas"] .panel h2 { color: rgb(var(--tint)); text-shadow: 0 0 8px rgba(var(--tint), .9), 0 0 18px rgba(var(--tint), .5), 0 1px 2px rgba(0, 0, 0, .7); }
+[data-theme="xmas"] .p-news h2 { color: #fff; }
+[data-theme="xmas"] .panel h2 em { color: #fff; }
+[data-theme="xmas"] .cal-day, [data-theme="xmas"] .w-day, [data-theme="xmas"] .m-card { background: rgba(var(--tint), .08); border-color: rgba(var(--tint), .5); box-shadow: none; }
+[data-theme="xmas"] .cal-day.today { border-color: rgb(var(--tint)); box-shadow: 0 0 10px rgba(var(--tint), .8); }
+[data-theme="xmas"] .tab { border-color: rgba(255, 255, 255, .5); }
+[data-theme="xmas"] .panel { background: rgba(var(--tint), .5); }
+[data-theme="xmas"] .panel > .in { background: linear-gradient(165deg, rgba(var(--tint), .085), rgba(var(--tint), .035)); backdrop-filter: blur(3px) brightness(.72) saturate(1.2); -webkit-backdrop-filter: blur(3px) brightness(.72) saturate(1.2); }
