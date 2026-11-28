@@ -26,3 +26,12 @@ def never_read_her_private_email_settings(monkeypatch):
 
     real = engine_mail.load_yaml
     monkeypatch.setattr(engine_mail, "load_yaml", lambda name: {} if name == "local_email" else real(name))
+
+
+@pytest.fixture(autouse=True)
+def never_use_her_real_voiceprint(monkeypatch, tmp_path):
+    """Her voiceprint (data/voiceprint.npy) is private and personal: tests never load it."""
+    from jarvis import speaker
+
+    monkeypatch.setattr(speaker, "PRINT_FILE", tmp_path / "no-voiceprint.npy")
+    monkeypatch.setattr(speaker, "INFO_FILE", tmp_path / "no-voiceprint.json")

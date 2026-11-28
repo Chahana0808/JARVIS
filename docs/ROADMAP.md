@@ -1,6 +1,6 @@
 ﻿# JARVIS roadmap
 
-Updated 2026-11-25. Phases 0 to 4 are done and merged into `main` (C accepted Phases 3 and 4 after her live test). Phase 5 (college portal) is set aside as future scope. **Phase 6 parts 1 and 3 (screen understanding, WhatsApp) were accepted by C on 2026-11-25 and merged into `main`; email (part 2) is being designed on branch `phase-6-email`.** The hybrid local/cloud brain was evaluated and she said not now.
+Updated 2026-11-28. Phases 0 to 4 and Phase 6 are done and merged into `main` (Phase 6 email and the shared message writer merged 2026-11-28). Phase 5 (college portal) is set aside as future scope. **Phase 7 (polish) is in progress on branch `phase-7`.** The online brain (DeepSeek, behind a privacy gate) is in use for chat and email writing since 2026-11-25.
 Everything here is local-only and free. "Needs yes" = needs C's approval first (installs,
 downloads, or actions that change things).
 
@@ -12,8 +12,8 @@ downloads, or actions that change things).
 | 3 | Visual briefings: news, markets, weather, as a moving JARVIS-style screen (`docs/UI_DESIGN_BRIEF.md`) | Done (live-tested and accepted 2026-11-13: "doing pretty good, much better than before") |
 | 4 | System control: what is open, close apps (confirmation, a warning when a task is running, only the terminal and the JARVIS screen protected), laptop status, read-only settings (internet, Wi-Fi, energy saver, hotspot, night light), Bluetooth, volume, lock only, folders in File Explorer, "stop" by meaning and "continue" | Done and accepted 2026-11-13. Left over from Phase 4: Calculator keypresses; shut down / restart / brightness; her re-test of "stop" at a normal volume (`docs/PHASE4_CHECKLIST.md`) |
 | 5 | College portal: login, attendance, marks, timetable, holidays | **Set aside by C on 2026-11-14 (future scope).** Nothing is installed or stored for it. Notes for later: the login page is a plain form with no CAPTCHA (an OTP step can appear on re-login); the menu on the profile page lists every page address |
-| 6 | Eyes and hands: understanding the screen; WhatsApp; email drafts | **Parts 1 and 3 ACCEPTED and merged 2026-11-25.** Part 1 (understanding the screen) built 2026-11-14 and reworked 2026-11-24** after her first live test (right window, interpretation instead of reading words, offer to explain). **Part 3 (WhatsApp: unread overview, read, reply with confirmation, send only after her yes) built 2026-11-24 at her request**, before email. Both on branch `phase-6-screen-reading`, waiting for C's live test (`docs/PHASE6_CHECKLIST.md`). Next: email drafts (part 2), after her test |
-| 7 | Polish: orb HUD, auto-start, calendar, speaker verification, voice choice | |
+| 6 | Eyes and hands: understanding the screen; WhatsApp; email | **Done, merged 2026-11-28.** Screen understanding, WhatsApp (overview, read, reply, written messages), email (Gmail in her chosen profile, contacts file, DeepSeek-written drafts with names hidden, edits with memory, send after her yes), standby ("go to sleep" / space bar). Telegram: future scope |
+| 7 | Polish: Claude/ChatGPT in the right profile, auto-start, speaker verification, screen themes and the technical J, voice delivery, calendar | **In progress (branch `phase-7`).** Done: Claude/ChatGPT profiles, auto-start (on), themes (Classic, Stark, Tron, Mission; violet removed), speaker verification code (needs the 26 MB voice model and her enrolment). Later: calendar (she said later), voice change (she said not now), delivery polish |
 
 ## Phase 3 feedback (C, 2026-11-13 evening) and where each item went
 

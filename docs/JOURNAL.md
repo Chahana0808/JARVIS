@@ -832,3 +832,9 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   grid), MISSION (a flat control-room console, amber headings, Cascadia Mono). Switch with the round button (its name is shown
   beside it) or "switch to the stark theme" / "next theme". Previews (made-up data): `design/theme-previews/`.
 * Tests never read her private name file (`config/local_email.yaml`) either.
+* **Speaker verification (code ready, model not yet downloaded).** `jarvis/speaker.py`: Kaldi-style filterbanks in numpy, the WeSpeaker
+  ResNet34 voice model (26 MB, onnxruntime, local) turns speech into a voiceprint; `python -m jarvis.speaker enroll` records six
+  sentences once and saves her voiceprint and a fitted threshold in `data/` (private). Then a command in another voice is ignored
+  (`[speaker] not your voice (match 0.21, needs 0.40): ignored`); in the follow-up window he keeps listening for her, and stops the
+  window after three other voices in a row. Sounds under a second ("yes", "no") always pass. Until the model and her voiceprint
+  exist, everyone passes, as before. The model download was refused by this session's permission check, so it waits for her.

@@ -64,6 +64,11 @@ home:
                           # it gives travel-time estimates. Leave empty and Maps uses your current location.
   country: IN             # two-letter country code, tried first when looking up place names (IN = India)
 
+speaker:                  # speaker verification: act only on your voice (python -m jarvis.speaker enroll, once)
+  enabled: true           # true = once your voiceprint exists, other voices are ignored. false = anyone may talk to him
+  threshold: auto         # auto = the level worked out when you enrolled; or a number 0.2-0.7 (higher = stricter)
+  min_speech_s: 1.0       # shorter sounds ("yes", "no") are always let through: too short to tell voices apart
+
 startup:                  # starting with Windows ("start with Windows" / "don't start with Windows")
   delay_s: 20             # after signing in, wait this long before starting (the microphone and network get ready)
 

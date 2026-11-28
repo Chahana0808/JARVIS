@@ -135,6 +135,7 @@ class Jarvis(MailMixin):
         self.barge_vad = None                           # a second voice detector, for hearing "stop" while he talks
         self._barge = None
         self._barge_depth = 0
+        self._speaker = None                            # her voiceprint check (speaker.py), loaded when listening starts
         self.standby = False                            # "go to sleep" / space bar: only "Hey Jarvis" wakes him (see standby.py)
         self._sleep_now = threading.Event()             # set the moment she asks: listening and the follow-up window stop
         self._awake = False                             # listening, thinking or talking (the space bar only counts then)
@@ -253,6 +254,25 @@ class Jarvis(MailMixin):
         self._sleep_now.clear()
         if self.wake is not None:
             self.wake.strict = False
+
+    def _her_voice(self, rec) -> bool:
+        """Speaker verification: True if this recording is her voice (or the check is not set up, or it is too short to tell)."""
+        if self._speaker is None:
+            from .speaker import SpeakerCheck
+
+            try:
+                self._speaker = SpeakerCheck(getattr(self.cfg, "speaker", None))
+            except Exception:
+                self._speaker = SpeakerCheck(type("off", (), {"enabled": False})())
+        if rec is None or not self._speaker.ready:
+            return True
+        try:
+            ok = self._speaker.is_her(rec.audio, getattr(rec, "speech_s", None))
+        except Exception:
+            return True
+        if not ok:
+            self.emit("speaker", f"not your voice (match {self._speaker.last_score:.2f}, needs {self._speaker.threshold:.2f}): ignored")
+        return ok
 
     def _space_pressed(self):
         """The space bar while he is awake: stop talking, stop listening, standby."""
@@ -2248,6 +2268,9 @@ class Jarvis(MailMixin):
                     audio = self.wake.spoken_audio
                     self.vad_gain = gain_for(audio)
                     rec = Recording(audio, len(audio) / 16000)
+                    if not self._her_voice(rec):                    # someone else said "Jarvis": not for me
+                        self._after_speaking()
+                        continue
                     if self.wake.spoken_rest:                       # "Jarvis, open Spotify": a command came with it
                         better = router.spoken_wake(self._transcribe(audio), self.wake.short_names)
                         text = better[1] if better and better[1] else self.wake.spoken_rest
@@ -2258,6 +2281,10 @@ class Jarvis(MailMixin):
                     self.vad_gain = gain_for(wake_audio)
                     rec = record_command(self.source, self.vad, listen, start_timeout_s=0,
                                          pre_audio=wake_audio, gain=self.vad_gain, cancel=cancel)
+                    if rec is not None and rec.speech_s >= 0.32 and not self._her_voice(rec):
+                        self._after_speaking()
+                        self.emit("sleeping", "not your voice")
+                        continue
                     if rec is not None and rec.speech_s >= 0.32:    # you kept talking after the wake word
                         text = router.strip_heard_wake(self._transcribe(rec.audio))
                         words = router.clean(text).split()
@@ -2273,6 +2300,10 @@ class Jarvis(MailMixin):
                                          start_timeout_s=listen.start_timeout_s, cancel=cancel)
                     text = self._transcribe(rec.audio) if rec else ""
                     rec, text = self._extend_if_unfinished(rec, text)
+                    if rec is not None and not self._her_voice(rec):
+                        self._after_speaking()
+                        self.emit("sleeping", "not your voice")
+                        continue
                     if rec is None or router.is_noise(text) or cancel():
                         self._after_speaking()
                         self.emit("standby" if self.standby else "sleeping", "not listening" if self.standby else "heard nothing")
@@ -2290,6 +2321,14 @@ class Jarvis(MailMixin):
                                          start_timeout_s=listen.follow_up_s, cancel=cancel)
                     if rec is None or cancel():
                         break
+                    if not self._her_voice(rec):                    # background talk in the follow-up window: ignore it
+                        ignored = getattr(self, "_ignored_in_row", 0) + 1
+                        self._ignored_in_row = ignored
+                        if ignored >= 3:                            # (a room full of other voices: stop the window)
+                            self._ignored_in_row = 0
+                            break
+                        continue
+                    self._ignored_in_row = 0
                     text = self._transcribe(rec.audio)
                     rec, text = self._extend_if_unfinished(rec, text)
                     if router.is_noise(text):
