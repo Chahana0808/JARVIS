@@ -71,7 +71,11 @@ def _start(args, Jarvis):
     def screen(jarvis):
         if args.hud:
             # (at sign-in the screen is started but not opened: it comes forward only when she asks, "show me your screen")
-            address = jarvis.start_hud(open_window=not (args.no_window or args.startup), front=not args.startup)
+            from .settings import load_settings
+
+            # At sign-in the screen opens only if startup.open_screen is true (then behind other windows); otherwise "show yourself"
+            opens_at_start = bool(getattr(getattr(load_settings(), "startup", None), "open_screen", False))
+            address = jarvis.start_hud(open_window=not args.no_window and (not args.startup or opens_at_start), front=not args.startup)
             print(f"[screen] {address}" if address else "[screen] switched off in config/settings.yaml")
 
     if args.text or args.type:

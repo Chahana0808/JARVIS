@@ -473,6 +473,14 @@ class Jarvis(MailMixin, CalendarMixin):
                 heard, heard_by, cmd = careful, "careful", second
                 cmd.source = "careful"
 
+        # Right after "I couldn't find X", just the app's name ("Visual Studio Code.") means: open it (it was going to chat, where the
+        # online brain said "opening it" without opening anything).
+        if cmd is None and time.monotonic() - getattr(self, "_open_missed", 0.0) < 60:
+            name = router.clean(heard, follow_up).strip(" .")
+            if name and len(name.split()) <= 5 and find_all(name, self.apps):
+                cmd = Command("open_apps", {"names": [name]}, source="rules")
+                self._open_missed = 0.0
+
         # Fast path: a plain question or small talk goes straight to conversation (no second opinion, no classifier).
         if cmd is None and router.looks_like_chat(heard):
             cmd = Command("chat", source="fast")
@@ -666,6 +674,7 @@ class Jarvis(MailMixin, CalendarMixin):
                 result.update(extra or {})
             else:
                 reply = self._open_reply(opened, missing, bool(names))
+                self._open_missed = time.monotonic() if missing and not opened else 0.0   # (the next words may just be the app's name)
                 if then and opened and re.match(r"^(?:search|look up|find|google)\b", then):
                     # "open WhatsApp and search <a contact>": searching inside another app means typing
                     # into it, which JARVIS can't do yet. Say so instead of searching Google.

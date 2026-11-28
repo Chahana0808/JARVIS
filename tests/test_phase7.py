@@ -197,3 +197,30 @@ def test_her_own_backdrop_picture_is_served_only_from_her_private_folder(tmp_pat
         assert get("/bg/..%2F..%2Fsecret")[0] == 404 and get("/bg/XMAS")[0] == 404
     finally:
         hud.stop()
+
+
+# ------------------------------------------------------------------ her first auto-start (2026-11-29)
+@pytest.mark.parametrize("heard", ["open vision studio coach", "open vision studio code", "open visual studio coach", "open visual studio"])
+def test_misheard_visual_studio_code_still_opens_it(jarvis, heard):
+    jarvis.handle(heard)
+    said = " ".join(d for s, d in jarvis.events if s == "jarvis")
+    assert "Visual Studio Code" in said and "couldn't find" not in said
+
+
+def test_after_a_failed_open_the_bare_app_name_opens_it(jarvis):
+    jarvis.handle("open blorptastic app")
+    jarvis.events.clear()
+    jarvis.handle("Visual Studio Code.", follow_up=True)
+    assert ("understood", "open_apps {'names': ['visual studio code']} (via rules)") in jarvis.events
+
+
+def test_a_bare_app_name_out_of_the_blue_is_not_opened(jarvis):
+    jarvis.brain.chat = lambda text, name=None, now="": iter(["Quite."])
+    jarvis.handle("notepad")
+    assert not any(s == "understood" and d.startswith("open_apps") for s, d in jarvis.events)
+
+
+def test_the_online_brain_is_told_it_cannot_do_things():
+    from jarvis.llm import _CLOUD_RULE
+
+    assert "never say you are opening" in _CLOUD_RULE

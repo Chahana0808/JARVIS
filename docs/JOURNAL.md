@@ -920,3 +920,9 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   white, pine green, gingerbread) with a matching soft glow and heading colour.
 * Christmas: no WAKE / BRAIN / VOICE / LINK labels round the orb (the orb itself untouched); the weather panel is a small card (today
   only) just above the calendar; "the weather for the next 5 days" still opens the full forecast sheet.
+
+### 2026-11-29: her first start with Windows
+* The screen not opening at sign-in was by design (it opens only when asked). New setting `startup.open_screen` (false by default).
+* "Open vision studio coach" was a mishearing: aliases added. After a failed open, just the app name opens it (it went to chat, where the
+  online brain said "opening it" without opening anything); the online brain is now told it cannot do things and to say so.
+* Auto-start does not change hearing: the same program, models and microphone; the first wake was other talk in the room.

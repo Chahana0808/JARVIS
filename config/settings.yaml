@@ -72,7 +72,8 @@ speaker:                  # speaker verification: act only on your voice. FUTURE
   min_speech_s: 1.0       # shorter sounds ("yes", "no") are always let through: too short to tell voices apart
 
 startup:                  # starting with Windows ("start with Windows" / "don't start with Windows")
-  delay_s: 20             # after signing in, wait this long before starting (the microphone and network get ready)
+  open_screen: false      # true = the JARVIS screen also opens by itself at sign-in. false = it is ready; "show yourself" opens it
+  delay_s: 20            # after signing in, wait this long before starting (the microphone and network get ready)
 
 hud:                      # the JARVIS screen: an animated page in its own window
   enabled: true

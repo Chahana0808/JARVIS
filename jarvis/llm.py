@@ -233,7 +233,9 @@ def sentences_from(chunks, limit: int = 2):
 
 _CLOUD_RULE = ("The request comes from speech recognition, so a word may be capitalised oddly or slightly misheard. NEVER ask a "
                "clarifying question and never ask for context: pick the most common meaning and answer it directly, in the same "
-               "one or two short spoken sentences.")
+               "one or two short spoken sentences. You cannot DO anything from this conversation (open apps, send messages, change "
+               "settings): never say you are opening, sending or doing something. If asked to, say in a few words to ask JARVIS "
+               "directly, for example 'say: open Visual Studio Code'.")
 
 
 _FACTS_RULE = (
