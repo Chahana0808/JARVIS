@@ -21,6 +21,8 @@ listen:
   start_timeout_s: 6      # after "Yes, C?", how long to wait for you to start speaking
   end_silence_s: 0.7      # this much silence means you have finished
   max_seconds: 12         # longest single command
+  dictation_wait_s: 2.5   # while you dictate an email or a message, a pause shorter than this does not end it
+  space_to_sleep: true    # the space bar puts him to sleep at once while he is listening or talking (only "Hey Jarvis" wakes him)
   follow_up_s: 8          # after a reply, keep listening this long WITHOUT a wake word (0 = off)
   vad_threshold: 0.5      # how sure the voice detector must be that a sound is speech
 
@@ -51,6 +53,8 @@ llm:
   cloud:
     enabled: true
     model: deepseek-chat
+    email_text: true      # your own words for an EMAIL (a leave request, reasons...) are written up by DeepSeek too. Names, email
+                          # addresses and phone numbers are replaced by placeholders before sending. false = such emails stay local.
     max_reply_sentences: 6   # online answers may be a real explanation (about 40 seconds spoken at most)
     max_tokens: 260
     timeout_s: 8         # if it has not answered by then, the local model answers instead

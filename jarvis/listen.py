@@ -43,7 +43,7 @@ def gain_for(audio: np.ndarray) -> float:
 
 
 def record_command(source, vad, cfg, start_timeout_s: float, pre_audio: np.ndarray | None = None,
-                   gain: float = 1.0) -> Recording | None:
+                   gain: float = 1.0, cancel=None) -> Recording | None:
     """Record until you stop speaking. Returns None if nobody spoke.
 
     source           where audio comes from (microphone or test files)
@@ -67,6 +67,8 @@ def record_command(source, vad, cfg, start_timeout_s: float, pre_audio: np.ndarr
     speech_s = 0.0
 
     while True:
+        if cancel is not None and cancel():  # "go to sleep" / the space bar: stop listening at once
+            return None
         frame = source.read()
         if frame is None:
             if source.finished:            # test files ran out

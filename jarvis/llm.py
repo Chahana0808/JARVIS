@@ -236,6 +236,53 @@ _CLOUD_RULE = ("The request comes from speech recognition, so a word may be capi
                "one or two short spoken sentences.")
 
 
+_FACTS_RULE = (
+    "Today's date is {today}. Your own knowledge may be out of date. For anything recent, dated or specific (events, numbers, prices, "
+    "product names, upcoming dates) use ONLY the facts supplied under 'Facts' in the request; if there are none, stay general and "
+    "NEVER state a specific recent date or event. Never present a date before today as upcoming. Do not invent anything. This is "
+    "sent in the sender's own name: share the information itself, and NEVER invent personal anecdotes, conversations, articles "
+    "'a friend sent', meetings, feelings or experiences of the sender.")
+
+
+def _topic_system(chat: bool, depth: str, today: str) -> str:
+    """The instructions for writing a message from a general subject. depth 'long' = she asked for plenty of information."""
+    if chat:
+        size = "five to eight sentences (150 to 220 words)" if depth == "long" else "four to five sentences (70 to 110 words)"
+        what = ("You write a WhatsApp message for the user to send to a friend or colleague. " + size + ", friendly, clear and natural, "
+                "informative and specific: real substance, a concrete example, one thought-provoking point at the end. Plain text only: "
+                "no greeting line, no sign-off, no subject, no markdown, no bullet points, no emojis. Reply with the message only. ")
+    else:
+        size = ("Be thorough and comprehensive: cover the subject in depth, as many paragraphs as it needs"
+                if depth == "long" else "Cover the subject properly and completely, as many paragraphs as it needs")
+        what = ("You write the body of a formal email for a busy professional. " + size + " (there is no word limit, but never pad "
+                "or repeat yourself). Plain, formal sentences, informative and specific, with concrete points and examples. No markdown, "
+                "no bullet points, no greeting and no sign-off (those are added later). Begin with one line 'Subject: ' and a subject "
+                "of at most ten words, then a blank line, then the body. ")
+    return what + _FACTS_RULE.format(today=today)
+
+
+_MAIL_TEXT_SYSTEM = (
+    "You write a complete, properly formal email from the sender's own notes (they are dictated, so they may be informal or out of "
+    "order). Include EVERY point, reason, date, duration, number and request they gave, accurately, and nothing they did not give: "
+    "never invent dates, names, reasons, promises or details. Structure it the way a professional would: the purpose first, then the "
+    "details and reasons, then any practical arrangements the notes mention, then a courteous closing line (for example thanking the "
+    "reader for their consideration). Formal, polite, clear language. Length follows the content: as long as needed to cover every "
+    "point well, with no word limit and no padding. Words in square brackets such as [PERSON_1] or [EMAIL_1] stand for real names and "
+    "addresses: keep them exactly as written. No markdown, no greeting and no sign-off (those are added later). Today's date is "
+    "{today}. Begin with one line 'Subject: ' and a clear subject of at most ten words, then a blank line, then the body.")
+_MAIL_REVISE_SYSTEM = (
+    "You are editing a formal email you drafted for the sender. You are given their original request, every change they already "
+    "asked for (in order), and the current email. Apply the NEW change exactly. Keep every earlier point and every earlier change "
+    "unless the new change says otherwise; do not drop facts, do not invent facts, dates or details. Words in square brackets such "
+    "as [PERSON_1] stand for real names: keep them exactly. Keep the formal tone. Length: when the change asks for a shorter or longer email, you MUST meet the word target it gives "
+    "(count the words); otherwise keep about the same length. If the change affects the "
+    "subject, write a better subject. Reply with one line 'Subject: ...', a blank line, then the full new body: plain paragraphs, "
+    "no markdown, no greeting, no sign-off.")
+
+
+_CHAT_REVISE_SYSTEM = (
+    "You edit a WhatsApp message. Apply exactly the change asked, keep the rest, keep it friendly and short. Invent no facts. "
+    "Reply with the full new message only: plain text on one paragraph, no quotes, no greeting line, no sign-off.")
 _BREVITY = re.compile(r"Everything you say is read aloud.*?no URLs\.", re.S)
 _CLOUD_LENGTH = ("Everything you say is read aloud, so write plain spoken sentences: no lists, no markdown, no emojis, no URLs. "
                  "For a simple factual question answer in one or two sentences. When asked to explain, elaborate, or why/how something "
@@ -390,6 +437,138 @@ class Brain:
                "example": str(data.get("example", "")).strip()[:400], "takeaway": clean_for_speech(str(data.get("takeaway", ""))).strip()}
         return out if out["definition"] else {}
 
+    # ---- writing a message (email now; other channels later). The online brain may write only from a bare general topic.
+    def _generate(self, system: str, user: str, online: bool, local_tokens: int, online_tokens: int = 420) -> tuple[str, str]:
+        """(text, 'online' | 'local'). online=True means the privacy check has already passed for exactly this text."""
+        if online and not self.cloud.usable():
+            try:
+                text = self.cloud.complete([{"role": "system", "content": system}, {"role": "user", "content": user}],
+                                           online_tokens, timeout=25)
+                if text.strip():
+                    return text, "online"
+            except Exception as exc:
+                self.cloud.failed_at = time.monotonic() or 1e-9
+                self.cloud.last_reason = f"online brain failed ({type(exc).__name__}); used the local one"
+        try:
+            import ollama
+
+            self.ensure_server()
+            reply = ollama.chat(model=self.cfg.model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                                options={"temperature": 0.5, "num_ctx": 2048, "num_predict": local_tokens}, keep_alive=self.cfg.keep_alive)
+            return str(reply["message"]["content"]).strip(), "local"
+        except Exception as exc:
+            self._server_ok = False
+            raise BrainOffline(str(exc)) from exc
+
+    def write_message(self, kind: str, instruction: str, channel: str = "email", depth: str = "normal", names=()) -> dict:
+        """{'subject', 'body', 'source', 'cloud_safe'}. kind 'topic': written from a general subject, by the online brain when the
+        subject passes the privacy check (only the bare subject is sent: never a name, address or her own words). kind 'text': her own
+        words made formal, always on this laptop."""
+        from datetime import datetime
+
+        from .compose import clean_body
+        from .skills import research
+
+        chat = channel != "email"                          # a chat message (WhatsApp...): friendly, no subject, no greeting
+        long = depth == "long"
+        if kind == "topic" and not chat and privacy_check(instruction) and self.email_online():
+            kind = "text"                                  # "about my leave from 2 to 4 December": her own notes, not a general subject
+        if kind == "topic":
+            online = not privacy_check(instruction)
+            system = _topic_system(chat, depth, datetime.now().strftime("%A %d %B %Y"))
+            user = f"Subject to write about: {instruction}"
+            if online:                                     # only a bare, general subject: look up background facts and headlines
+                try:
+                    facts = research.gather(instruction)
+                except Exception:
+                    facts = ""
+                user += f"\n\nFacts (use only these for anything recent or specific):\n{facts}" if facts else \
+                    "\n\nFacts: none available, so stay general and do not state any recent dates or events."
+        else:
+            # Her own words for an EMAIL (a leave request, a reason, an update) go to the online brain when she has allowed it
+            # (llm.cloud.email_text), with every name, email address and phone number replaced by a placeholder first.
+            online = not chat and self.email_online()
+            system = _MAIL_TEXT_SYSTEM.replace("{today}", datetime.now().strftime("%A %d %B %Y"))
+            user = f"The sender's notes: {instruction}"
+        from .compose import redact, restore
+
+        mapping: dict = {}
+        if online and kind == "text":
+            user, mapping = redact(user, names)
+        local_tokens = ((190 if long else 130) if chat else (480 if long else 360)) if kind == "topic" else 360
+        text, source = self._generate(system, user, online, local_tokens=local_tokens,
+                                      online_tokens=(420 if long else 260) if chat else 2000)
+        text = restore(text, mapping)
+        subject, body = clean_body(text)
+        if not body:
+            body = text.strip()
+        if chat:
+            return {"subject": "", "body": " ".join(body.split()), "source": source, "cloud_safe": kind == "topic" and online}
+        if not subject:
+            subject = self.subject_for(body, instruction)
+        return {"subject": subject, "body": body, "source": source, "cloud_safe": kind == "topic" and online}
+
+    def subject_for(self, body: str, fallback: str = "") -> str:
+        """A short subject line (the local model; the plain topic if it has nothing)."""
+        try:
+            text, _ = self._generate("Write a short email subject line (at most 8 words, no quotes, no full stop) for this email. Reply "
+                                     "with the subject only.", body[:600], online=False, local_tokens=20)
+            subject = re.sub(r"^\W*subject\W*[:\-]?\s*", "", text.splitlines()[0] if text.splitlines() else "", flags=re.I).strip(" \"'.")
+        except BrainOffline:
+            subject = ""
+        if not subject or len(subject.split()) > 12:
+            words = (fallback or body).split()[:8]
+            subject = " ".join(words).strip(" .,").capitalize()
+        return subject
+
+    def rewrite_subject(self, subject: str, body: str, how: str = "", names=()) -> str:
+        """A new subject line that fits the email ("make it shorter and to the point"): never her words pasted in as the subject."""
+        from .compose import redact, restore
+
+        online = self.email_online()
+        user = f"Current subject: {subject}\n\nEmail body:\n{body}\n\nWhat the sender wants for the subject: {how or 'a better, clearer one'}"
+        mapping: dict = {}
+        if online:
+            user, mapping = redact(user, names)
+        text, _source = self._generate(
+            "Write ONE email subject line for this email, following what the sender wants. Specific to what the email is about, at most "
+            "ten words (shorter if they asked), no quotes, no 'Subject:', no full stop. Reply with the subject line only.",
+            user, online, local_tokens=24, online_tokens=40)
+        line = restore((text.strip().splitlines() or [""])[0], mapping)
+        return re.sub(r"^\W*subject\W*[:\-]?\s*", "", line, flags=re.I).strip(" \"'.*")[:120]
+
+    def email_online(self) -> bool:
+        """Has she allowed her own email content to be written by the online brain (with names and addresses hidden)?"""
+        return bool(getattr(self.cloud.cfg, "email_text", True)) if self.cloud.cfg is not None else False
+
+    def revise_message(self, body: str, instruction: str, cloud_safe: bool, channel: str = "email", context: dict | None = None,
+                       names=()) -> dict:
+        """Change a remembered draft as asked, with the whole history of the draft (her original request, every earlier change, the
+        current text), so nothing she already said is lost. WhatsApp: online only while the draft is cloud-safe and the change passes
+        the privacy check. Email: online when she has allowed it, with names and addresses replaced by placeholders first."""
+        from .compose import clean_body, redact, restore
+
+        chat = channel != "email"
+        context = context or {}
+        if chat:
+            online = bool(cloud_safe) and not privacy_check(instruction)
+            user = f"Message:\n{body}\n\nChange to make: {instruction}"
+        else:
+            online = self.email_online() or (bool(cloud_safe) and not privacy_check(instruction))
+            earlier = "\n".join(f"{i}. {c}" for i, c in enumerate(context.get("changes") or [], 1)) or "none"
+            user = (f"Original request: {context.get('request') or '(not recorded)'}\n\nChanges already made, in order:\n{earlier}\n\n"
+                    f"Current email:\nSubject: {context.get('subject', '')}\n\n{body}\n\nNEW change to make now: {instruction}")
+        mapping: dict = {}
+        if online and not chat:
+            user, mapping = redact(user, names)
+        text, source = self._generate(_CHAT_REVISE_SYSTEM if chat else _MAIL_REVISE_SYSTEM, user, online,
+                                      local_tokens=110 if chat else 420, online_tokens=200 if chat else 2000)
+        text = restore(text, mapping)
+        subject, new = clean_body(text)
+        if chat:
+            new = " ".join(new.split())
+        return {"body": new or body, "subject": subject, "source": source, "changed": bool(new) and new != body}
+
     def rewrite(self, text: str) -> str:
         """Say a sentence the rules did not understand as one of the commands they do know. "" if it is not one."""
         try:
@@ -446,7 +625,7 @@ class Brain:
             try:
                 cloud_messages = [{"role": "system", "content": _cloud_system(self.persona.system_prompt)}]
                 cloud_messages.extend(self.cloud_history)
-                cloud_messages.append({"role": "user", "content": text})
+                cloud_messages.append({"role": "user", "content": (f"[Now: {now}]\n" if now else "") + text})
                 began = time.perf_counter()
 
                 def cloud_pieces():

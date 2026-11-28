@@ -28,12 +28,17 @@ from .settings import CONFIG, ROOT, load_settings, load_yaml
 from .hud import window as hud_window
 from .skills import basics, chrome, folders, hands as hands_skill, markets, news, screen, timezones, travel, web
 from .skills import whatsapp as wa_skill
+from .engine_mail import MailMixin
+from .compose import parse_edit
+from .cloud import privacy_check
 from .skills.apps import AppIndex, Match, find_all, open_apps_split, open_uri
 from .skills.briefings import BriefingError, Briefings
 from .skills.system import BROWSERS, DryApi, SystemControl
 from .speak import Voice
 from .stt import Transcriber
 
+_DICTATING = re.compile(r"\b(?:e-?mails?|mail|message|whatsapp|text)\b.*\b(?:to|that|saying|about|because|regarding|telling|asking|"
+                        r"mention|describing|explaining|containing)\b|^\W*(?:also |and )?(?:mention|add|say|write|tell (?:him|her|them))\b", re.I)
 _COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
 # The clock is only handed to the language model when the question is about time or dates: given it every time, the
 # small model kept announcing "The time is now 8:58 AM" after unrelated answers (seen in C's live log).
@@ -83,7 +88,7 @@ _SETTING_ICONS = {"internet": "◎", "wifi": "◎", "energy_saver": "⚡", "hots
 _REPEATABLE = {"open_apps", "web_search", "travel", "time", "date", "battery", "maths",
                "briefing_weather", "briefing_news", "briefing_markets"}   # "do it again" can redo these
 # What the screen's glowing orb should be doing for each thing JARVIS reports.
-_ORB = {"starting": "thinking", "sleeping": "sleeping", "stopped": "sleeping", "wake": "listening",
+_ORB = {"starting": "thinking", "sleeping": "sleeping", "standby": "sleeping", "stopped": "sleeping", "wake": "listening",
         "listening": "listening", "understood": "thinking", "jarvis": "speaking"}
 
 # "send a message to <name> i will be late": words that show the end of the name and the start of the message itself.
@@ -100,7 +105,7 @@ _UNFINISHED = re.compile(r"(?:\b(?:to|from|and|the|a|an|in|on|for|of|at|with|abo
                          r"how|what|if|search|open)\b|\.\.\.|â€¦|,)[\s.]*$", re.IGNORECASE)
 
 
-class Jarvis:
+class Jarvis(MailMixin):
     def __init__(self, source=None, dry_run: bool = False, mute: bool = False, log: bool = True,
                  cfg=None, quiet: bool = False):
         """source   where audio comes from (None = typed text only)
@@ -124,6 +129,9 @@ class Jarvis:
         self.barge_vad = None                           # a second voice detector, for hearing "stop" while he talks
         self._barge = None
         self._barge_depth = 0
+        self.standby = False                            # "go to sleep" / space bar: only "Hey Jarvis" wakes him (see standby.py)
+        self._sleep_now = threading.Event()             # set the moment she asks: listening and the follow-up window stop
+        self._awake = False                             # listening, thinking or talking (the space bar only counts then)
         self.recent_said = collections.deque(maxlen=8)  # his last few passages (to tell his echo from your voice)
         self.context = None                            # what was just shown: weather / news / markets (for follow-ups)
         self.hud = None                                # the JARVIS screen (see start_hud); None = no screen
@@ -177,6 +185,10 @@ class Jarvis:
     def emit(self, state: str, detail: str = ""):
         """Report what JARVIS is doing: printed in the terminal, and sent to the screen if it is open."""
         self.events.append((state, detail))
+        if state in ("wake", "listening", "heard", "understood"):
+            self._awake = True
+        elif state in ("sleeping", "standby", "stopped"):
+            self._awake = False
         if not self.quiet:
             print(f"[{state}] {detail}".rstrip(), flush=True)
         self._to_hud("emit", {"state": state, "detail": detail})
@@ -220,6 +232,28 @@ class Jarvis:
             if self._barge_depth == 0 and self._barge is not None:
                 self._barge.stop()
                 self._barge = None
+
+    # ------------------------------------------------------------------ standby ("go to sleep", the space bar)
+    def _enter_standby(self):
+        """Stop listening now. Until "Hey Jarvis" is heard, nothing else is written down or understood."""
+        self.standby = True
+        self.pending = None
+        self._sleep_now.set()
+        if self.wake is not None:
+            self.wake.strict = True
+
+    def _leave_standby(self):
+        self.standby = False
+        self._sleep_now.clear()
+        if self.wake is not None:
+            self.wake.strict = False
+
+    def _space_pressed(self):
+        """The space bar while he is awake: stop talking, stop listening, standby."""
+        if self.voice.player.busy or self._barge_depth > 0:
+            self.voice.interrupt()
+        self._enter_standby()
+        self.emit("standby", 'space bar: not listening now. Say "Hey Jarvis" to wake me')
 
     def _on_stop(self, heard: str):
         self.voice.interrupt()
@@ -305,9 +339,24 @@ class Jarvis:
         self.stt_seconds = time.perf_counter() - started
         return text
 
+    def _is_dictation(self, text: str) -> bool:
+        """She is dictating an email or a message (or answering one of the email questions): pauses to think are normal then."""
+        kind = str((self.pending or {}).get("kind", ""))
+        return kind.startswith("mail_") or kind in ("wa_compose", "wa_draft") or bool(_DICTATING.search(text or ""))
+
     def _extend_if_unfinished(self, rec, text: str):
         """If the sentence stopped mid-thought ("...travel from here to"), keep listening a moment
-        and join what comes next. Returns (recording, text)."""
+        and join what comes next. While she dictates an email or message, a pause of up to dictation_wait_s
+        (2.5 s) does not end it: he keeps listening and joins the parts. Returns (recording, text)."""
+        if rec is not None and self._is_dictation(text):
+            wait = float(getattr(self.cfg.listen, "dictation_wait_s", 2.5))
+            for _ in range(6):                                  # (at most six more parts)
+                more = record_command(self.source, self.vad, self.cfg.listen, gain=self.vad_gain, start_timeout_s=wait,
+                                      cancel=self._sleep_now.is_set)
+                if more is None:
+                    break
+                rec = Recording(np.concatenate([rec.audio, more.audio]), rec.speech_s + more.speech_s)
+            return rec, self._transcribe(rec.audio) if rec.audio is not None else text
         if rec is None or not _UNFINISHED.search(text.strip()):
             return rec, text
         more = record_command(self.source, self.vad, self.cfg.listen, gain=self.vad_gain, start_timeout_s=2.5)
@@ -396,6 +445,10 @@ class Jarvis:
                 self.emit("heard", f"{careful}   (second opinion, for accuracy)")
                 heard, heard_by, cmd = careful, "careful", second
                 cmd.source = "careful"
+
+        # Fast path: a plain question or small talk goes straight to conversation (no second opinion, no classifier).
+        if cmd is None and router.looks_like_chat(heard):
+            cmd = Command("chat", source="fast")
 
         # Slow path 1: no rule matched, so ask the careful speech model.
         if cmd is None and audio is not None:
@@ -618,6 +671,11 @@ class Jarvis:
             reply, result = self._whatsapp(cmd, text)
             if result.pop("_spoken", False):
                 return reply, keep, result, then
+        elif cmd.intent in ("compose", "compose_edit", "mail_sign"):          # writing an email: the draft, the changes, the send
+            reply, result = (self._compose(cmd, text) if cmd.intent == "compose" else self._mail_sign(cmd) if cmd.intent == "mail_sign"
+                             else self._mail_edit(cmd.args["kind"], cmd.args.get("text", ""), text))
+            if result.pop("_spoken", False):
+                return reply, keep, result, then
         elif cmd.intent == "resume":
             reply, result = self._resume()
             if result.pop("_spoken", False):
@@ -694,6 +752,7 @@ class Jarvis:
             reply, keep = p.line("cancel"), False
         elif cmd.intent == "sleep":
             reply, keep = p.line("sleep"), False
+            self._enter_standby()
         elif cmd.intent == "quit":
             reply, keep = p.line("goodbye"), False
             self.running = False
@@ -999,6 +1058,8 @@ class Jarvis:
     def _route(self, text: str, follow_up: bool = False) -> Command | None:
         """The rules, after the short WhatsApp forms ("what does he want", "tell him I'll do it later", "next one") which only make
         sense while WhatsApp was just talked about."""
+        if self._mail_fresh() and (edit := self._mail_context_command(router.clean(text, follow_up))):
+            return edit                                          # "also mention ... in the email", "send the email"
         if self._wa_fresh():
             t = router.clean(text, follow_up)
             found = router.parse_whatsapp_context(t) if t else None
@@ -1027,6 +1088,8 @@ class Jarvis:
             return {"text_chars": len(str(cmd.args.get("text") or cmd.args.get("rest") or ""))}
         if cmd.intent == "wa_read":
             return {"mode": cmd.args.get("mode"), "named": bool(cmd.args.get("who"))}
+        if cmd.intent in ("compose", "compose_edit"):                  # never a name, address or the words of an email in the log
+            return {"channel": cmd.args.get("channel"), "kind": cmd.args.get("kind"), "content_chars": len(str(cmd.args.get("content") or cmd.args.get("text") or ""))}
         return cmd.args
 
     def _messenger(self):
@@ -1238,7 +1301,7 @@ class Jarvis:
                 return self._wa_failed(exc, Command("wa_reply", {"who": who, "text": text}))
             raise
 
-    def _wa_draft(self, who: str, text: str, replaced: bool = False):
+    def _wa_draft(self, who: str, text: str, replaced: bool = False, brief: bool = False):
         p = self.persona
         info = self._messenger().type_draft(who, text)
         name = info["title"] or who
@@ -1246,7 +1309,12 @@ class Jarvis:
         self._show_sheet({"type": "wa_draft", "to": name, "text": text, "verified": info["verified"]})
         if replaced:
             self.say(p.line("wa_replaced", address=False))
-        self.say(p.line("wa_confirm", name=name, text=text if text[-1:] in ".!?" else text + ".", address=False))
+        if brief and len(text.split()) > 40:                      # a long written message: the start, the size; the rest is on the screen
+            first = re.split(r"(?<=[.!?])\s+", text.strip())[0]
+            first = first if len(first.split()) <= 24 else " ".join(first.split()[:22]) + "..."
+            self.say(p.line("wa_confirm_long", name=name, first=first, words=len(text.split()), address=False))
+        else:
+            self.say(p.line("wa_confirm", name=name, text=text if text[-1:] in ".!?" else text + ".", address=False))
         if not info["verified"]:
             self.say(p.line("wa_unverified", address=False))
         self.pending = {"kind": "wa_draft", "name": name, "text": text, "tries": 0}
@@ -1383,6 +1451,9 @@ class Jarvis:
         """The message is typed and waiting. Yes sends it; no leaves it unsent; drop it erases it; replace it with... or add ... changes it.
         Nothing is sent without a clear yes."""
         pending, p = self.pending, self.persona
+        if self.draft is not None and self.draft.channel == "whatsapp" and self.draft.fresh() and (change := parse_edit(t, True)) \
+                and change[0] in ("shorter", "longer", "formal", "casual", "remove") and change[1] not in ("it", "that", "this", "everything", "all"):
+            return self._wa_revise(change[0], change[1], text, pending)      # "make it shorter": the written message is changed by the model
         meaning = self._wa_classify(t, drafting=True)
         name, current = pending["name"], pending["text"]
         audit = lambda intent, result, reply: setattr(self, "last", self.audit.write(
@@ -1398,6 +1469,8 @@ class Jarvis:
                 return True
             reply = p.line("wa_sent" if out["cleared"] else "wa_sent_unsure", name=name, address=False)
             self.say(reply)
+            if self.draft is not None and self.draft.channel == "whatsapp":
+                self.draft = None
             self._wa_remember()
             audit("wa_send", {"sent": True, "chars": len(current), "seen_gone": bool(out["cleared"])}, "(sent)")
             return True
@@ -1422,6 +1495,10 @@ class Jarvis:
         if meaning and meaning[0] in ("replace", "add"):
             said_new = wa_skill.raw_message(text, meaning[1])
             new = said_new if meaning[0] == "replace" else f"{current} {said_new}"
+            if self.draft is not None and self.draft.channel == "whatsapp":      # her own words went in: keep the draft in step, local only
+                self.draft.set_body(new)
+                if privacy_check(said_new):
+                    self.draft.cloud_safe = False
             self.pending = None
             reply, result = self._whatsapp_safe_draft(name, wa_skill.tidy_message(new))
             audit("wa_replace", {k: v for k, v in result.items() if k != "_spoken"}, reply)
@@ -1443,9 +1520,9 @@ class Jarvis:
         self.say(p.line("wa_unclear", address=False))
         return True
 
-    def _whatsapp_safe_draft(self, name: str, text: str):
+    def _whatsapp_safe_draft(self, name: str, text: str, brief: bool = False):
         try:
-            return self._wa_draft(name, text, replaced=True)
+            return self._wa_draft(name, text, replaced=True, brief=brief)
         except wa_skill.WhatsAppError as exc:
             return self._wa_failed(exc, Command("wa_reply", {}), name)
         except screen.ScreenError:
@@ -1917,6 +1994,8 @@ class Jarvis:
         cmd = router.route_rules(text, follow_up)
         if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
             self.pending = None
+            if cmd.intent == "sleep":
+                self._enter_standby()
             self.say(p.line("cancel", address=False))
             return cmd.intent == "cancel"
         if cmd is not None:                              # a whole new command: drop the question
@@ -1959,6 +2038,8 @@ class Jarvis:
             return self._answer_explain(text, follow_up)
         if str(pending.get("kind", "")).startswith("wa_"):
             return self._answer_wa(text, follow_up)
+        if str(pending.get("kind", "")).startswith("mail_"):
+            return self._answer_mail(text, follow_up)
         if _MEANS_STOP.search(text) and is_stop(text):    # "stop", "that's enough", "never mind" while he waits for a profile or a place
             self.pending = None
             self.say(self.persona.line("cancel", address=False))
@@ -1971,6 +2052,8 @@ class Jarvis:
         cmd = router.route_rules(text, follow_up)
         if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
             self.pending = None
+            if cmd.intent == "sleep":
+                self._enter_standby()
             self.say(p.line("cancel", address=False))
             return cmd.intent == "cancel"
         if cmd is not None:                              # a whole new command: drop the question
@@ -2003,6 +2086,8 @@ class Jarvis:
         cmd = router.route_rules(text, follow_up)
         if cmd is not None and cmd.intent in ("cancel", "sleep", "quit", "farewell"):
             self.pending = None
+            if cmd.intent == "sleep":
+                self._enter_standby()
             self.say(p.line("cancel", address=False))
             return cmd.intent not in ("quit", "farewell", "sleep")
         found = self._profile_choice(cleaned)
@@ -2093,6 +2178,13 @@ class Jarvis:
         if self.wake is None:
             self.start_audio()
         listen = self.cfg.listen
+        watcher = None
+        if bool(getattr(listen, "space_to_sleep", True)) and getattr(self.source, "live", False):
+            from .standby import SpaceWatcher
+
+            watcher = SpaceWatcher(self._space_pressed, lambda: self._awake and not self.standby)
+            watcher.start()
+        cancel = self._sleep_now.is_set
         with self.source:
             self.emit("sleeping", 'say "Hey Jarvis"')
             while self.running:
@@ -2104,6 +2196,9 @@ class Jarvis:
                 hit = self.wake.process(frame)
                 if not hit:
                     continue
+                if self.standby:
+                    self.emit("wake", "out of standby")
+                self._leave_standby()
                 text = ""
                 by_name = hit == "spoken"            # woken by plain "Jarvis" / "J" / "Hey J"
                 if by_name:
@@ -2121,7 +2216,7 @@ class Jarvis:
                     wake_audio = self.wake.recent(1.5)
                     self.vad_gain = gain_for(wake_audio)
                     rec = record_command(self.source, self.vad, listen, start_timeout_s=0,
-                                         pre_audio=wake_audio, gain=self.vad_gain)
+                                         pre_audio=wake_audio, gain=self.vad_gain, cancel=cancel)
                     if rec is not None and rec.speech_s >= 0.32:    # you kept talking after the wake word
                         text = router.strip_heard_wake(self._transcribe(rec.audio))
                         words = router.clean(text).split()
@@ -2134,12 +2229,12 @@ class Jarvis:
                     self._after_speaking()
                     self.emit("listening")
                     rec = record_command(self.source, self.vad, listen, gain=self.vad_gain,
-                                         start_timeout_s=listen.start_timeout_s)
+                                         start_timeout_s=listen.start_timeout_s, cancel=cancel)
                     text = self._transcribe(rec.audio) if rec else ""
                     rec, text = self._extend_if_unfinished(rec, text)
-                    if rec is None or router.is_noise(text):
+                    if rec is None or router.is_noise(text) or cancel():
                         self._after_speaking()
-                        self.emit("sleeping", "heard nothing")
+                        self.emit("standby" if self.standby else "sleeping", "not listening" if self.standby else "heard nothing")
                         continue
                     self.vad_gain = gain_for(rec.audio)
 
@@ -2147,12 +2242,12 @@ class Jarvis:
                 keep = self.handle(text, rec.audio, follow_up=by_name and bool(self.wake.spoken_rest))
 
                 # Follow-up window: keep talking without the wake word.
-                while keep and self.running and listen.follow_up_s > 0:
+                while keep and self.running and listen.follow_up_s > 0 and not cancel():
                     self._after_speaking()
                     self.emit("listening", f"follow-up window ({listen.follow_up_s}s)")
                     rec = record_command(self.source, self.vad, listen, gain=self.vad_gain,
-                                         start_timeout_s=listen.follow_up_s)
-                    if rec is None:
+                                         start_timeout_s=listen.follow_up_s, cancel=cancel)
+                    if rec is None or cancel():
                         break
                     text = self._transcribe(rec.audio)
                     rec, text = self._extend_if_unfinished(rec, text)
@@ -2168,5 +2263,10 @@ class Jarvis:
 
                 self._after_speaking()
                 if self.running:
-                    self.emit("sleeping", 'say "Hey Jarvis"')
+                    if self.standby:
+                        self.emit("standby", 'not listening. Say "Hey Jarvis" to wake me')
+                    else:
+                        self.emit("sleeping", 'say "Hey Jarvis"')
+        if watcher is not None:
+            watcher.stop()
         self.emit("stopped")

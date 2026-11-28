@@ -38,8 +38,10 @@ def _private_names() -> set[str]:
     """Names and places she keeps in her own private files: any of them in a question keeps it local."""
     names: set[str] = set()
     try:
+        from .compose import name_parts
+
         for who in (load_yaml("local_contacts") or {}):
-            names.update(part for part in str(who).lower().split() if len(part) > 2)
+            names.update(name_parts(str(who)))
         home = str(load_yaml("local_home").get("city") or "").lower()
         names.update(part for part in home.split() if len(part) > 2)
     except Exception:
@@ -87,22 +89,35 @@ class CloudBrain:
             key = str((load_yaml("local_deepseek") or {}).get("api_key") or "").strip()
         return "" if key.lower().startswith(("paste", "your", "sk-xxx")) else key
 
-    def allowed(self, text: str, needs_now: bool = False) -> bool:
-        """May THIS question go to the cloud? Sets last_reason when it may not."""
+    def usable(self) -> str:
+        """"" if the online brain is switched on, has a key and has not just failed; otherwise why not."""
         import time
 
-        self.last_reason = ""
         if not self.enabled:
-            self.last_reason = "online brain is off"
-        elif not self.api_key():
-            self.last_reason = "no API key yet"
-        elif time.monotonic() - self.failed_at < 60 and self.failed_at:
-            self.last_reason = "online brain failed a moment ago"
-        elif needs_now:
-            self.last_reason = "the answer needs her local time or battery"
-        else:
-            self.last_reason = privacy_check(text)
+            return "online brain is off"
+        if not self.api_key():
+            return "no API key yet"
+        if self.failed_at and time.monotonic() - self.failed_at < 60:
+            return "online brain failed a moment ago"
+        return ""
+
+    def allowed(self, text: str, needs_now: bool = False) -> bool:
+        """May THIS question go to the cloud? Sets last_reason when it may not."""
+        self.last_reason = self.usable()
+        if not self.last_reason:
+            self.last_reason = privacy_check(text)          # (the time note holds only the date and time now: nothing private)
         return not self.last_reason
+
+    def complete(self, messages: list[dict], max_tokens: int, timeout: float | None = None) -> str:
+        """The whole reply as one text (for writing the body of a message). Raises on any trouble."""
+        saved = getattr(self.cfg, "timeout_s", 8)
+        try:
+            if timeout is not None and self.cfg is not None:
+                self.cfg.timeout_s = timeout
+            return "".join(self.stream(messages, max_tokens)).strip()
+        finally:
+            if timeout is not None and self.cfg is not None:
+                self.cfg.timeout_s = saved
 
     # ---- the call
     def stream(self, messages: list[dict], max_tokens: int):

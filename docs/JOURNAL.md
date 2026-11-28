@@ -737,3 +737,82 @@ draft, and edit it when she comes back with "change this / mention that", is not
   line now prints the icon's number and each badge's size (no names) so the next log shows exactly what was taken for a badge.
 * Screen description sped up: the model reads 900 characters instead of 1,300 and writes at most 80 tokens (about 30 words), since
   its speed (4 to 7 words a second at 97 percent memory) is the limit, not the text reader.
+
+## 2026-11-25: Phase 6 part 2, email (branch phase-6-email), built as a generic message composer
+
+Built so the same core serves WhatsApp and Telegram later (only an adapter per app differs).
+
+* `jarvis/compose.py` (channel-free): `Contacts` (her private file `config/local_contacts.yaml`: `name: email`, or one address per channel),
+  `Draft` (kept in memory 30 minutes, with a `cloud_safe` flag), `clean_body`, `assemble`, and `parse_edit` (many wordings for "make it
+  shorter", "also mention X", "I do not want that", "change the subject", "send it to Y instead", "open it in Gmail", "send it").
+* `jarvis/router_compose.py`: "write / send / draft an email to X about / describing / saying ..." (about: a topic for the model; saying:
+  her own words), with an optional Chrome profile. Checked early so words like "climate" are not taken for the weather.
+* `jarvis/skills/email.py` (Gmail adapter): a compose link with recipient, subject and body, opened in the chosen Chrome profile (so that
+  profile's Gmail account is the sender); send is Ctrl+Enter with the keyboard guard, only in a Chrome window whose title says Gmail/Compose.
+* `jarvis/engine_mail.py` (a mixin of the engine): the draft, read-back, yes / no / drop / change flow, the profile question, audit entries
+  without the words of the email. Nothing is sent without her spoken yes.
+* **Who writes what:** for a bare general topic that passes the privacy check, only the topic is sent to DeepSeek, which writes the
+  subject and body (tested live: 146 words, formal, plausible). The local model, the contact lookup, the greeting, the closing, opening
+  Gmail and sending all stay on the laptop. Her own words, personal topics, and any draft that has had personal text added are written
+  and changed by the local model only.
+* New sheet `mail_draft` on the JARVIS screen; persona lines `mail_*`; tests/conftest.py makes sure no test ever uses her DeepSeek key.
+* 9,520 or so quick tests pass. Not yet tried against her real Gmail. Checklist: `docs/EMAIL_TEST_CHECKLIST.md`.
+
+### 2026-11-25 (later): the WhatsApp adapter of the composer
+* "Send a message to X describing / explaining / summarising / outlining / regarding ..." (and "about how / why / what ...") makes the
+  model write a short friendly message (`Brain.write_message(..., "whatsapp")`: 2 to 4 sentences, no subject; online brain for a bare
+  general topic, local otherwise). The existing WhatsApp flow types it into the chat and asks for her yes. Her own words ("tell Sam
+  I'll be late", "send a message to Sam about the notes") are untouched.
+* "Make it shorter / longer / more formal / more casual / don't mention X" while a written message is typed: the same remembered draft is
+  rewritten and typed again. "Replace it with ...", "add ...", "drop it", "no" keep working the old way and keep the draft in step.
+* A contacts entry may give the WhatsApp chat name (`sam: {email: ..., whatsapp: "Sam Work"}`).
+* Live check with DeepSeek: 45 to 51 word message from the bare topic. Telegram still needs its own adapter (not built).
+
+### 2026-11-25 (evening): fixes from her first live test of the WhatsApp adapter
+* "Send a message to X containing a good amount of information on ..." was typed word for word. Now "containing / with (detailed) information
+  or details about / including / giving him an overview of" start a written message, in WhatsApp and email. Words such as "a good
+  amount", "a lot of", "detailed", "comprehensive" make it long (chat 150 to 220 words, email 280 to 380; normal is 70 to 110 and 150 to 220).
+* The answers were short because the prompts asked for 40 to 70 words. Longer by default now.
+* A wrong, out-of-date answer (a 2025 date in 2026): the writer now gets today's date, and background facts for a bare general topic
+  (`jarvis/skills/research.py`: Wikipedia, plus Google News headlines when the subject is current; only the topic is used, only after the
+  privacy check). With no facts it is told to stay general and not state recent dates. It is also forbidden to invent personal
+  anecdotes ("a friend sent me an article") in a message sent in her name.
+* A long WhatsApp message is typed whole but read back briefly (its first sentence and its size) so he does not read 150 words aloud.
+
+## 2026-11-28: standby ("go to sleep" / space bar), and DeepSeek for her own email content
+
+* **Standby.** "Jarvis, go to sleep", "sleep", "let's sleep for now", "go back to sleep", "sleep mode" (and "stop listening") stop him
+  at once: speech, listening and the follow-up window end. The space bar does the same while he is listening, thinking or talking
+  (`jarvis/standby.py`: a fresh press, not Ctrl/Alt/Win+Space; ignored while he is asleep, so typing never matters; his own WhatsApp
+  typing sends characters, not the space key). In standby nothing is written down: only the "Hey Jarvis" wake-word model can wake
+  him (plain "Jarvis" / "J" and the "maybe" checks are off until then). `listen.space_to_sleep: true` in settings.yaml.
+* **Her own email content goes to DeepSeek** (her request): "send an email to X saying I'm on leave from ... because ...", and "about my
+  ..." topics, are written by the online brain as a complete formal email with every point, no word limit, no padding, nothing invented.
+  Names from her contacts file, the recipient, email addresses and phone numbers are replaced by placeholders before sending and put
+  back after (`compose.redact` / `restore`). Switch: `llm.cloud.email_text` (false = such emails stay local). WhatsApp: unchanged.
+* **Edits with memory.** Each change is applied with her original request, every earlier change in order, and the current subject and
+  body, so nothing she said is lost; the subject is updated when the change affects it. Live check: leave email, then "change the dates",
+  then "also mention phone for emergencies": both changes kept, subject updated, closing sentence kept.
+* Fixed: a real closing sentence ("Thank you for your understanding.") was being stripped as a sign-off.
+
+## 2026-11-28 (later): fixes from her second live email test
+
+* **Chat at once.** "How are you today?" took 15 s to be understood ("today" sent it through the second-opinion speech model and the
+  local classifier) and was then kept local (time questions stayed local). Now a plain question or small talk that no rule claimed
+  (`router.looks_like_chat`) goes straight to chat, and the date/time note (it has held no battery level for a while) may go to the
+  online brain with the question.
+* **A new email is a new email.** "Write an email to <another person> ..." while another draft waited was taken as "add this". A request that
+  names a recipient now always starts a new draft (he says the earlier one is set aside).
+* **No name given.** "Draft an email that I'll be on leave ..." / "send an email that ..." were not understood at all (the chat model
+  even said it can't do emails: its capability list said "coming later"). Now he asks "Who should it go to?". The persona prompt lists
+  email and WhatsApp.
+* **Misheard name.** A misheard contact name: he now asks "Did you mean ...?" (by sound), never guesses. "Sending" heard for "saying" works.
+* **Subject.** "Change the subject" was not understood; "make the subject shorter and to the point" was pasted in as the subject. A
+  described subject is now written by the model from the email; a dictated one ("change the subject to project update") is used as is.
+* **Shorter.** It barely shrank (the edit instructions also said "no word limit"). Now a word target (55 percent), a second firmer pass
+  if still over by a quarter, and he says the new size ("from 485 words to 210").
+* **Her name** is always under "Kind regards" (the name he calls her, or "sign my emails as ..." kept in config/local_email.yaml).
+* **Profile asked once per draft; open then send.** After "open it in Gmail" the draft stays open for "send it" / "drop it", and send
+  uses the page already open. "Gmail didn't come up in time": Chrome opens the link as a new TAB in an open window (same window
+  handle), which was not looked for. The title change of that window now counts.
+* **Dictation pauses.** While she dictates an email or message, a pause of up to 2.5 s (`listen.dictation_wait_s`) no longer ends it.

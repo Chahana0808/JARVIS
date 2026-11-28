@@ -621,6 +621,90 @@ lines:
     - "Want to reply?"
     - "Shall I answer for you?"
     - "Would you like to reply?"
+  mail_working:                # while the email is being written
+    - "Writing that up now."
+    - "Give me a moment to word it properly."
+    - "Drafting it now."
+  mail_working_slow:           # the local model writes it (slower)
+    - "I'll write this one myself, so it may take a minute."
+    - "Writing it here on the laptop, so give me a minute or so."
+  mail_what:
+    - "What should the email say?"
+    - "And what would you like it to say?"
+    - "What's it about?"
+  mail_no_contacts:
+    - "I have no email contacts yet. Add them to the contacts file and ask again."
+  mail_unknown:                # {who}
+    - "I don't have an email address for {who}. Please add it to the contacts file."
+    - "There's no {who} in your contacts file yet."
+  mail_no_address:             # {who}
+    - "I have {who}, but no email address for them."
+  mail_pick:                   # {options}
+    - "Which one: {options}?"
+  mail_ready:                  # {who}, {subject}, {first}
+    - "Email for {who}, subject: {subject}. It begins: {first} Shall I send it?"
+    - "Drafted for {who}, subject {subject}. {first} Shall I send it?"
+    - "I've written to {who} about {subject}. {first} Send it?"
+  mail_ready_open:             # shown on the screen
+    - "The whole email is on the screen. Say yes to send, or tell me what to change."
+  mail_changed:
+    - "Changed. The new version is on the screen. Shall I send it?"
+    - "Done, it's updated. Send it?"
+    - "Updated. Shall I send it?"
+  mail_which_part:
+    - "Which part should I take out?"
+    - "What shouldn't it mention?"
+  mail_subject_changed:        # {subject}
+    - "The subject is now {subject}. Shall I send it?"
+  mail_to_changed:             # {who}
+    - "It's now addressed to {who}. Shall I send it?"
+  mail_nothing_changed:
+    - "I couldn't change that. Try saying it another way."
+  mail_opening:
+    - "Opening Gmail."
+    - "Opening it in Gmail now."
+  mail_sent:                   # {who}
+    - "Sent."
+    - "Sent to {who}."
+    - "Done, it's on its way."
+  mail_sent_unsure:
+    - "I pressed send, but please check Gmail that it went."
+  mail_opened:
+    - "It's open in Gmail for you to look over. I haven't sent it. Say send it when you're happy."
+    - "Open in Gmail, not sent. Tell me to send it, or what to change."
+  mail_who:
+    - "Who should it go to?"
+    - "And who is it for?"
+  mail_did_you_mean:           # {heard}, {who}
+    - "I don't have {heard}. Did you mean {who}?"
+    - "No {heard} in your contacts. {who}, perhaps?"
+  mail_new:
+    - "Starting a new email. The earlier draft is set aside."
+  mail_resized:                # {before}, {after}
+    - "Done, it's now {after} words, from {before}. Shall I send it?"
+    - "Updated: {before} words before, {after} now. Send it?"
+  mail_signed:                 # {sign}
+    - "Understood. Your emails will be signed {sign}."
+  mail_not_sent:
+    - "Not sent. I'll keep the draft for a while, say change it, or send it, whenever you like."
+  mail_dropped:
+    - "Draft thrown away."
+  mail_no_draft:
+    - "I don't have an email draft at the moment."
+  mail_unclear:
+    - "Should I send it, change something, or drop it?"
+  mail_unsent:
+    - "I haven't sent it. The draft is still here if you want it."
+  mail_failed:
+    - "I couldn't open Gmail for that. The draft is still saved."
+  mail_too_long:
+    - "That email is too long to open in Gmail in one go. Ask me to make it shorter."
+  mail_not_found:
+    - "Gmail didn't come up in time, so I haven't sent anything. Say send it to try again."
+  mail_no_front:
+    - "Another program took the keyboard, so I stopped. Nothing was sent."
+  mail_offline:
+    - "My writing brain isn't answering. Nothing was drafted."
   wa_what_say:
     - "What should I say?"
     - "What would you like to say?"
@@ -632,6 +716,9 @@ lines:
     - "Here's what I've typed for {name}: {text} Shall I send it?"
     - "For {name}: {text} Send it?"
     - "I've written this to {name}: {text} Shall I send it?"
+  wa_confirm_long:             # {name}, {first}, {words}
+    - "For {name}, it begins: {first} About {words} words in all, typed in WhatsApp for you to read. Shall I send it?"
+    - "I've written {words} words for {name}. It starts: {first} The rest is in the box. Send it?"
   wa_unverified:
     - "I couldn't confirm it landed in the box, so please check the screen first."
   wa_sent:                     # {name}
@@ -1030,7 +1117,8 @@ system_prompt: |
   Chrome profile, tell the time, date and battery level, do arithmetic, give the weather, news
   and market summaries, trip times and maps, report storage, memory, processor, internet, Wi-Fi
   and Bluetooth, set volume, brightness, Wi-Fi and Bluetooth, lock the screen, read or summarise
-  the text on the screen, and talk. Coming later: messaging and email. Never claim abilities beyond these.
+  the text on the screen, write and send emails (Gmail) and WhatsApp messages after the user's yes, and talk. Never claim
+  abilities beyond these.
 
 # Example exchanges that teach the small model the tone. No names here on purpose.
 examples:

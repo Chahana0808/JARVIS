@@ -108,11 +108,12 @@ def test_a_personal_question_never_reaches_the_cloud(monkeypatch):
     assert "privat" not in cloud.last_reason and cloud.last_reason          # a reason is recorded for the [timing] line
 
 
-def test_the_time_note_keeps_it_local(monkeypatch):
+def test_a_time_question_goes_online_with_the_date_and_time(monkeypatch):
+    """The note holds only the date and time (the battery was taken out of it), so "how are you today" need not stay local."""
     cloud = FakeCloud()
     brain = make_brain(monkeypatch, cloud)
-    list(brain.chat("is it late", now="Tuesday 10 pm, battery 40%"))
-    assert cloud.calls == [] and brain.last_source == "local"
+    list(brain.chat("how are you today", now="Saturday 28 November 2026, 9 PM."))
+    assert brain.last_source == "online" and cloud.calls[0][-1]["content"].startswith("[Now: Saturday 28 November 2026")
 
 
 @pytest.mark.parametrize("kwargs", [{"key": ""}, {"enabled": False}])

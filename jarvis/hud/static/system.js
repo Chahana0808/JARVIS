@@ -102,5 +102,13 @@ const SystemSheets = (() => {
       <div class="say-row"><span class="say yes">say “yes”</span><span class="say no">say “no”</span><span class="say">“drop it”</span><span class="say">“replace it with …”</span></div>`;
   }
 
-  return { windows, confirm, status, action, explain, wa_overview, wa_messages, wa_draft };
+  function mail_draft(d) {
+    const paras = String(d.body || "").split(/\n{2,}/).map(p => `<p class="mail-p">${esc(p)}</p>`).join("");
+    return `<h1>Email for ${esc(short(d.to || "", 40))}</h1><div class="sub">${esc(d.address || "")} · <b>not sent yet</b> · written ${d.source === "online" ? "with the online brain" : "on this laptop"}</div>
+      <div class="sys-note"><b>Subject:</b> ${esc(d.subject || "")}</div>
+      <div class="wa-chat"><div class="wa-msg you draft mail"><p class="mail-p">${esc(d.greeting || "")}</p>${paras}<p class="mail-p">${esc(d.closing || "")}</p></div></div>
+      <div class="say-row"><span class="say yes">say “yes”</span><span class="say no">say “no”</span><span class="say">“make it shorter”</span><span class="say">“also mention …”</span><span class="say">“open it in Gmail”</span><span class="say">“drop it”</span></div>`;
+  }
+
+  return { windows, confirm, status, action, explain, wa_overview, wa_messages, wa_draft, mail_draft };
 })();
