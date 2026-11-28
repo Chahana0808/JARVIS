@@ -62,6 +62,8 @@ class Contacts:
     def find(self, spoken: str, channel: str = "email") -> tuple[str, str | None, list[str]]:
         """(display name, address on that channel or None, other possible names). The name is "" when nobody fits."""
         want = _norm(spoken)
+        if want not in self.people:                                  # "amit ji", "sharma sir": the polite word is not part of the name
+            want = re.sub(r"(?:\s+(?:ji|sir|madam|maam|mam|bhai|saheb|sahab|uncle|aunty|auntie))+$", "", want).strip() or want
         if not want or not self.people:
             return "", None, []
         letters = {tok for name in self.people for tok in name.split() if len(tok) == 1}

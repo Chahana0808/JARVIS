@@ -549,3 +549,21 @@ def test_labels_in_a_contact_name_are_not_private_names():
 
     assert name_parts("c personal") == set() and name_parts("c college") == set() and name_parts("c amit") == {"amit"}
     assert name_parts("rahul verma") == {"rahul", "verma"} and name_parts("sam work") == {"sam"}
+
+
+# ------------------------------------------------------------------ "Amit" (a person) and "C Amit" (a shared account) are two contacts
+TWO_AMITS = {"amit": "dad@example.com", "c amit": "shared@example.com", "c personal": "a@example.com", "dad": "dad@example.com"}
+
+
+@pytest.mark.parametrize("heard, address", [
+    ("amit", "dad@example.com"), ("amit ji", "dad@example.com"), ("dad", "dad@example.com"),
+    ("c amit", "shared@example.com"), ("see amit", "shared@example.com"), ("sea amit", "shared@example.com"),
+    ("si amit", "shared@example.com"), ("c. amit", "shared@example.com"), ("she amit", "shared@example.com"),
+])
+def test_amit_and_c_amit_are_never_confused(heard, address):
+    assert Contacts(TWO_AMITS).find(heard)[1] == address
+
+
+def test_a_run_together_name_asks_rather_than_guesses():
+    name, _addr, others = Contacts(TWO_AMITS).find("seamit")
+    assert others                                                        # (he asks: C Amit or Amit?)
