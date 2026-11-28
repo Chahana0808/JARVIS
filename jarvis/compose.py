@@ -87,6 +87,27 @@ class Contacts:
         close = [n for s, n in scored[1:] if s >= best - 4 and self.people[n].get(channel) != self.people[name].get(channel)]
         return name, self.people[name].get(channel), close
 
+    def suggest(self, spoken: str) -> str:
+        """The contact a misheard name most likely was ("mira" / "myra" for "meera"), by how it sounds: "" if none is close."""
+        want = _skeleton(spoken)
+        if not want:
+            return ""
+        best, score = "", 0.0
+        for name in self.people:
+            for candidate in [name] + name.split():
+                ratio = difflib.SequenceMatcher(None, want, _skeleton(candidate)).ratio()
+                if ratio > score and len(candidate) > 2:
+                    best, score = name, ratio
+        return best if score >= 0.66 else ""
+
+
+def _skeleton(word: str) -> str:
+    """How a name sounds, roughly: its consonants ("meera", "mira", "myra" -> "mr")."""
+    w = _norm(word).replace(" ", "")
+    w = re.sub(r"(?<=.)[aeiouy]+", "", w)
+    w = re.sub(r"(.)\1+", r"\1", w.replace("ph", "f").replace("ck", "k").replace("z", "s"))
+    return re.sub(r"s$", "", w) if len(w) > 2 else w
+
 
 # ------------------------------------------------------------------ the draft in memory
 @dataclass
@@ -104,6 +125,8 @@ class Draft:
     made: float = field(default_factory=time.monotonic)
     history: list[str] = field(default_factory=list)
     changes: list[str] = field(default_factory=list)          # every change she asked for, in order (the writer sees them all)
+    chosen: object = None                                      # the Chrome profile she picked for this draft (not asked again)
+    window: dict | None = None                                 # the Gmail compose window it was opened in ("open it", then "send it")
 
     def set_body(self, body: str):
         if self.body and self.body != body:
@@ -166,12 +189,15 @@ _THE_MAIL = r"(?:the |this |that |my |an? )?(?:e-?mail|mail|draft|message)"
 _THE_MAIL_OPT = rf"(?:(?:in|of|to|for|on) {_THE_MAIL} ?)?"
 _IT = rf"(?: {_THE_MAIL}| it| this| that)?"
 _MOD = r"(?:(?:a bit|a little|a lot|much|way|far|slightly|more|even|quite|bit) )*"
-_LEAD = r"(?:(?:no|nope|nah|wait|actually|hmm|okay|ok|please|sorry|and|also|then|just|but|oh)[\s,]+)*"
+_LEAD = (r"(?:(?:no|nope|nah|wait|actually|hmm|okay|ok|please|sorry|and|also|then|just|but|oh|so|now|jarvis)[\s,]+|"
+         r"(?:can|could|would|will) you (?:please )?|i (?:want|need|would like) you to |i'?d like you to |let'?s )*")
 
 # Each pattern: (kind, regex). `named` patterns also need the word email/mail/draft when there is no open question.
 _EDITS: list[tuple[str, re.Pattern, bool]] = [(kind, re.compile(rx), named) for kind, rx, named in (
     ("subject", rf"{_LEAD}(?:change|set|make|update|edit|fix|use|put)(?: {_THE_MAIL}'?s?)?(?: the| this| that| my)? (?:subject|title)(?: line)?(?: (?:to|as|be|says?|with|:))? (?P<text>.+)", False),
     ("subject", rf"{_LEAD}(?:the )?subject (?:should|must|will) (?:be|say|read) (?P<text>.+)", False),
+    ("subject", rf"{_LEAD}(?:change|rewrite|fix|update|improve|redo|edit|make)(?: {_THE_MAIL}'?s?)?(?: the| this| that| my)? (?:subject|title)(?: line)?(?: (?:please|again|too|as well|also))*", False),
+    ("subject", rf"{_LEAD}(?:give|write|find|suggest|use|pick)(?: it| me)? (?:a |an )?(?:better|new|different|another|shorter|proper|good|nicer|clearer) (?:subject|title)(?: line)?(?: (?:please|for it|instead))*", False),
     ("to", rf"{_LEAD}(?:send|address|change|switch|make|redirect)(?: {_THE_MAIL})? (?:it )?(?:to|for) (?P<text>[a-z][a-z .'-]{{1,30}})", True),
     ("to", rf"{_LEAD}(?:change|switch) the (?:recipient|receiver|person|address) (?:to|with) (?P<text>.+)", False),
     ("shorter", rf"{_LEAD}(?:make|keep|write){_IT} {_MOD}(?:shorter|briefer|more concise|more brief|smaller|tighter)", False),
@@ -209,7 +235,7 @@ def parse_edit(t: str, open_question: bool) -> tuple[str, str] | None:
             text = re.sub(r"[ ,]*(?:in|of|to|for|on) (?:the |this |that |my |an? )?(?:e-?mail|mail|draft|message)$", "", text).strip(" .,")
             if kind == "to":
                 text = re.sub(r"\s+(?:instead|please|now|rather|then)$", "", text).strip()
-            if kind in ("add", "subject", "to") and not text:
+            if kind in ("add", "to") and not text:
                 continue
             if not open_question and kind in ("rewrite", "shorter", "longer", "formal", "casual", "subject") and not named:
                 # outside a question these only count when the email is named, so ordinary sentences are never taken for an edit
@@ -217,6 +243,16 @@ def parse_edit(t: str, open_question: bool) -> tuple[str, str] | None:
                     continue
             return kind, text
     return None
+
+
+_SUBJECT_HOW = re.compile(r"\b(?:shorter|longer|better|clearer|clear|to the point|concise|crisp|catchy|formal|professional|relevant|"
+                          r"different|another|simpler|specific|precise|appropriate|proper|suitable|snappier|short|brief|small|smaller|"
+                          r"something|more|less|sensible|meaningful|neat|neater|nicer|good)\b")
+
+
+def subject_is_instruction(text: str) -> bool:
+    """"a little shorter and to the point" describes the subject wanted; "project update" IS the subject."""
+    return not text or bool(_SUBJECT_HOW.search(text))
 
 
 def instruction_for(kind: str, text: str) -> str:

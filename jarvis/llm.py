@@ -274,7 +274,8 @@ _MAIL_REVISE_SYSTEM = (
     "You are editing a formal email you drafted for the sender. You are given their original request, every change they already "
     "asked for (in order), and the current email. Apply the NEW change exactly. Keep every earlier point and every earlier change "
     "unless the new change says otherwise; do not drop facts, do not invent facts, dates or details. Words in square brackets such "
-    "as [PERSON_1] stand for real names: keep them exactly. Keep the formal tone; there is no word limit. If the change affects the "
+    "as [PERSON_1] stand for real names: keep them exactly. Keep the formal tone. Length: when the change asks for a shorter or longer email, you MUST meet the word target it gives "
+    "(count the words); otherwise keep about the same length. If the change affects the "
     "subject, write a better subject. Reply with one line 'Subject: ...', a blank line, then the full new body: plain paragraphs, "
     "no markdown, no greeting, no sign-off.")
 
@@ -520,6 +521,22 @@ class Brain:
             subject = " ".join(words).strip(" .,").capitalize()
         return subject
 
+    def rewrite_subject(self, subject: str, body: str, how: str = "", names=()) -> str:
+        """A new subject line that fits the email ("make it shorter and to the point"): never her words pasted in as the subject."""
+        from .compose import redact, restore
+
+        online = self.email_online()
+        user = f"Current subject: {subject}\n\nEmail body:\n{body}\n\nWhat the sender wants for the subject: {how or 'a better, clearer one'}"
+        mapping: dict = {}
+        if online:
+            user, mapping = redact(user, names)
+        text, _source = self._generate(
+            "Write ONE email subject line for this email, following what the sender wants. Specific to what the email is about, at most "
+            "ten words (shorter if they asked), no quotes, no 'Subject:', no full stop. Reply with the subject line only.",
+            user, online, local_tokens=24, online_tokens=40)
+        line = restore((text.strip().splitlines() or [""])[0], mapping)
+        return re.sub(r"^\W*subject\W*[:\-]?\s*", "", line, flags=re.I).strip(" \"'.*")[:120]
+
     def email_online(self) -> bool:
         """Has she allowed her own email content to be written by the online brain (with names and addresses hidden)?"""
         return bool(getattr(self.cloud.cfg, "email_text", True)) if self.cloud.cfg is not None else False
@@ -608,7 +625,7 @@ class Brain:
             try:
                 cloud_messages = [{"role": "system", "content": _cloud_system(self.persona.system_prompt)}]
                 cloud_messages.extend(self.cloud_history)
-                cloud_messages.append({"role": "user", "content": text})
+                cloud_messages.append({"role": "user", "content": (f"[Now: {now}]\n" if now else "") + text})
                 began = time.perf_counter()
 
                 def cloud_pieces():

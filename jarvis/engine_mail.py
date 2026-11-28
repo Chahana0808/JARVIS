@@ -9,7 +9,7 @@ import re
 import time
 
 from . import compose, router
-from .compose import Contacts, Draft, assemble, instruction_for, parse_edit, spoken_summary
+from .compose import Contacts, Draft, assemble, instruction_for, parse_edit, spoken_summary, subject_is_instruction
 from .cloud import privacy_check
 from .hud import window as hud_window
 from .llm import BrainOffline
@@ -48,7 +48,22 @@ class MailMixin:
         return self.draft is not None and self.draft.fresh()
 
     def _sign_name(self) -> str:
-        return str((load_yaml("local_email") or {}).get("sign_name") or "").strip()
+        """The name under every email: the one she set ("sign my emails as ..."), else the name JARVIS calls her."""
+        name = str((load_yaml("local_email") or {}).get("sign_name") or "").strip()
+        return name or str(getattr(self.persona, "user_name", "") or "").strip()
+
+    def _mail_sign(self, cmd: Command):
+        """"Sign my emails as ...": kept in the private file config/local_email.yaml (never committed)."""
+        from .settings import CONFIG
+
+        name = " ".join(w.capitalize() if len(w) > 1 else w.upper() for w in cmd.args["name"].split())
+        (CONFIG / "local_email.yaml").write_text(f'# PRIVATE: the name under your emails. Never committed to git.\nsign_name: "{name}"\n',
+                                                 encoding="utf-8")
+        if self.draft is not None:
+            self._show_mail(self.draft)
+        reply = self.persona.line("mail_signed", sign=name, address=False)
+        self.say(reply)
+        return reply, {"_spoken": True}
 
     def _show_mail(self, d: Draft):
         paragraphs = d.body
@@ -72,8 +87,17 @@ class MailMixin:
         if not contacts:
             self.say(p.line("mail_no_contacts", address=False))
             return "(no contacts)", {"_spoken": True, "error": "no_contacts"}
+        if not a.get("who"):                                            # "draft an email that I'm on leave ...": to whom?
+            self.say(p.line("mail_who", address=False))
+            self.pending = {"kind": "mail_who", "cmd": cmd, "tries": 0}
+            return "(asked who it is for)", {"_spoken": True}
         name, addr, close = contacts.find(a.get("who", ""), a.get("channel", "email"))
         if not name:
+            guess = contacts.suggest(a.get("who", ""))
+            if guess:                                                   # "mira" for "meera": ask, never guess silently
+                self.say(p.line("mail_did_you_mean", heard=a.get("who", "").title(), who=guess.title(), address=False))
+                self.pending = {"kind": "mail_name_yes", "cmd": cmd, "guess": guess, "tries": 0}
+                return "(asked about the name)", {"_spoken": True}
             self.say(p.line("mail_unknown", who=a.get("who", "").title(), address=False))
             return "(unknown contact)", {"_spoken": True, "error": "unknown"}
         if not addr:
@@ -182,10 +206,10 @@ class MailMixin:
                 names.add(name)
         return sorted(names)
 
-    def _mail_read_back(self, draft: Draft, key: str):
+    def _mail_read_back(self, draft: Draft, key: str, **extra):
         p = self.persona
         self._show_mail(draft)
-        self.say(p.line(key, who=draft.to_name.title(), subject=draft.subject.rstrip(".") , first=spoken_summary(draft), address=False))
+        self.say(p.line(key, who=draft.to_name.title(), subject=draft.subject.rstrip(".") , first=spoken_summary(draft), address=False, **extra))
         self.pending = {"kind": "mail_draft", "tries": 0}
         return "(drafted an email, waiting for yes)", {"drafted": True, "words": draft.words(), "source": draft.source, "_spoken": True}
 
@@ -200,6 +224,17 @@ class MailMixin:
             return self._mail_deliver_ask(d, send=kind == "send", heard=heard)
         if kind == "read":
             return self._mail_read_back(d, "mail_ready")
+        if kind == "subject" and subject_is_instruction(text):          # "change the subject" / "make it shorter and to the point"
+            self.say(p.line("mail_working", address=False))
+            try:
+                d.subject = self.brain.rewrite_subject(d.subject, d.body, text, names=self._private_names(d.to_name)) or d.subject
+            except BrainOffline:
+                self.say(p.line("mail_offline", address=False))
+                return "(writer offline)", {"_spoken": True, "error": "offline"}
+            self._show_mail(d)
+            self.say(p.line("mail_subject_changed", subject=d.subject.rstrip("."), address=False))
+            self.pending = {"kind": "mail_draft", "tries": 0}
+            return "(subject rewritten)", {"_spoken": True}
         if kind == "subject":
             d.subject = text[:1].upper() + text[1:]
             self._show_mail(d)
@@ -222,14 +257,28 @@ class MailMixin:
             self.pending = {"kind": "mail_part", "tries": 0}
             return "(asked which part)", {"_spoken": True}
         instruction = instruction_for(kind, text)
+        before = d.words()
+        if kind == "shorter":
+            instruction = (f"Make it clearly shorter: it is {before} words now; rewrite it in at most {max(35, before * 55 // 100)} words, "
+                           "keeping every key point and fact but cutting background, repetition and filler.")
+        elif kind == "longer":
+            instruction = (f"Make it longer and more complete: it is {before} words now; aim for about {before * 3 // 2 + 30} words with more "
+                           "detail on the points already there. Invent no new facts.")
         if kind in ("add", "rewrite") and text and privacy_check(text):
             d.cloud_safe = False                    # something personal went in: from now on only the local model touches it
         online = not self.brain.cloud.usable() and (self.brain.email_online() or (d.cloud_safe and not privacy_check(instruction)))
         self.say(p.line("mail_working" if online else "mail_working_slow", address=False))
         try:
-            out = self.brain.revise_message(d.body, instruction, d.cloud_safe, "email",
-                                            context={"request": d.instruction, "changes": list(d.changes), "subject": d.subject},
+            context = {"request": d.instruction, "changes": list(d.changes), "subject": d.subject}
+            out = self.brain.revise_message(d.body, instruction, d.cloud_safe, "email", context=context,
                                             names=self._private_names(d.to_name))
+            target = max(35, before * 55 // 100)
+            got = len(out["body"].split())
+            if kind == "shorter" and out["changed"] and got > target * 1.25:    # still too long: one firmer pass
+                out = self.brain.revise_message(
+                    out["body"], f"It is still {got} words. Cut it to at most {target} words: keep only the key points and facts.",
+                    d.cloud_safe, "email", context=context, names=self._private_names(d.to_name))
+                out["changed"] = True
         except BrainOffline:
             self.say(p.line("mail_offline", address=False))
             return "(writer offline)", {"_spoken": True, "error": "offline"}
@@ -238,20 +287,27 @@ class MailMixin:
             self.pending = {"kind": "mail_draft", "tries": 0}
             return "(nothing changed)", {"_spoken": True}
         d.set_body(out["body"])
-        d.changes.append(instruction)
+        d.changes.append(instruction_for(kind, text))
         if out.get("subject"):
             d.subject = out["subject"]
         d.source = out["source"]
-        self._mail_note(f"change '{kind}' done by the {out['source'].upper()} brain (it saw the request and all {len(d.changes)} changes so far)")
+        self._mail_note(f"change '{kind}' done by the {out['source'].upper()} brain (it saw the request and all {len(d.changes)} changes so far)"
+                        f"; {before} -> {d.words()} words")
+        if kind in ("shorter", "longer"):
+            return self._mail_read_back(d, "mail_resized", before=before, after=d.words())
         return self._mail_read_back(d, "mail_changed")
 
     # ------------------------------------------------------------------ sending
     def _mail_deliver_ask(self, d: Draft, send: bool, heard: str = ""):
         """Which Chrome profile (asked only if it is unknown), then open Gmail with the draft, and press send if `send`."""
         def finish(profile):
+            d.chosen = profile                                          # (not asked again for this draft)
             return self._mail_deliver(d, profile, send, heard)
 
-        reply, extra = self._with_profile(d.profile, finish)
+        if d.chosen is not None:
+            reply, extra = finish(d.chosen)
+        else:
+            reply, extra = self._with_profile(d.profile, finish)
         if reply:
             self.say(reply)
         return ("(asked which profile)" if (extra or {}).get("asked") else "(sent or opened)"), {"_spoken": True, **(extra or {})}
@@ -263,11 +319,14 @@ class MailMixin:
         text = assemble(d, self._sign_name())
         profile_dir = profile.dir if profile else None
         try:
-            self.say(p.line("mail_opening", address=False))
-            window = gmail.open_draft(d.to_addr, d.subject, text, profile_dir)
+            if send and d.window is not None and gmail.still_open(d.window):    # opened earlier and looked over: send that page
+                window = d.window
+            else:
+                self.say(p.line("mail_opening", address=False))
+                window = gmail.open_draft(d.to_addr, d.subject, text, profile_dir)
             if not send:
-                self.pending = None
-                self._show_sheet({"type": "dismiss"})
+                d.window = window
+                self.pending = {"kind": "mail_draft", "tries": 0, "opened": True}   # "send it" / "drop it" still refer to this draft
                 self._mail_audit(heard, "mail_open", {"to": d.to_name}, {"opened": True}, "(opened)")
                 return p.line("mail_opened", address=False), {"sent": False, "opened": True}
             out = gmail.send(window)
@@ -303,6 +362,26 @@ class MailMixin:
             cmd = pending["cmd"]
             cmd.args["who"] = chosen
             reply, result = self._compose(Command("compose", {**cmd.args, "who": chosen}), text)
+            return True
+        if kind == "mail_who":                                           # "who should it go to?" -> a name
+            cmd = pending["cmd"]
+            if _NO.fullmatch(t) or _DROP.fullmatch(t) or not t:
+                self.pending = None
+                self.say(p.line("cancel", address=False))
+                return True
+            self.pending = None
+            who = re.sub(r"^(?:to|for|it'?s (?:for|to)|send it to|it goes to|my)\s+", "", t).strip()
+            self._compose(Command("compose", {**cmd.args, "who": who}), text)
+            return True
+        if kind == "mail_name_yes":                                      # "did you mean Meera?"
+            cmd = pending["cmd"]
+            self.pending = None
+            if _YES.fullmatch(t) and _STRONG_YES.search(t) or re.fullmatch(r"(?:yes|yeah|yep)?[\s,]*(?:that'?s (?:right|her|him|the one)|correct|right)", t):
+                self._compose(Command("compose", {**cmd.args, "who": pending["guess"]}), text)
+            elif _NO.fullmatch(t):
+                self.say(p.line("mail_unknown", who=cmd.args.get("who", "").title(), address=False))
+            else:
+                return self.handle(text, None, follow_up)
             return True
         if kind == "mail_part":
             self.pending = None
@@ -345,6 +424,11 @@ class MailMixin:
         if d is None:
             self.pending = None
             return False
+        if (fresh := router.parse_compose(t)) is not None and fresh.intent == "compose":
+            self.pending = None                                         # "write an email to Priya ...": a NEW email, not a change
+            self._show_sheet({"type": "dismiss"})
+            self.say(p.line("mail_new", address=False))
+            return self.handle(text, None, follow_up)
         if _YES.fullmatch(t) and _STRONG_YES.search(t):
             reply, result = self._mail_deliver_ask(d, True, text)
             return True
@@ -385,7 +469,7 @@ class MailMixin:
         """With a draft in memory and no question open: "change this in the email", "also mention ... in the email", "send the email"."""
         if not self._mail_fresh() or not t:
             return None
-        if self.draft.channel != "email":
-            return None
+        if self.draft.channel != "email" or router.parse_compose(t) is not None:
+            return None                                                 # (a new email is never taken for a change to the old one)
         edit = parse_edit(t, open_question=False)
         return Command("compose_edit", {"kind": edit[0], "text": edit[1]}, tier=2) if edit else None

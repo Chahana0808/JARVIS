@@ -37,6 +37,8 @@ from .skills.system import BROWSERS, DryApi, SystemControl
 from .speak import Voice
 from .stt import Transcriber
 
+_DICTATING = re.compile(r"\b(?:e-?mails?|mail|message|whatsapp|text)\b.*\b(?:to|that|saying|about|because|regarding|telling|asking|"
+                        r"mention|describing|explaining|containing)\b|^\W*(?:also |and )?(?:mention|add|say|write|tell (?:him|her|them))\b", re.I)
 _COUNT_PHRASES = {2: "Both", 3: "All three", 4: "All four", 5: "All five"}
 # The clock is only handed to the language model when the question is about time or dates: given it every time, the
 # small model kept announcing "The time is now 8:58 AM" after unrelated answers (seen in C's live log).
@@ -337,9 +339,24 @@ class Jarvis(MailMixin):
         self.stt_seconds = time.perf_counter() - started
         return text
 
+    def _is_dictation(self, text: str) -> bool:
+        """She is dictating an email or a message (or answering one of the email questions): pauses to think are normal then."""
+        kind = str((self.pending or {}).get("kind", ""))
+        return kind.startswith("mail_") or kind in ("wa_compose", "wa_draft") or bool(_DICTATING.search(text or ""))
+
     def _extend_if_unfinished(self, rec, text: str):
         """If the sentence stopped mid-thought ("...travel from here to"), keep listening a moment
-        and join what comes next. Returns (recording, text)."""
+        and join what comes next. While she dictates an email or message, a pause of up to dictation_wait_s
+        (2.5 s) does not end it: he keeps listening and joins the parts. Returns (recording, text)."""
+        if rec is not None and self._is_dictation(text):
+            wait = float(getattr(self.cfg.listen, "dictation_wait_s", 2.5))
+            for _ in range(6):                                  # (at most six more parts)
+                more = record_command(self.source, self.vad, self.cfg.listen, gain=self.vad_gain, start_timeout_s=wait,
+                                      cancel=self._sleep_now.is_set)
+                if more is None:
+                    break
+                rec = Recording(np.concatenate([rec.audio, more.audio]), rec.speech_s + more.speech_s)
+            return rec, self._transcribe(rec.audio) if rec.audio is not None else text
         if rec is None or not _UNFINISHED.search(text.strip()):
             return rec, text
         more = record_command(self.source, self.vad, self.cfg.listen, gain=self.vad_gain, start_timeout_s=2.5)
@@ -428,6 +445,10 @@ class Jarvis(MailMixin):
                 self.emit("heard", f"{careful}   (second opinion, for accuracy)")
                 heard, heard_by, cmd = careful, "careful", second
                 cmd.source = "careful"
+
+        # Fast path: a plain question or small talk goes straight to conversation (no second opinion, no classifier).
+        if cmd is None and router.looks_like_chat(heard):
+            cmd = Command("chat", source="fast")
 
         # Slow path 1: no rule matched, so ask the careful speech model.
         if cmd is None and audio is not None:
@@ -650,8 +671,8 @@ class Jarvis(MailMixin):
             reply, result = self._whatsapp(cmd, text)
             if result.pop("_spoken", False):
                 return reply, keep, result, then
-        elif cmd.intent in ("compose", "compose_edit"):                      # writing an email: the draft, the changes, the send
-            reply, result = (self._compose(cmd, text) if cmd.intent == "compose"
+        elif cmd.intent in ("compose", "compose_edit", "mail_sign"):          # writing an email: the draft, the changes, the send
+            reply, result = (self._compose(cmd, text) if cmd.intent == "compose" else self._mail_sign(cmd) if cmd.intent == "mail_sign"
                              else self._mail_edit(cmd.args["kind"], cmd.args.get("text", ""), text))
             if result.pop("_spoken", False):
                 return reply, keep, result, then

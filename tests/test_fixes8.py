@@ -168,8 +168,10 @@ def test_one_model_call_is_enough_when_the_rewrite_found_no_command(jarvis, monk
     monkeypatch.setattr(jarvis, "_chat", lambda text: ("Quite.", None))
     jarvis.handle("turn the garden lights on")                          # command-ish: rewritten (nothing), no second classifier call
     assert asked == []
-    jarvis.handle("what happens tonight")                              # a time hint: the old classifier still gets a look
-    assert asked == ["what happens tonight"]
+    jarvis.handle("any plans tonight")                                 # a time hint: the old classifier still gets a look
+    assert asked == ["any plans tonight"]
+    jarvis.handle("what happens tonight")                              # a plain question: straight to chat (2026-11-28)
+    assert asked == ["any plans tonight"]
 
 
 # ------------------------------------------------------------------ a noisy room must not keep the processor busy

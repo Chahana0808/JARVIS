@@ -794,3 +794,25 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   body, so nothing she said is lost; the subject is updated when the change affects it. Live check: leave email, then "change the dates",
   then "also mention phone for emergencies": both changes kept, subject updated, closing sentence kept.
 * Fixed: a real closing sentence ("Thank you for your understanding.") was being stripped as a sign-off.
+
+## 2026-11-28 (later): fixes from her second live email test
+
+* **Chat at once.** "How are you today?" took 15 s to be understood ("today" sent it through the second-opinion speech model and the
+  local classifier) and was then kept local (time questions stayed local). Now a plain question or small talk that no rule claimed
+  (`router.looks_like_chat`) goes straight to chat, and the date/time note (it has held no battery level for a while) may go to the
+  online brain with the question.
+* **A new email is a new email.** "Write an email to <another person> ..." while another draft waited was taken as "add this". A request that
+  names a recipient now always starts a new draft (he says the earlier one is set aside).
+* **No name given.** "Draft an email that I'll be on leave ..." / "send an email that ..." were not understood at all (the chat model
+  even said it can't do emails: its capability list said "coming later"). Now he asks "Who should it go to?". The persona prompt lists
+  email and WhatsApp.
+* **Misheard name.** A misheard contact name: he now asks "Did you mean ...?" (by sound), never guesses. "Sending" heard for "saying" works.
+* **Subject.** "Change the subject" was not understood; "make the subject shorter and to the point" was pasted in as the subject. A
+  described subject is now written by the model from the email; a dictated one ("change the subject to project update") is used as is.
+* **Shorter.** It barely shrank (the edit instructions also said "no word limit"). Now a word target (55 percent), a second firmer pass
+  if still over by a quarter, and he says the new size ("from 485 words to 210").
+* **Her name** is always under "Kind regards" (the name he calls her, or "sign my emails as ..." kept in config/local_email.yaml).
+* **Profile asked once per draft; open then send.** After "open it in Gmail" the draft stays open for "send it" / "drop it", and send
+  uses the page already open. "Gmail didn't come up in time": Chrome opens the link as a new TAB in an open window (same window
+  handle), which was not looked for. The title change of that window now counts.
+* **Dictation pauses.** While she dictates an email or message, a pause of up to 2.5 s (`listen.dictation_wait_s`) no longer ends it.

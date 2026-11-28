@@ -21,7 +21,7 @@ _INFO = (r"(?:with |containing |including |giving (?:him |her |them )?|having |t
          r"(?: (?:about|on|of|regarding|around|to explain))?")
 _TOPIC = re.compile(r"\s(?:" + _INFO + r"|about|regarding|concerning|describing|explaining|on the topic of|on the subject of|on|covering|summari[sz]ing|"
                     r"discussing|detailing|outlining|introducing|with (?:the )?(?:topic|subject|title) (?:of )?|with details (?:of|on|about))\s+")
-_TEXT = re.compile(r"\s(?:saying|telling (?:him|her|them)|to say|to tell (?:him|her|them)|informing (?:him|her|them)(?: that| about)?|"
+_TEXT = re.compile(r"\s(?:saying|sending|stating|mentioning|to inform(?: (?:him|her|them))?(?: that)?|informing(?: (?:him|her|them))?(?: that)?|telling (?:him|her|them)|to say|to tell (?:him|her|them)|informing (?:him|her|them)(?: that| about)?|"
                    r"letting (?:him|her|them) know|that|asking(?: (?:him|her|them))?|to ask(?: (?:him|her|them))?|inviting(?: (?:him|her|them))?|"
                    r"thanking(?: (?:him|her|them))?|apologi[sz]ing|wishing(?: (?:him|her|them))?|reminding(?: (?:him|her|them))?|requesting|"
                    r"to let (?:him|her|them) know)\b\s*")
@@ -109,12 +109,38 @@ def _parse_chat(t: str) -> Command | None:
     return None
 
 
+_NO_WHO = re.compile(
+    rf"{_FILLER}(?:{_VERB}) (?:an? |the |one )?{_KIND}{_MAIL}(?: message| draft)? "
+    r"(?P<rest>(?:that|saying|stating|about|regarding|on|for|telling|informing|asking|to say|to inform|explaining|describing|"
+    r"mentioning|requesting|applying for|for (?:a |my )?leave)\b.+)")
+_SIGN = re.compile(r"(?:please )?(?:sign|end|close) (?:off )?(?:all )?(?:my |the )?(?:e-?mails?|mails?)? ?(?:as|with)(?: the name| my name as)? "
+                   r"(?P<n>[a-z][a-z .'-]{1,40})|(?:my name (?:is|for e-?mails? is)|use the name) (?P<n2>[a-z][a-z .'-]{1,40}) (?:for|in|on) (?:my )?e-?mails?")
+
+
+def _contact_split(rest: str):
+    """No 'about' / 'saying' in "send an email to priya i will be late": a name from her contacts file at the start is the person."""
+    try:
+        from .compose import Contacts
+
+        contacts = Contacts()
+    except Exception:
+        return None
+    words = rest.split()
+    for size in (3, 2, 1):
+        head = " ".join(words[:size])
+        if len(words) > size and len(head) >= 3 and contacts.find(head)[0]:
+            return head, " ".join(words[size:])
+    return None
+
+
 def parse(t: str) -> Command | None:
     t = re.sub(r"[,\s]+jarvis$", "", t.strip())
-    if not re.search(r"\b(?:e-?mail|mail|gmail)\b", t):
+    if not re.search(r"\b(?:e-?mails?|mails?|gmail)\b", t):
         return _parse_chat(t)
     if _NOT.search(t):
         return None
+    if m := _SIGN.fullmatch(t):
+        return Command("mail_sign", {"name": (m.group("n") or m.group("n2")).strip()}, tier=1)
     if re.search(r"\b(?:whatsapp|telegram|instagram|signal)\b", t):
         return None
     for form in _FORMS:
@@ -123,6 +149,8 @@ def parse(t: str) -> Command | None:
             continue
         groups = m.groupdict()
         rest = groups.get("rest") or ""
+        if groups.get("who") and groups["who"].strip() in ("the", "this", "that", "it", "my", "a", "an", "your", "our"):
+            continue                                                  # "make the email shorter" is a change, not an email to "the"
         if groups.get("who"):                                         # "send sam an email about x"
             rest = groups["who"] + (" " + groups["rest2"] if groups.get("rest2") else "")
         profile = None
@@ -134,9 +162,20 @@ def parse(t: str) -> Command | None:
             depth = "long"
         content = topic
         who = re.sub(r"^(?:my |our |the )", "", who).strip()
+        if kind is None and len(who.split()) > 4 and (split := _contact_split(who)):
+            who, kind, content = split[0], "text", split[1]                # "send an email to priya i will be late tomorrow"
         if not who or len(who.split()) > 4 or re.search(r"\b(?:an?|the|this|that|it)\b$", who):
             continue
         if kind and not content:
             kind = None
         return Command("compose", {"channel": "email", "who": who, "kind": kind, "content": content, "profile": profile, "depth": depth}, tier=2)
+    if m := _NO_WHO.fullmatch(t):                                       # "draft an email that I will be on leave ...": for whom? (asked)
+        _who, kind, content = _split("x " + m.group("rest"))
+        if not kind:
+            kind, content = "text", m.group("rest")
+        if kind == "topic":
+            depth, content = depth_and_topic(content)
+        else:
+            depth = "normal"
+        return Command("compose", {"channel": "email", "who": "", "kind": kind, "content": content, "profile": None, "depth": depth}, tier=2)
     return None

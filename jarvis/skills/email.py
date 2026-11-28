@@ -13,6 +13,7 @@ from . import hands as hands_module
 from .system import BROWSERS
 
 _COMPOSE_TITLE = re.compile(r"\b(?:compose|new message|gmail)\b", re.I)
+_COMPOSE_STRICT = re.compile(r"\b(?:compose(?: mail)?|new message)\b", re.I)
 MAX_URL = 7000                      # longer links are not reliable in Chrome
 
 
@@ -72,7 +73,7 @@ class Gmail:
     def open_draft(self, to: str, subject: str, body: str, profile_dir: str | None) -> dict:
         """Open the filled-in compose page in her chosen profile and wait until its window is there."""
         url = compose_url(to, subject, body)
-        before = {w["hwnd"] for w in self._compose_windows()}
+        before = {w["hwnd"]: w["title"] for w in self._compose_windows()}
         if not self.open_url(url, profile_dir):
             raise EmailError("no_browser")
         if self.dry:
@@ -82,11 +83,20 @@ class Gmail:
             self.sleep(1.0)
             waited += 1.0
             windows = self._compose_windows()
-            fresh = [w for w in windows if w["hwnd"] not in before] or [w for w in windows if subject[:20].lower() in w["title"].lower()]
+            # A new window, or an open Chrome window whose front tab changed to a compose page (Chrome opens the link as a new tab
+            # in a window that is already open, so its handle is not new: only its title changes).
+            fresh = [w for w in windows if (w["hwnd"] not in before or before[w["hwnd"]] != w["title"]) and _COMPOSE_STRICT.search(w["title"])]
+            fresh = fresh or [w for w in windows if w["hwnd"] not in before]
+            if not fresh and waited >= 5:                             # the same compose title as before (a second compose tab)
+                fresh = [w for w in windows if _COMPOSE_STRICT.search(w["title"])]
             if fresh:
                 self.sleep(2.5)                                   # (the page is there; its boxes need a moment to fill)
                 return fresh[0]
         raise EmailError("not_found")
+
+    def still_open(self, window: dict | None) -> bool:
+        """Is the compose page opened earlier ("open it in Gmail") still there, so "send it" can send that one?"""
+        return bool(window) and any(w["hwnd"] == window["hwnd"] and _COMPOSE_STRICT.search(w["title"]) for w in self._compose_windows())
 
     def send(self, window: dict) -> dict:
         """Ctrl+Enter in that compose window, with the keyboard guard. {'cleared': True} when the compose page has gone afterwards."""

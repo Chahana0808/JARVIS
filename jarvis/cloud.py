@@ -105,7 +105,7 @@ class CloudBrain:
         """May THIS question go to the cloud? Sets last_reason when it may not."""
         self.last_reason = self.usable()
         if not self.last_reason:
-            self.last_reason = "the answer needs her local time or battery" if needs_now else privacy_check(text)
+            self.last_reason = privacy_check(text)          # (the time note holds only the date and time now: nothing private)
         return not self.last_reason
 
     def complete(self, messages: list[dict], max_tokens: int, timeout: float | None = None) -> str:

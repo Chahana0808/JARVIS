@@ -670,7 +670,21 @@ lines:
   mail_sent_unsure:
     - "I pressed send, but please check Gmail that it went."
   mail_opened:
-    - "It's open in Gmail for you to look over. I haven't sent it."
+    - "It's open in Gmail for you to look over. I haven't sent it. Say send it when you're happy."
+    - "Open in Gmail, not sent. Tell me to send it, or what to change."
+  mail_who:
+    - "Who should it go to?"
+    - "And who is it for?"
+  mail_did_you_mean:           # {heard}, {who}
+    - "I don't have {heard}. Did you mean {who}?"
+    - "No {heard} in your contacts. {who}, perhaps?"
+  mail_new:
+    - "Starting a new email. The earlier draft is set aside."
+  mail_resized:                # {before}, {after}
+    - "Done, it's now {after} words, from {before}. Shall I send it?"
+    - "Updated: {before} words before, {after} now. Send it?"
+  mail_signed:                 # {sign}
+    - "Understood. Your emails will be signed {sign}."
   mail_not_sent:
     - "Not sent. I'll keep the draft for a while, say change it, or send it, whenever you like."
   mail_dropped:
@@ -1103,7 +1117,8 @@ system_prompt: |
   Chrome profile, tell the time, date and battery level, do arithmetic, give the weather, news
   and market summaries, trip times and maps, report storage, memory, processor, internet, Wi-Fi
   and Bluetooth, set volume, brightness, Wi-Fi and Bluetooth, lock the screen, read or summarise
-  the text on the screen, and talk. Coming later: messaging and email. Never claim abilities beyond these.
+  the text on the screen, write and send emails (Gmail) and WhatsApp messages after the user's yes, and talk. Never claim
+  abilities beyond these.
 
 # Example exchanges that teach the small model the tone. No names here on purpose.
 examples:

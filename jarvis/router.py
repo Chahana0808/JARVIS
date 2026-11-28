@@ -244,6 +244,29 @@ def parse_screen_read(t: str):
     return parse(t)
 
 
+_CHATTY = re.compile(
+    r"(?:(?:hey|hi|hello|so|ok|okay|well|and|but|jarvis)[\s,]+)*(?:"
+    r"how (?:are|r) (?:you|u)|how(?:'s| is| has) (?:it going|your day|life|everything|things)|how do you (?:feel|do)|what(?:'s| is) up|"
+    r"good (?:morning|afternoon|evening)|who (?:are|made|built|created) you|what are you|are you (?:there|ok|okay|real|alive|human)|"
+    r"tell me (?:a joke|a story|a fact|something|about yourself|about)|(?:can|could) you (?:explain|tell me|describe|help me understand)|"
+    r"explain|describe|define|elaborate|what (?:is|are|was|were|does|do|did|would|happens|causes|makes)\b|why\b|"
+    r"how (?:do|does|did|can|could|is|are|was|were|would|should|much|many|long|far|old|big)\b|"
+    r"who (?:is|was|were|invented|wrote|discovered|founded|won)|when (?:did|was|is|were|will)|where (?:is|was|are|were|do|does|did)|"
+    r"which (?:is|are|was)|is it true|should i|do you (?:think|know|like)|what do you think|compare|give me (?:an? )?(?:idea|example|tip|advice))")
+_NOT_CHATTY = re.compile(
+    r"\b(?:open|close|launch|start|play|pause|send|e-?mail|mail|whatsapp|message|text|volume|brightness|wi-?fi|bluetooth|battery|"
+    r"weather|forecast|rain|news|headlines|market|stocks?|sensex|nifty|screen|read this|search|google|youtube|remind|timer|alarm|"
+    r"calculate|plus|minus|times|divided|percent|my|mine|time is it|the time|what day|which day|date today|today'?s date|"
+    r"how far is|how long (?:does it take|to get|will it take)|directions?|distance)\b")
+
+
+def looks_like_chat(text: str) -> bool:
+    """A question or small talk that no rule claimed ("how are you today", "why is the sky blue"): straight to conversation, without
+    the second-opinion speech model and the slow local classifier (C's rule: chat must be recognised at once)."""
+    t = clean(text)
+    return bool(t) and bool(_CHATTY.match(t)) and not _NOT_CHATTY.search(t)
+
+
 def parse_compose(t: str):
     """"Write an email to Sam about ...": a message to compose (the channel is in the command; WhatsApp and Telegram can use it too)."""
     from .router_compose import parse

@@ -148,6 +148,9 @@ class FakeGmail:
         self.calls.append(("send",))
         return {"cleared": self.cleared}
 
+    def still_open(self, window):
+        return window is not None
+
 
 @pytest.fixture
 def jarvis(monkeypatch):
@@ -195,7 +198,7 @@ def test_yes_opens_gmail_with_the_filled_draft_and_sends(jarvis):
     assert kinds == ["open", "send"]
     _o, to, subject, body, profile_dir = jarvis.gmail.calls[0]
     assert to == "priya@example.com" and subject == "How AI is changing work"
-    assert body.startswith("Dear Priya,\n\nAI is changing how people work.") and body.endswith("Kind regards,")
+    assert body.startswith("Dear Priya,\n\nAI is changing how people work.") and body.endswith("Kind regards,\nC")   # (her name, always)
     assert profile_dir == "Default"
     assert jarvis.draft is None and jarvis.pending is None
     assert re.search(r"Sent", " ".join(said(jarvis)))
@@ -227,17 +230,18 @@ def test_open_it_in_gmail_opens_but_does_not_send(jarvis):
     jarvis.handle("email sam about the project update")
     jarvis.handle("open it in gmail")
     assert [c[0] for c in jarvis.gmail.calls] == ["open"]
-    assert "haven't sent it" in " ".join(said(jarvis))
+    assert "not sent" in " ".join(said(jarvis)).lower() or "haven't sent it" in " ".join(said(jarvis))
+    assert jarvis.pending and jarvis.pending["kind"] == "mail_draft"          # "send it" still refers to this draft
 
 
 def test_a_change_is_applied_to_the_same_draft_and_asks_again(jarvis):
     jarvis.handle("email sam about the project update")
     jarvis.handle("make it shorter")
-    assert jarvis.revised and "shorter" in jarvis.revised[0][0].lower()
-    assert "[Make it shorter" in jarvis.draft.body
+    assert jarvis.revised and "shorter" in jarvis.revised[0][0].lower() and "12 words now" in jarvis.revised[0][0]
+    assert "[Make it clearly shorter" in jarvis.draft.body
     assert jarvis.pending["kind"] == "mail_draft"
     jarvis.handle("yes")
-    assert "[Make it shorter" in jarvis.gmail.calls[0][3]
+    assert "[Make it clearly shorter" in jarvis.gmail.calls[0][3]
 
 
 def test_she_can_come_back_after_saying_no_and_change_it(jarvis):
