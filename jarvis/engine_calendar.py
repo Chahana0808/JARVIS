@@ -95,6 +95,8 @@ class CalendarMixin:
             text = self._cal_kinds(cal, events, a.get("kinds") or [], first, after, label, today, mentioned)
         elif mode == "describe":
             text = self._cal_describe(cal, events, first, after, label, today, mentioned)
+        elif mode == "next":
+            text = self._cal_next(cal, a.get("kinds") or [], today)
         elif mode == "free":
             text = self._cal_free(cal, first, label, heard)
         elif mode == "range" and (after - first).days > 1:
@@ -198,6 +200,15 @@ class CalendarMixin:
             if busy:
                 text += f" You have something on {len(busy)} {'day' if len(busy) == 1 else 'days'} {label}."
         return text
+
+    def _cal_next(self, cal, kinds, today) -> str:
+        now = cal.clock()
+        upcoming = [e for e in cal.events(now, now + timedelta(days=60))
+                    if (e.all_day and e.day >= now.date() or not e.all_day and e.start >= now) and (not kinds or e.kind in kinds)]
+        if not upcoming:
+            return self.persona.line("cal_nothing", when="in the next two months", address=False)
+        e = upcoming[0]
+        return f"Next up: {_phrase(e, today, True)}."
 
     def _cal_free(self, cal, d, label, heard) -> str:
         p = self.persona

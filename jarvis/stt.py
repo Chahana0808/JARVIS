@@ -36,23 +36,28 @@ class Transcriber:
                                               compute_type="int8", cpu_threads=int(self.cfg.threads))
         return self._models[name]
 
-    def _run(self, name: str, audio: np.ndarray, prompt: str | None = None) -> str:
+    def _run(self, name: str, audio: np.ndarray, prompt: str | None = None, beam: int = 1) -> str:
         if audio is None or len(audio) < SAMPLE_RATE * 0.2:
             return ""
         with self._lock:
             segments, _info = self._model(name).transcribe(
-                level_up(audio), beam_size=1, language="en", vad_filter=False,
+                level_up(audio), beam_size=beam, language="en", vad_filter=False,
                 condition_on_previous_text=False, without_timestamps=True, initial_prompt=prompt)
             return " ".join(s.text.strip() for s in segments).strip()
 
     def fast(self, audio: np.ndarray) -> str:
-        return self._run(self.cfg.fast_model, audio)
+        """The quick first listen, with a few of her usual commands as hints (so "switch ... theme" is not "which ... team")."""
+        prompt = str(getattr(self.cfg, "fast_prompt", "") or "").strip() or None
+        text = self._run(self.cfg.fast_model, audio, prompt)
+        if prompt and text.strip(" .?!").lower() in prompt.lower() and len(text.split()) > 2:
+            return ""                                  # it only repeated the hint back (happens on near-silence)
+        return text
 
     def careful(self, audio: np.ndarray) -> str:
         """The more accurate second opinion. It is given a few words JARVIS is likely to hear (stock market, news,
         weather...), which helps it choose between sound-alikes ("stop market" / "stock market")."""
         prompt = str(getattr(self.cfg, "prompt", "") or "").strip() or None
-        text = self._run(self.cfg.careful_model, audio, prompt)
+        text = self._run(self.cfg.careful_model, audio, prompt, beam=int(getattr(self.cfg, "careful_beam", 1) or 1))
         if prompt and text.strip(" .?!").lower() in prompt.lower():
             return ""                                  # it only repeated the hint back (happens on near-silence)
         return text

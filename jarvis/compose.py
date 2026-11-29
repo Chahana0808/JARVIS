@@ -189,7 +189,7 @@ _THE_MAIL = r"(?:the |this |that |my |an? )?(?:e-?mail|mail|draft|message)"
 _THE_MAIL_OPT = rf"(?:(?:in|of|to|for|on) {_THE_MAIL} ?)?"
 _IT = rf"(?: {_THE_MAIL}| it| this| that)?"
 _MOD = r"(?:(?:a bit|a little|a lot|much|way|far|slightly|more|even|quite|bit) )*"
-_LEAD = (r"(?:(?:no|nope|nah|wait|actually|hmm|okay|ok|please|sorry|and|also|then|just|but|oh|so|now|jarvis)[\s,]+|"
+_LEAD = (r"(?:(?:no|nope|nah|wait|actually|hmm|okay|ok|please|sorry|and|also|then|just|but|oh|so|now|jarvis|instead|rather)[\s,]+|"
          r"(?:can|could|would|will) you (?:please )?|i (?:want|need|would like) you to |i'?d like you to |let'?s )*")
 
 # Each pattern: (kind, regex). `named` patterns also need the word email/mail/draft when there is no open question.
@@ -198,7 +198,9 @@ _EDITS: list[tuple[str, re.Pattern, bool]] = [(kind, re.compile(rx), named) for 
     ("subject", rf"{_LEAD}(?:the )?subject (?:should|must|will) (?:be|say|read) (?P<text>.+)", False),
     ("subject", rf"{_LEAD}(?:change|rewrite|fix|update|improve|redo|edit|make)(?: {_THE_MAIL}'?s?)?(?: the| this| that| my)? (?:subject|title)(?: line)?(?: (?:please|again|too|as well|also))*", False),
     ("subject", rf"{_LEAD}(?:give|write|find|suggest|use|pick)(?: it| me)? (?:a |an )?(?:better|new|different|another|shorter|proper|good|nicer|clearer) (?:subject|title)(?: line)?(?: (?:please|for it|instead))*", False),
-    ("to", rf"{_LEAD}(?:send|address|change|switch|make|redirect)(?: {_THE_MAIL})? (?:it )?(?:to|for) (?P<text>[a-z][a-z .'-]{{1,30}})", True),
+    ("to", rf"{_LEAD}(?:send|address|change|switch|make|redirect|forward|mail|email)(?: {_THE_MAIL})? (?:it |this |that )?(?:to|for) (?P<text>[a-z][a-z .'-]{{1,30}})", True),
+    ("to", rf"{_LEAD}(?:it(?:'s| is| should be| should go)|make it|have it go|this goes|that goes|it goes) (?:to|for) (?P<text>[a-z][a-z .'-]{{1,30}})(?: instead)?", True),
+    ("to", rf"{_LEAD}(?:not (?:to )?[a-z]+[, ]+)?(?:to|for) (?P<text>[a-z][a-z .'-]{{1,30}}) instead", True),
     ("to", rf"{_LEAD}(?:change|switch) the (?:recipient|receiver|person|address) (?:to|with) (?P<text>.+)", False),
     ("shorter", rf"{_LEAD}(?:make|keep|write){_IT} {_MOD}(?:shorter|briefer|more concise|more brief|smaller|tighter)", False),
     ("shorter", rf"{_LEAD}(?:shorten|trim|cut|condense|tighten)(?: {_THE_MAIL}| it| this| that)?(?: down)?", False),

@@ -134,13 +134,31 @@ def parse(t: str) -> Command | None:
     if _FREE.search(t):
         return Command("calendar", {"mode": "free", "when": when or "today", "kinds": []})
     kinds = kinds_of(t)
-    if kinds and _KIND_ASK.search(t) and (when or re.search(r"\b(?:upcoming|next|coming|soon|this|any|when|my)\b", t)) \
+    if kinds and (_KIND_ASK.search(t) or re.match(r"(?:anything|something|stuff)\b", t)) \
+            and (when or re.search(r"\b(?:upcoming|next|coming|soon|this|any|anything|when|my|do i have|have i got|i have|i got)\b", t)) \
             and not re.search(r"\b(?:open|search|play|define)\b", t):
         return Command("calendar", {"mode": "kind", "when": when or "days:30", "kinds": kinds})
     if _DESCRIBE.search(t):
         return Command("calendar", {"mode": "describe", "when": when or "days:7", "kinds": []})
     if any(re.fullmatch(pattern + r"(?: please)?", t) for pattern in _DAY) or re.fullmatch(r"(?:my )?(?:today|tomorrow)(?:'s)? (?:schedule|plan|agenda)", t):
         return Command("calendar", {"mode": "day", "when": when or "today", "kinds": []})
+    # "do I have anything today", "what's planned for tomorrow", "what's coming up this week", "what do I have after lunch"
+    if re.fullmatch(r"(?:do|did) i have (?:anything|something|any plans|plans|stuff|much)(?: (?:on|planned|scheduled|lined up|going on))?(?: (?:today|tomorrow|tonight|"
+                    r"this (?:morning|afternoon|evening|week|weekend)|on \w+day|next week))?(?: please)?|"
+                    r"what(?:'s| is) (?:planned|scheduled|lined up|on|coming up|happening)(?: for| on)? (?:today|tomorrow|tonight|this (?:week|weekend|month)|next week|\w+day)|"
+                    r"what(?:'s| is) coming up(?: (?:this|next) (?:week|month))?|what do i have (?:after|before) (?:lunch|dinner|noon|class|work)|"
+                    r"what do i have (?:in the|this) (?:morning|afternoon|evening)", t):
+        span = when or "today"
+        mode = "range" if span in ("week", "next_week", "month", "next_month") or span.startswith("days:") and span != "days:1" else "day"
+        if re.search(r"\bcoming up\b", t) and not when:
+            span, mode = "days:7", "range"
+        return Command("calendar", {"mode": mode, "when": span, "kinds": []})
+    if re.fullmatch(r"how (?:does|do|will|is) (?:my )?(?:week|month|weekend)(?: ahead)? (?:look|looking|shape up|shaping up)(?: like)?(?: please)?", t):
+        return Command("calendar", {"mode": "describe", "when": "month" if "month" in t else "week", "kinds": []})
+    if re.fullmatch(r"what(?:'s| is) (?:my )?next (?:event|meeting|class|thing|appointment|deadline|exam)(?: on my calendar)?|what(?:'s| is) next(?: for me| on my agenda)?|"
+                    r"when is my next (?:event|meeting|class|appointment|deadline|exam)", t):
+        kind = re.search(r"\b(meeting|class|appointment|deadline|exam)\b", t)
+        return Command("calendar", {"mode": "next", "when": "days:30", "kinds": [kind.group(1)] if kind else []})
     if str(when).startswith("weekday:") and re.search(r"\bwhat (?:do|have|did) i\b|\bwhat(?:'s| is) (?:on|happening|planned)\b", t):
         return Command("calendar", {"mode": "day", "when": when, "kinds": []})      # "what do I have planned on Monday"
     if _ASK_CAL.search(t):

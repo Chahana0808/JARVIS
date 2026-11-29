@@ -264,6 +264,19 @@ _THEME_NAMES = {"classic": "arc", "original": "arc", "default": "arc", "arc": "a
                 "holiday": "xmas", "festive": "xmas", "santa": "xmas", "snow": "xmas"}
 
 
+def _theme_slips(t: str) -> str:
+    """How theme requests are usually misheard: "which to the stark team", "which do the next theme", "which team do christmas"."""
+    if not re.search(r"\b(?:theme|themes|team|teams)\b", t) or not re.search(
+            r"\b(?:stark|iron man|christmas|xmas|classic|mission|next|another|different|other|new|theme|themes|switch|change)\b", t):
+        return t
+    fixed = re.sub(r"\bteams?\b", "theme", t)
+    fixed = re.sub(r"^(?:which|witch|swish|switched|it'?s sure|its sure|sure|so which|switch)(?: (?:to|do|two|the|too))?\b", "switch to", fixed)
+    fixed = re.sub(r"^switch to theme (?:to|do|two)\b", "switch theme to", fixed)
+    fixed = re.sub(r"^switch to themes?$", "switch theme", fixed)                       # "switch teams"
+    fixed = re.sub(r"\s+", " ", fixed).strip()
+    return fixed if fixed != t else t
+
+
 def looks_like_chat(text: str) -> bool:
     """A question or small talk that no rule claimed ("how are you today", "why is the sky blue"): straight to conversation, without
     the second-opinion speech model and the slow local classifier (C's rule: chat must be recognised at once)."""
@@ -291,10 +304,10 @@ def parse_whatsapp_context(t: str):
 
 # --- briefings: weather, news, markets -------------------------------------------------
 _WEATHER_WORDS = re.compile(r"\b(?:weather|forecast|rain|raining|rainy|temperature|how hot|how cold|climate)\b")
-_NEWS_WORDS = re.compile(r"\b(?:news|headlines|updates? (?:on|about)|what(?:'s| is) (?:happening|going on)|current events|"
-                         r"what happened (?:with|to|at|in))\b")
+_NEWS_WORDS = re.compile(r"\b(?:news|headlines|updates? (?:on|about)|what(?:'s| is) (?:happening|going on)(?! (?:on|with|in) (?:my|the) (?:system|laptop|computer|pc|machine|screen|calendar|phone))|current events|"
+                         r"what happened (?:with|to|at|in|today|in the world|this week)|top (?:stories|news)|breaking news|world news)\b")
 _MARKET_WORDS = re.compile(r"\b(?:stock market|stocks?|share market|shares|nifty|sensex|market (?:update|updates|status|today)|"
-                           r"the market|dalal street)\b")
+                           r"the market|the markets|markets|dalal street|market today)\b")
 _NUMBER_WORDS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "2": 2, "3": 3, "4": 4, "5": 5,
                  "6": 6, "7": 7}
 _NEWS_FILLER = {"the", "latest", "todays", "today's", "top", "breaking", "give", "me", "show", "tell", "any", "some",
@@ -489,6 +502,8 @@ def parse_travel(t: str) -> dict | None:
         dest, origin = m.group("d"), m.group("o")
     elif m := re.search(r"\bfrom\s+(?P<o>.+?)\s+to\s+(?P<d>.+)$", t):
         origin, dest = m.group("o"), m.group("d")
+    elif m := re.search(r"\breach(?:ing)?\s+(?P<d>[a-z][a-z .'-]*)$", t):           # "how long to reach Delhi"
+        dest = m.group("d")
     elif m := re.search(r"^.*\b(?:to|towards)\s+(?P<d>[a-z][a-z .'-]*)$", t):      # the LAST "to": "get to Delhi"
         dest = m.group("d")
         if m2 := re.match(r"^(?P<d>.+?)\s+from\s+(?P<o>.+)$", dest):       # "to Mumbai from Delhi"
@@ -626,7 +641,7 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
     #   sleep    "go to sleep", "that's all"    -> stays running, waits for "Hey Jarvis"
     if re.fullmatch(r"(?:exit|quit)(?: jarvis)?|(?:shut ?down|power off|turn off|switch off|close|exit|quit|stop|kill|terminate) jarvis", t):
         return Command("quit")
-    if re.fullmatch(r"(?:go to sleep|sleep|stop listening|that'?s all|that is all|that will be all|i'?m done|that'?s it)(?: for now)?(?: jarvis)?", t) \
+    if re.fullmatch(r"(?:go to sleep|sleep|stop listening|that'?s all|that is all|that will be all|i'?m done|that'?s it|(?:go (?:in|on|to|into) )?stand ?by(?: mode)?)(?: for now)?(?: jarvis)?", t) \
             or re.fullmatch(r"(?:(?:ok|okay|now|please|you can|you may|jarvis)[\s,]+)*(?:(?:let'?s|lets|time to|go back to|go to|back to|now) )?"
                             r"(?:go )?sleep(?: mode)?(?: now| please| for now| for a while| for a bit| jarvis)*|sleep mode(?: on)?|"
                             r"(?:go|switch|put yourself) (?:in|into|to|on) sleep(?: mode)?", t):
@@ -676,10 +691,12 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         return Command("autostart", {"action": "off" if off else "on"}, tier=1)
 
     # The screen's theme: "switch to the stark theme", "change the theme", "next theme", "use the classic look"
+    t = _theme_slips(t)
     names = r"(?P<n>classic|original|arc|default|stark|iron man|mission(?: control)?|console|christmas|xmas|holiday|festive|santa|snow)"
     if m := (re.fullmatch(rf"(?:(?:change|switch|set|make|turn|put)(?: the| your)?(?: screen(?:'?s)?)? (?:theme|look|style|skin|colou?rs?)(?: (?:to|into))?|"
                           rf"(?:switch|change|go|turn) (?:to|into)|use|try|apply|show me)(?: the| a)? {names}(?: (?:theme|look|style|skin|mode))?(?: please)?", t)
-             or re.fullmatch(rf"{names} (?:theme|look|style|mode)(?: please)?", t)):
+             or re.fullmatch(rf"{names} (?:theme|look|style|mode)(?: please)?", t)
+             or re.fullmatch(rf"(?:make|turn) (?:it|the screen|everything|your screen) (?:look )?(?:more )?{names}(?: please)?", t)):
         return Command("hud_theme", {"name": _THEME_NAMES.get(m.group("n"), m.group("n"))})
     if re.fullmatch(r"(?:(?:change|switch)(?: the| your)?(?: screen(?:'?s)?)? (?:theme|look|style|skin|colou?rs?)|next theme|another theme|"
                     r"(?:a |the )?(?:different|other|new) (?:theme|look)|show me (?:another|the next|a different) (?:theme|look))(?: please)?", t):
@@ -693,7 +710,12 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
              or re.fullmatch(r"(?P<x>[a-z][a-z' -]{1,30}?) theme(?: please)?", t)
              or re.fullmatch(r"(?:change|switch|set|make) (?:the |your )?(?:screen(?:'?s)? )?(?:theme|look|skin|style) (?:to|into) (?:the |a |an )?"
                              r"(?P<x>[a-z][a-z' -]{1,30}?)(?: one| please)?", t)):
-        return Command("hud_theme", {"name": "unknown", "asked": m.group("x").strip()})      # "switch to the new year theme": not made yet
+        asked = m.group("x").strip()
+        if re.fullmatch(r"(?:the )?(?:next|another|other|different|new|following)(?: one)?", asked):
+            return Command("hud_theme", {"name": "next"})
+        if known := re.search(r"\b(classic|original|stark|iron man|mission(?: control)?|christmas|xmas)\b", asked):
+            return Command("hud_theme", {"name": _THEME_NAMES.get(known.group(1), known.group(1))})   # "turn on the christmas theme"
+        return Command("hud_theme", {"name": "unknown", "asked": asked})      # "switch to the new year theme": not made yet
 
     # Guest mode (no nicknames)
     if "guest mode" in t:
@@ -735,6 +757,9 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         return hud
     if chat := parse_whatsapp(t):                            # "analyse my WhatsApp", "read Sam's messages", "tell Sam I'll be late"
         return chat
+    if re.fullmatch(r"(?:can you |could you |please )?(?:tell me|show me|let me know|explain|describe) what(?:'s| is| i have| i'm seeing| i see) on "
+                    r"(?:my |the |this )?screen(?: right now| now| please)?", t):
+        return Command("screen_read", {"mode": "describe"})   # "tell me what's on the screen" (it was taken for "which window is in front")
     if reading := parse_screen_read(t):                      # "read this", "what does this say", "summarise this page"
         return reading
     if folder := parse_folder(t):
@@ -770,6 +795,11 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         if profile:
             search["profile"] = profile
         return Command("web_search", search, tier=1)
+
+    # "Run diagnostics" / "run a system check": the laptop's status, not an app called "diagnostics"
+    if re.fullmatch(r"(?:please )?(?:run|do|perform|start)(?: a| the| some)?(?: full| quick)?(?: system)? (?:diagnostics?|health ?check|system check|check ?up|scan)"
+                    r"(?: on| of)?(?: (?:my|the) (?:system|laptop|computer|pc|machine))?(?: please)?", t):
+        return Command("status", {"focus": "all"})
 
     # Open apps and websites: "open whatsapp, linkedin and spotify"
     m = _OPEN.match(t)
@@ -808,7 +838,7 @@ def route_rules(text: str, follow_up: bool = False) -> Command | None:
         return Command("time", {"place": m.group("p").strip()})
     if (_TIME.search(t) and not _TRAVEL_WORDS.search(t)) or t in ("time", "the time", "time please", "clock"):
         return Command("time")
-    if _DATE.search(t):
+    if _DATE.search(t) or t in ("date", "the date", "date please", "today's date please", "what date"):
         return Command("date")
     if _BATTERY.search(t):
         return Command("battery")
