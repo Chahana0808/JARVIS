@@ -920,3 +920,22 @@ Built so the same core serves WhatsApp and Telegram later (only an adapter per a
   white, pine green, gingerbread) with a matching soft glow and heading colour.
 * Christmas: no WAKE / BRAIN / VOICE / LINK labels round the orb (the orb itself untouched); the weather panel is a small card (today
   only) just above the calendar; "the weather for the next 5 days" still opens the full forecast sheet.
+
+### 2026-11-29: her first start with Windows
+* The screen not opening at sign-in was by design (it opens only when asked). New setting `startup.open_screen` (false by default).
+* "Open vision studio coach" was a mishearing: aliases added. After a failed open, just the app name opens it (it went to chat, where the
+  online brain said "opening it" without opening anything); the online brain is now told it cannot do things and to say so.
+* Auto-start does not change hearing: the same program, models and microphone; the first wake was other talk in the room.
+* Themes by voice: "switch to the Christmas theme" (and every other theme) already worked. A theme that does not exist ("switch to the New
+  Year theme", "diwali theme", "change the theme to ocean") gets a witty no that names the real ones (five rotating lines); "what themes do
+  you have" lists them. Nothing on the screen changes for an unknown theme.
+
+### 2026-11-29: hearing and many more wordings (her log: "it is not understanding")
+* Hearing: the FAST speech model now gets hint words of her usual commands too (it had none: "switch to the Stark theme" came out
+  "which to the stark team"); the second opinion weighs 5 candidate sentences (beam 5). New settings: `stt.fast_prompt`, `stt.careful_beam`.
+* Theme slips understood: "which to the stark team", "which do the next theme", "which team do Christmas", "switch teams".
+* System status in many wordings ("analyze my system", "is my laptop okay", "run diagnostics", "my laptop is slow", ...); calendar ("do I
+  have anything today", "what's coming up", "how does my week look", "what's my next event" (new: the next event), "what deadlines do I have");
+  news ("top stories"), markets ("how are the markets doing"), WhatsApp ("how many unread messages"), "wifi status", "connect to wifi",
+  "lock", "date please", "how long to reach Delhi", "tell me what's on the screen", "standby". Email: "instead, send it to Rahul".
+* 265 wordings are now tests (`tests/test_wordings.py`). Sleep stays limited to wordings with "sleep" / "standby" (her rule).

@@ -34,6 +34,9 @@ stt:                      # speech-to-text (Whisper)
   # A few words JARVIS often hears. Given to the careful second-opinion model so it picks the right sound-alike
   # ("stock market", not "stop market"). Add your own: names of shares, places, apps.
   prompt: "Jarvis. Stock market, Nifty, Sensex, Reliance, TCS, Infosys, weather forecast, latest news, headlines, technology, politics, WhatsApp, LinkedIn, Spotify, YouTube."
+  # The same idea for the FAST model (it used to get no hints, so "switch to the Stark theme" came out as "which to the stark team").
+  fast_prompt: "Jarvis. Switch to the Stark theme, Christmas theme, Classic theme, Mission theme, next theme. Analyze my system. Open Visual Studio Code, Chrome, Gmail, WhatsApp. Send an email to, write a message to, instead send it to. What's on my calendar, deadlines. What's on my screen. Go to sleep."
+  careful_beam: 5         # the second opinion weighs 5 candidate sentences instead of 1 (more accurate, a little slower)
 
 voice:
   name: bm_lewis          # other British voices: bm_george, bm_daniel, bm_fable
@@ -72,7 +75,8 @@ speaker:                  # speaker verification: act only on your voice. FUTURE
   min_speech_s: 1.0       # shorter sounds ("yes", "no") are always let through: too short to tell voices apart
 
 startup:                  # starting with Windows ("start with Windows" / "don't start with Windows")
-  delay_s: 20             # after signing in, wait this long before starting (the microphone and network get ready)
+  open_screen: false      # true = the JARVIS screen also opens by itself at sign-in. false = it is ready; "show yourself" opens it
+  delay_s: 20            # after signing in, wait this long before starting (the microphone and network get ready)
 
 hud:                      # the JARVIS screen: an animated page in its own window
   enabled: true

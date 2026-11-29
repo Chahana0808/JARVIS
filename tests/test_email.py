@@ -571,3 +571,9 @@ def test_amit_and_c_amit_are_never_confused(heard, address):
 def test_a_run_together_name_asks_rather_than_guesses():
     name, _addr, others = Contacts(TWO_AMITS).find("seamit")
     assert others                                                        # (he asks: C Amit or Amit?)
+
+
+@pytest.mark.parametrize("said, who", [("instead send it to rahul", "rahul"), ("instead, send it to priya", "priya"),
+                                        ("send it to priya instead", "priya"), ("it should go to sam", "sam"), ("to sam instead", "sam")])
+def test_changing_the_person_in_many_wordings(said, who):
+    assert parse_edit(router.clean(said, False), open_question=True) == ("to", who)

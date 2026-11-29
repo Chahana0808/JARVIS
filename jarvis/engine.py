@@ -473,6 +473,14 @@ class Jarvis(MailMixin, CalendarMixin):
                 heard, heard_by, cmd = careful, "careful", second
                 cmd.source = "careful"
 
+        # Right after "I couldn't find X", just the app's name ("Visual Studio Code.") means: open it (it was going to chat, where the
+        # online brain said "opening it" without opening anything).
+        if cmd is None and time.monotonic() - getattr(self, "_open_missed", 0.0) < 60:
+            name = router.clean(heard, follow_up).strip(" .")
+            if name and len(name.split()) <= 5 and find_all(name, self.apps):
+                cmd = Command("open_apps", {"names": [name]}, source="rules")
+                self._open_missed = 0.0
+
         # Fast path: a plain question or small talk goes straight to conversation (no second opinion, no classifier).
         if cmd is None and router.looks_like_chat(heard):
             cmd = Command("chat", source="fast")
@@ -666,6 +674,7 @@ class Jarvis(MailMixin, CalendarMixin):
                 result.update(extra or {})
             else:
                 reply = self._open_reply(opened, missing, bool(names))
+                self._open_missed = time.monotonic() if missing and not opened else 0.0   # (the next words may just be the app's name)
                 if then and opened and re.match(r"^(?:search|look up|find|google)\b", then):
                     # "open WhatsApp and search <a contact>": searching inside another app means typing
                     # into it, which JARVIS can't do yet. Say so instead of searching Google.
@@ -798,9 +807,15 @@ class Jarvis(MailMixin, CalendarMixin):
                 return reply, keep, result, then
         elif cmd.intent == "hud_theme":                    # the screen's look (Phase 7): CLASSIC, STARK, TRON, MISSION
             name = cmd.args.get("name", "next")
-            self._to_hud("theme", {"name": name})
-            label = {"arc": "Classic", "stark": "Stark", "mission": "Mission", "xmas": "Christmas"}.get(name)
-            reply = p.line("theme_named" if label else "theme_next", theme=label or "", address=False)
+            themes = "Classic, Stark, Mission and Christmas"
+            if name == "unknown":                         # a theme that does not exist (yet): a witty no, and the ones there are
+                reply = p.line("theme_unknown", asked=cmd.args.get("asked", "that").title(), themes=themes, address=False)
+            elif name == "list":
+                reply = p.line("theme_list", themes=themes, address=False)
+            else:
+                self._to_hud("theme", {"name": name})
+                label = {"arc": "Classic", "stark": "Stark", "mission": "Mission", "xmas": "Christmas"}.get(name)
+                reply = p.line("theme_named" if label else "theme_next", theme=label or "", address=False)
             result = {"theme": name}
         elif cmd.intent == "autostart":                   # starting with Windows (Phase 7): one file in her Startup folder
             from . import autostart

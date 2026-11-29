@@ -237,6 +237,10 @@ def parse_wifi(t: str):
                 and name not in ("wifi", "wi-fi", "the wifi", "network", "a network", "another network", "wireless")):
             name = re.sub(rf"^{_WIFI} ", "", name)
             return Command("wifi_connect", {"name": name}, tier=1)
+    if re.fullmatch(rf"(?:my |the )?{_WIFI} (?:status|info|connection|state|details)(?: please)?|check (?:my |the )?{_WIFI}(?: please)?", t):
+        return Command("setting", {"name": "wifi"})                     # "wifi status": the settings reader answers it
+    if re.fullmatch(rf"(?:please )?(?:connect|reconnect|get me back on|get me on)(?: me)?(?: to| onto)? (?:the |my )?{_WIFI}(?: please)?", t):
+        return Command("wifi", {"state": "on"}, tier=1)                 # "connect to wifi" (no network named): switch it on
     if re.search(r"\b(?:is|are|check|status|connected|which|what|am i|do i|name|called)\b", t) and not re.search(
             r"\b(?:turn|switch|put|enable|disable|start|stop|kill|activate|deactivate)\b", t):
         return None                                                      # a question: the settings reader answers it
@@ -313,6 +317,8 @@ def parse_system(t: str):
             return Command("bluetooth", {"state": "on"}, tier=1)
         return Command("bluetooth", {"state": None})
     # Locking is the only thing JARVIS does to the screen
+    if t in ("lock", "lock please", "lock now", "lock it up"):
+        return Command("screen", {"kind": "lock"}, tier=1)
     if re.search(r"\block\b", t) and re.search(r"\b(?:screen|laptop|computer|pc|system|windows|device|it|up|down)\b", t) and not re.search(r"\b(?:bike|door|file|folder|cell|lock in)\b", t) \
             or re.fullmatch(r"(?:secure|protect) (?:my |the |this )?(?:laptop|computer|pc|device|system)", t):
         return Command("screen", {"kind": "lock"}, tier=1)
@@ -359,7 +365,18 @@ def parse_system(t: str):
             names = [n for n in names if n]
             if 0 < len(names) <= 4:
                 return Command("close_apps", {"names": names, "all": False}, tier=1)
-    # Laptop status
+    # Laptop status (many wordings: "analyze my system", "is my laptop okay", "how healthy is my pc", "what's happening on my system")
+    _DEVICE = r"(?:system|laptop|computer|pc|machine|device|notebook)"
+    if re.search(rf"\b(?:analy[sz]e|analy[sz]is of|diagnose|diagnosis of|inspect|review|examine|audit|evaluate|assess|monitor|report on|"
+                 rf"status of|health of|condition of|performance of|stats? (?:of|for|on)|overview of|summary of|summari[sz]e)(?: on)? (?:my |the |this )?{_DEVICE}\b|"
+                 rf"\bhow (?:healthy|fast|slow|hot|busy|well) is (?:my |the )?{_DEVICE}\b|"
+                 rf"\bis (?:my |the )?{_DEVICE} (?:ok|okay|fine|alright|all right|healthy|working|running (?:well|fine|ok|okay|slow)|slow|fine)\b|"
+                 rf"\bwhat(?:'s| is) (?:happening|going on|up) (?:on|with|in) (?:my |the )?{_DEVICE}\b|"
+                 rf"\bhow(?:'s| is| are) (?:things|everything) (?:on|with) (?:my |the )?{_DEVICE}\b|"
+                 rf"\b{_DEVICE} (?:analysis|diagnostics?|overview|summary|vitals)\b|"
+                 rf"\b(?:why is )?(?:my |the )?{_DEVICE} (?:is )?(?:so )?(?:slow|lagging|laggy|hanging|stuck|heating|hot|sluggish|freezing)\b", t) \
+            and not re.search(r"\b(?:settings|volume|screen|brightness|wallpaper)\b", t):
+        return Command("status", {"focus": "all"})
     if re.search(r"\bsystem (?:status|info|information|health|stats|report|check)\b|\bhow(?:'s| is) (?:my |the )?(?:laptop|computer|pc|system|machine)\b|"
                  r"\b(?:laptop|computer|pc) (?:status|health|performance)\b|\b(?:check|look at|test|scan) (?:on )?(?:my |the )(?:laptop|computer|pc|system|machine)\b|"
                  r"\b(?:tell me about|what about|info(?:rmation)? (?:on|about)|details (?:of|on|about)|give me|show me|what(?:'s| is)) (?:my |the )?(?:system|laptop|computer|pc|machine)\b(?! (?:settings|volume|screen))|"

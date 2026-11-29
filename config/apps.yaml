@@ -19,6 +19,12 @@ aliases:
   vs code: Visual Studio Code
   vscode: Visual Studio Code
   code: Visual Studio Code
+  vision studio code: Visual Studio Code   # (how the speech model sometimes hears it)
+  vision studio coach: Visual Studio Code
+  visual studio coach: Visual Studio Code
+  visual studio cold: Visual Studio Code
+  vision studio: Visual Studio Code
+  visual studio: Visual Studio Code
   files: File Explorer
   explorer: File Explorer
   my files: File Explorer

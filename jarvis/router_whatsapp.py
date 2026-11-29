@@ -275,4 +275,8 @@ def parse_contextual(t: str) -> Command | None:
 
 def parse(t: str) -> Command | None:
     """Sentences that are plainly about WhatsApp: the overview, reading a named chat, writing to a named person."""
+    if re.fullmatch(r"(?:whats ?app|whatsapp) (?:updates?|summary|status|overview|report|news)(?: please)?|"
+                    r"how many (?:unread |new )?(?:messages|texts|chats)(?: do i have| have i got| are there| are unread)?(?: please)?|"
+                    r"(?:any|do i have any|have i got any) (?:unread|new) (?:messages|texts)(?: please)?", t):
+        return Command("wa_summary", {})                   # (WhatsApp is her only messaging app here; email is "check my email")
     return parse_summary(t) or parse_read(t) or parse_reply(t)
